@@ -79,7 +79,7 @@ function showStatus(text, cls) {
 // «Вход» — короткий комментарий, всё остальное (Интернет, Телевизор, ВПН и т.д.) — единый шаблон «Интернет»
 function applyFieldVisibility() {
   const category = document.getElementById('f-info').value;
-  const isPhone = category === 'Телефон';
+  const isPhone = category === 'Телефон' || category === 'ВАТС';
   const isEntry = category === 'Вход';
   const isInternetTemplate = !isPhone && !isEntry;
 

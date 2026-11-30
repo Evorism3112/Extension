@@ -24,7 +24,12 @@ const DEFAULT_FEATURE_FLAGS = {
   orgLookup: true,            // Название организации по ИНН/ЛС из Dataport
   callsWizard: false,         // Форма звонка по шагам (1 Кто звонит → 2 Проблема → 3 Контакты)
   callsCompact: true,         // Компактная панель звонков: меньше кнопки, поля и отступы
+  callsSmartPaste: true,      // Умная вставка: строка «ФИО +7… доб.…, ООО…, г.…» разбирается по полям
+  callsPhoneMask: true,       // Маска +7 (XXX) XXX-XX-XX при вводе номеров, ✓ при 11 цифрах
+  callsIssueSuggest: true,    // Подсказка категории и «Типа обращения» по тексту сути проблемы
+  callsVipBadge: true,        // VIP-бейдж в шапке панели звонков, если ТТ помечен VIP в мониторинге
   regIssueAuto: true,         // «Причина обращения» на регистрации ТТ — сама из панели «Звонки»
+  addrAutoFill: true,         // Блок после адреса на создании ТТ (Интернет) — сам, без F2
   soundAlerts: true,          // Звуковые сигналы оповещений
   browserNotifications: true, // Системные всплывающие уведомления браузера
   toolbarButtons: true,       // Встроенные кнопки расширения в тулбаре ТТМ
@@ -66,9 +71,14 @@ const FEATURE_ITEMS_META = [
       { key: 'hotkeyCtrlQ', title: 'Горячая клавиша панели «Звонки»', desc: 'Сочетание меняется в разделе «Горячие клавиши» (по умолчанию Ctrl+Q)' },
       { key: 'regionLookup', title: 'Подсказка МРФ по адресу', desc: 'Определяет регион и МРФ при вводе адреса в форме звонка' },
       { key: 'orgLookup', title: 'Организация по ИНН / ЛС', desc: 'Подставляет название организации из Dataport (нужен вход на dataport.rt.ru)' },
-      { key: 'callsWizard', title: 'Пошаговая форма звонка', desc: 'Три коротких шага вместо одной длинной формы. Переключается и кнопкой «Шаги / Форма» в шапке панели' },
+      { key: 'callsWizard', title: 'Пошаговая форма звонка', desc: 'Три коротких шага вместо одной длинной формы: проверка заполнения на каждом шаге, сводка-чипы для возврата. Переключается и кнопкой «Шаги / Форма» в шапке панели' },
       { key: 'callsCompact', title: 'Компактная панель звонков', desc: 'Меньше кнопки, поля и отступы — панель уже и ниже. Выключи, чтобы вернуть крупный вид' },
-      { key: 'regIssueAuto', title: 'Причина обращения из звонка', desc: 'На регистрации ТТ сама ставит Тип услуги, Вид услуги и Тип обращения по категории и «Сути проблемы» — только в пустые поля' }
+      { key: 'callsSmartPaste', title: 'Умная вставка в звонок', desc: 'Кнопка 📋 у номера ТТ: вставь строку «ФИО +7… доб.…, ООО…, г.…» — имя, номер, добавочный, организация и адрес разложатся по пустым полям' },
+      { key: 'callsPhoneMask', title: 'Маска телефонного номера', desc: 'Номера форматируются в +7 (XXX) XXX-XX-XX прямо при вводе, зелёная рамка и ✓ когда все 11 цифр на месте' },
+      { key: 'callsIssueSuggest', title: 'Подсказка категории из сути', desc: 'По тексту «Сути проблемы» подсвечивает подходящую категорию и предлагает «Тип обращения» — клик по подсказке применяет категорию' },
+      { key: 'callsVipBadge', title: 'VIP-бейдж в звонках', desc: 'Если введённый ТТ помечен VIP в журнале мониторинга — золотой бейдж в шапке панели «Звонки»' },
+      { key: 'regIssueAuto', title: 'Причина обращения из звонка', desc: 'На регистрации ТТ сама ставит Тип услуги, Вид услуги и Тип обращения по категории и «Сути проблемы» — только в пустые поля' },
+      { key: 'addrAutoFill', title: 'Автозаполнение после адреса', desc: 'Как только на создании ТТ (Интернет) появился адрес — сама заполняет технологию «Оптика», интерфейс «GigabitEthernet», единицы «Кб/с», тип канала «Основной», скорость / CE / PE — прочерк (тот же макрос, что F2 → «Форма тикета»)' }
     ]
   },
   {
@@ -91,6 +101,15 @@ function applyFeatureFlags(raw) {
   }
   syncFeatureTogglesUI();
   if (typeof callsApplyLayout === 'function') callsApplyLayout();
+  const spBtn = document.getElementById('cf-smart-paste');
+  if (spBtn) spBtn.style.display = FEATURE_FLAGS.callsSmartPaste ? '' : 'none';
+  if (!FEATURE_FLAGS.callsSmartPaste) document.getElementById('cf-paste-box')?.classList.remove('on');
+  if (!FEATURE_FLAGS.callsPhoneMask) {
+    document.querySelectorAll('#ttm-calls-panel .ttm-phone-ok').forEach(el => el.classList.remove('ttm-phone-ok'));
+    document.querySelectorAll('#ttm-calls-panel .ttm-phone-check').forEach(el => { el.textContent = ''; });
+  }
+  if (typeof callsUpdateIssueSuggest === 'function') callsUpdateIssueSuggest();
+  if (typeof callsCheckVipBadge === 'function') callsCheckVipBadge();
 }
 
 function saveFeatureFlag(key, value) {
@@ -960,6 +979,7 @@ function createCallsPanel() {
       font-size:10px;font-weight:700;letter-spacing:0.03em;padding:3px 9px;border-radius:999px;
       background:rgba(var(--c-accent-rgb),0.16);color:var(--c-accent);
       border:1px solid rgba(var(--c-accent-rgb),0.38);white-space:nowrap;
+      min-width:0;overflow:hidden;text-overflow:ellipsis;flex-shrink:1;
       transition:all 0.25s ease;
     }
     .ttm-calls-close{
@@ -1078,8 +1098,10 @@ function createCallsPanel() {
       background:rgba(255,255,255,0.06);color:#e2e8f0;border:1px solid rgba(255,255,255,0.12);
       border-radius:9px;padding:7px 10px;font-size:11.5px;font-weight:600;cursor:pointer;
       font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+      white-space:normal;line-height:1.25;text-align:center;min-width:0;
       transition:all 0.16s cubic-bezier(0.16,1,0.3,1);
     }
+    .ttm-calls-btnrow.ttm-calls-cat-entry{grid-template-columns:1fr}
     .ttm-calls-btn:hover{background:rgba(255,255,255,0.12);border-color:rgba(255,255,255,0.24);color:#fff;}
     .ttm-calls-btn:active{transform:scale(0.97)}
     .ttm-calls-btn-primary{
@@ -1174,7 +1196,7 @@ function createCallsPanel() {
     .ttm-layout-btn:hover{background:rgba(255,255,255,0.1);color:#fff}
     .ttm-quick-chips{display:flex;flex-wrap:wrap;gap:5px}
     .ttm-quick-chips:empty{display:none}
-    .ttm-qchip{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);color:#c9cfd6;border-radius:12px;padding:3px 9px;font:500 11.5px inherit;font-family:inherit;cursor:pointer;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ttm-qchip{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);color:#c9cfd6;border-radius:12px;padding:3px 9px;font:500 11.5px inherit;font-family:inherit;cursor:pointer;max-width:100%;white-space:normal;text-align:left;line-height:1.3}
     .ttm-qchip:hover{border-color:rgba(91,141,239,0.6);color:#fff}
     .ttm-qchip.active{border-color:#5b8def;background:rgba(91,141,239,0.16);color:#fff}
     .ttm-time-row{display:flex;flex-direction:column;gap:5px}
@@ -1191,6 +1213,15 @@ function createCallsPanel() {
     .ttm-ready.is-ok{color:#9fd1b0;font-weight:600}
     .ttm-ready a{color:#9db8f5;cursor:pointer;text-decoration:none;border-bottom:1px dashed rgba(157,184,245,0.5)}
     .ttm-ready a:hover{color:#c5d5f8}
+    .ttm-ready .ttm-meter{display:flex;align-items:center;gap:8px;margin:2px 0 6px}
+    .ttm-ready .ttm-meter-track{flex:1;height:6px;background:rgba(255,255,255,0.08);border-radius:999px;overflow:hidden}
+    .ttm-ready .ttm-meter-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,#c9a24a,#5aa977);transition:width .3s ease}
+    .ttm-ready .ttm-meter-fill.is-full{background:#5aa977}
+    .ttm-ready .ttm-meter-num{font:700 11px 'JetBrains Mono',Consolas,monospace;color:#98a1ac;font-variant-numeric:tabular-nums}
+    .ttm-ready .ttm-miss-chips{display:flex;flex-wrap:wrap;gap:4px}
+    .ttm-ready a.ttm-miss-chip{background:rgba(201,162,74,0.12);border:1px solid rgba(201,162,74,0.35);color:#d4b062;border-radius:999px;padding:2px 9px;font-size:10.5px;font-weight:600;cursor:pointer;text-decoration:none}
+    .ttm-ready a.ttm-miss-chip:hover{background:rgba(201,162,74,0.25);color:#ecdcae}
+    .ttm-ready .ttm-ready-ok{font-size:11.5px}
     .ttm-known-caller{background:rgba(91,141,239,0.08);border:1px solid rgba(91,141,239,0.3);border-radius:9px;padding:8px 10px;margin:-2px 0 10px;font-size:12px;color:#c5d5f8;display:flex;flex-direction:column;gap:6px}
     .ttm-known-caller b{color:#e6e8eb;font-weight:600}
     .ttm-known-caller .kc-sub{color:#98a1ac}
@@ -1202,13 +1233,16 @@ function createCallsPanel() {
     /* ---- Пошаговый вид ---- */
     .ttm-wz-progress,.ttm-wz-summary,.ttm-wz-nav{display:none}
     #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"]) .ttm-wz-progress{display:flex;gap:6px;margin:0 0 10px}
-    .ttm-wz-stepbtn{flex:1;display:flex;flex-direction:column;gap:5px;background:none;border:none;padding:0;cursor:pointer;text-align:left;font-family:inherit}
-    .ttm-wz-stepbtn i{display:block;height:4px;border-radius:2px;background:rgba(255,255,255,0.12)}
-    .ttm-wz-stepbtn span{font-size:11.5px;font-weight:500;color:#98a1ac}
+    .ttm-wz-stepbtn{flex:1;display:flex;flex-direction:column;gap:5px;background:#262b33;border:1px solid #363c46;border-radius:9px;padding:7px 6px 6px;cursor:pointer;text-align:center;font-family:inherit;min-width:0;transition:all .16s ease}
+    .ttm-wz-stepbtn:hover{border-color:rgba(91,141,239,0.5)}
+    .ttm-wz-stepbtn i{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,0.12)}
+    .ttm-wz-stepbtn span{font-size:11.5px;font-weight:600;color:#98a1ac;line-height:1.25}
+    .ttm-wz-stepbtn.done{border-color:rgba(90,169,119,0.4)}
     .ttm-wz-stepbtn.done i{background:#5aa977}
     .ttm-wz-stepbtn.done span{color:#9fd1b0}
+    .ttm-wz-stepbtn.cur{background:rgba(91,141,239,0.16);border-color:#5b8def}
     .ttm-wz-stepbtn.cur i{background:#5b8def}
-    .ttm-wz-stepbtn.cur span{color:#e6e8eb;font-weight:600}
+    .ttm-wz-stepbtn.cur span{color:#fff;font-weight:700}
     #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"]):not([data-step="1"]) .ttm-wz-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:9px;padding:6px 6px 6px 10px;margin:0 0 10px;font-size:12px;color:#c9cfd6}
     .ttm-wz-summary span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
     .ttm-wz-summary button{background:none;border:none;color:#9db8f5;font:600 12px inherit;font-family:inherit;cursor:pointer;padding:3px 6px;flex-shrink:0}
@@ -1223,60 +1257,87 @@ function createCallsPanel() {
     #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"])[data-step="2"] [data-wz]:not([data-wz="2"]),
     #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"])[data-step="3"] [data-wz]:not([data-wz="3"]){display:none !important}
 
-    /* ---- Компактный вид (по умолчанию): всё меньше, панель уже ---- */
-    #ttm-calls-panel[data-density="compact"]{width:430px;font-size:12px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-header{padding:8px 10px;gap:6px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-title{font-size:13.5px;gap:6px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-title-icon{width:22px;height:22px;font-size:12px;border-radius:7px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-tpl-pill{font-size:9.5px;padding:2px 7px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-header button{width:24px;height:24px;font-size:11.5px;border-radius:7px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-header .ttm-layout-btn{width:auto;height:24px;padding:0 7px;font-size:10.5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-timer{font-size:10px;padding:0 5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-tabs{padding:6px 10px 4px;gap:4px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-tab{padding:4px 6px;font-size:11px;border-radius:7px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-body{padding:8px 10px 10px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-section{padding:7px 8px 3px;margin-bottom:6px;border-radius:9px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-section-head{margin-bottom:5px;font-size:9.5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-field{gap:2px;margin-bottom:5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-field label{font-size:10.5px}
+    /* ---- Компактный вид (по умолчанию): просторнее, текст вмещается ---- */
+    #ttm-calls-panel[data-density="compact"]{width:470px;font-size:12.5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-header{padding:9px 12px;gap:7px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-title{font-size:14px;gap:7px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-title-icon{width:24px;height:24px;font-size:12.5px;border-radius:8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-tpl-pill{font-size:10px;padding:2px 8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-header button{width:26px;height:26px;font-size:12px;border-radius:8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-header .ttm-layout-btn{width:auto;height:26px;padding:0 9px;font-size:11px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-timer{font-size:10.5px;padding:1px 6px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-tabs{padding:7px 12px 5px;gap:5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-tab{padding:6px 8px;font-size:11.5px;border-radius:8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-body{padding:10px 12px 12px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-section{padding:9px 10px 5px;margin-bottom:8px;border-radius:11px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-section-head{margin-bottom:7px;font-size:10px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-field{gap:3px;margin-bottom:7px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-field label{font-size:11px}
     #ttm-calls-panel[data-density="compact"] .ttm-calls-field input,
     #ttm-calls-panel[data-density="compact"] .ttm-calls-field select,
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-field textarea{padding:4px 8px;font-size:12px;border-radius:7px}
-    #ttm-calls-panel[data-density="compact"] #cf-ticket{font-size:12.5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-row{gap:6px}
-    #ttm-calls-panel[data-density="compact"] .ttm-cat-groups{gap:4px;margin-bottom:2px}
-    #ttm-calls-panel[data-density="compact"] .ttm-cat-group-label{font-size:10px;margin-bottom:3px}
-    #ttm-calls-panel[data-density="compact"] .ttm-cat-chips{gap:4px}
-    #ttm-calls-panel[data-density="compact"] .ttm-cat-chip{padding:3px 7px;font-size:11px;border-radius:7px;gap:4px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-btn{padding:4px 8px;font-size:11px;border-radius:7px;gap:4px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-field textarea{padding:6px 9px;font-size:12.5px;border-radius:8px}
+    #ttm-calls-panel[data-density="compact"] #cf-ticket{font-size:13px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-row{gap:7px}
+    #ttm-calls-panel[data-density="compact"] .ttm-cat-groups{gap:5px;margin-bottom:3px}
+    #ttm-calls-panel[data-density="compact"] .ttm-cat-group-label{font-size:10.5px;margin-bottom:4px}
+    #ttm-calls-panel[data-density="compact"] .ttm-cat-chips{gap:5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-cat-chip{padding:4px 9px;font-size:11.5px;border-radius:8px;gap:5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-btn{padding:6px 10px;font-size:11.5px;border-radius:8px;gap:5px}
     #ttm-calls-panel[data-density="compact"] .ttm-calls-btn-call,
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-btn-email{padding:6px 8px;font-size:11.5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-btnrow{gap:5px;margin:6px 0 4px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-btnrow-sub{gap:4px;margin-bottom:4px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-status{font-size:11px;min-height:14px;margin-top:2px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-contact-block{display:flex;align-items:center;gap:4px;margin-bottom:4px;padding:0;border:none;background:none}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-contact-row{flex:1;min-width:0;margin:0;gap:4px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-contact-row input{padding:4px 7px;font-size:12px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-contact-block .cf-phone-insert{width:auto;flex-shrink:0;margin:0;padding:4px 7px;white-space:nowrap}
-    #ttm-calls-panel[data-density="compact"] .ttm-preview-card{margin-bottom:6px}
-    #ttm-calls-panel[data-density="compact"] .ttm-preview-head{padding:5px 8px;font-size:11px}
-    #ttm-calls-panel[data-density="compact"] .ttm-preview-pre{font-size:10.5px;padding:6px 8px;max-height:150px}
-    #ttm-calls-panel[data-density="compact"] .ttm-qchip{padding:2px 7px;font-size:11px}
-    #ttm-calls-panel[data-density="compact"] .ttm-yn button{padding:1px 7px;font-size:10.5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-ready{font-size:11px;margin:0 2px 6px}
-    #ttm-calls-panel[data-density="compact"] .ttm-known-caller{padding:6px 8px;gap:4px;font-size:11.5px;margin:0 0 6px}
-    #ttm-calls-panel[data-density="compact"] .ttm-known-caller button{padding:3px 7px;font-size:11px}
-    #ttm-calls-panel[data-density="compact"] .ttm-wz-progress{margin-bottom:6px}
-    #ttm-calls-panel[data-density="compact"] .ttm-wz-summary{padding:3px 4px 3px 8px;margin-bottom:6px;font-size:11.5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-wz-nav{margin:2px 0 6px}
-    #ttm-calls-panel[data-density="compact"] .ttm-calls-entry-auto{font-size:11px;margin:-1px 2px 5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-tags-typebtn{padding:1px 6px;font-size:10.5px}
-    #ttm-calls-panel[data-density="compact"] .ttm-tags-field{padding:3px 5px;min-height:28px}
-    #ttm-calls-panel[data-density="compact"] .ttm-tags-input{font-size:12px;min-height:0;line-height:1.3}
-    #ttm-calls-panel[data-density="compact"] .ttm-tags-field{min-height:28px !important}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-btn-email{padding:8px 10px;font-size:12px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-btnrow{gap:6px;margin:8px 0 5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-btnrow-sub{gap:5px;margin-bottom:5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-status{font-size:11.5px;min-height:15px;margin-top:3px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-contact-block{display:flex;align-items:center;gap:5px;margin-bottom:5px;padding:0;border:none;background:none}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-contact-row{flex:1;min-width:0;margin:0;gap:5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-contact-row input{padding:6px 8px;font-size:12.5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-contact-block .cf-phone-insert{width:auto;flex-shrink:0;margin:0;padding:6px 9px;white-space:nowrap}
+    #ttm-calls-panel[data-density="compact"] .ttm-preview-card{margin-bottom:8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-preview-head{padding:6px 9px;font-size:11.5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-preview-pre{font-size:11px;padding:7px 9px;max-height:160px}
+    #ttm-calls-panel[data-density="compact"] .ttm-qchip{padding:3px 9px;font-size:11.5px}
+    #ttm-calls-panel[data-density="compact"] .ttm-yn button{padding:2px 8px;font-size:11px}
+    #ttm-calls-panel[data-density="compact"] .ttm-ready{font-size:11.5px;margin:0 2px 8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-known-caller{padding:7px 9px;gap:5px;font-size:12px;margin:0 0 8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-known-caller button{padding:4px 8px;font-size:11px}
+    #ttm-calls-panel[data-density="compact"] .ttm-wz-progress{margin-bottom:8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-wz-summary{padding:5px 6px 5px 9px;margin-bottom:8px;font-size:12px}
+    #ttm-calls-panel[data-density="compact"] .ttm-wz-nav{margin:4px 0 8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-calls-entry-auto{font-size:11.5px;margin:-1px 2px 6px}
+    #ttm-calls-panel[data-density="compact"] .ttm-tags-typebtn{padding:2px 7px;font-size:11px}
+    #ttm-calls-panel[data-density="compact"] .ttm-tags-field{padding:4px 6px;min-height:30px}
+    #ttm-calls-panel[data-density="compact"] .ttm-tags-input{font-size:12.5px;min-height:0;line-height:1.3}
+    #ttm-calls-panel[data-density="compact"] .ttm-tags-field{min-height:30px !important}
     #ttm-calls-panel[data-density="compact"] .ttm-org-hint:empty,
     #ttm-calls-panel[data-density="compact"] #cf-region-hint:empty{min-height:0;margin:0}
     #ttm-calls-panel[data-density="compact"] .ttm-calls-hist-item{padding:5px 8px;margin-bottom:4px;font-size:11.5px}
+    /* --- Быстрый ввод: умная вставка, маска номера, подсказка категории, VIP --- */
+    .ttm-paste-box{display:none;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:9px;padding:8px;margin:0 0 9px}
+    .ttm-paste-box.on{display:block}
+    .ttm-paste-box textarea{width:100%;background:rgba(24,27,32,0.78);border:1px solid rgba(255,255,255,0.12);border-radius:7px;color:#f8fafc;font:12px 'Segoe UI',Arial,sans-serif;padding:7px 9px;resize:vertical;min-height:52px;outline:none;box-sizing:border-box}
+    .ttm-paste-box textarea:focus{border-color:#5b8def}
+    .ttm-paste-actions{display:flex;gap:6px;margin-top:6px}
+    #ttm-calls-panel input.ttm-phone-ok{border-color:rgba(90,169,119,0.6) !important}
+    .ttm-phone-check{color:#7cbf95;font-size:11px;font-weight:700;margin-left:5px}
+    .ttm-cat-chip.ttm-suggest{border-color:#ffb37a !important;color:#ffd9b8 !important;animation:ttm-suggest-pulse 1.2s ease infinite}
+    @keyframes ttm-suggest-pulse{0%,100%{box-shadow:0 0 0 2px rgba(255,179,122,0.28)}50%{box-shadow:0 0 0 5px rgba(255,179,122,0.1)}}
+    .ttm-issue-suggest{display:none;font-size:11px;color:#ffb37a;margin-top:4px;cursor:pointer;line-height:1.4}
+    .ttm-issue-suggest.on{display:block}
+    .ttm-issue-suggest:hover{color:#ffd9b8;text-decoration:underline}
+    .ttm-calls-vip{display:none;background:#c9a24a;color:#0f172a;font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;flex-shrink:0}
+    .ttm-calls-vip.on{display:inline-block}
+    .ttm-kbd-hint{font-size:10.5px;color:#6f7782;margin-left:auto;white-space:nowrap}
+    .ttm-calls-btnrow-sub .ttm-kbd-hint{grid-column:1 / -1;margin-left:0;text-align:right;margin-top:-2px}
+    .ttm-kbd-hint kbd{background:#262b33;border:1px solid #363c46;border-radius:4px;padding:1px 5px;font-family:Consolas,monospace;font-size:10px}
+    #ttm-calls-panel[data-layout="wizard"] .ttm-kbd-hint{display:none}
+    /* --- Мастер: сводка-чипы и тряска при ошибке валидации --- */
+    #cf-wz-summary-text{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0;white-space:normal;overflow:visible}
+    .ttm-wz-chip{background:#262b33;border:1px solid #363c46;color:#c9cfd6;border-radius:999px;padding:3px 10px;font:500 11px 'Segoe UI',Arial,sans-serif;cursor:pointer;max-width:100%;white-space:normal;text-align:left;line-height:1.3}
+    .ttm-wz-chip:hover{border-color:#5b8def;color:#fff}
+    .ttm-shake{animation:ttm-shake 0.35s ease}
+    @keyframes ttm-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+    #ttm-calls-panel[data-density="compact"] .ttm-paste-box{padding:6px;margin-bottom:6px}
+    #ttm-calls-panel[data-density="compact"] .ttm-wz-chip{padding:1px 7px;font-size:10.5px}
   `;
   document.body.appendChild(style);
 
@@ -1290,6 +1351,7 @@ function createCallsPanel() {
         <span>Звонки</span>
         <span class="ttm-calls-tpl-pill" id="cf-template-pill">🌐 Шаблон: Интернет</span>
         <span class="ttm-calls-timer" id="cf-call-timer" title="Длительность заполнения звонка" style="display:none;"></span>
+        <span class="ttm-calls-vip" id="cf-vip-badge" title="VIP-клиент (по данным мониторинга ТТМ)">VIP</span>
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
         <button type="button" class="ttm-layout-btn" id="cf-layout-toggle" title="Вид формы: одной формой или по шагам">Шаги</button>
@@ -1322,7 +1384,15 @@ function createCallsPanel() {
             <label>Номер ТТ</label>
             <div style="display:flex;gap:6px;">
               <input type="text" id="cf-ticket" placeholder="8-значный номер тикета" style="flex:1;min-width:0;">
+              <button type="button" class="ttm-calls-btn" id="cf-smart-paste" style="flex-shrink:0;" title="Умная вставка: разобрать строку «ФИО +7… доб.…, ООО…, г.…» по полям">📋</button>
               <button type="button" class="ttm-calls-btn" id="cf-open" style="flex-shrink:0;">↗ Открыть</button>
+            </div>
+          </div>
+          <div class="ttm-paste-box" id="cf-paste-box">
+            <textarea id="cf-paste-text" placeholder="Вставь строку, например: Иванов Иван +7 (912) 345-67-89 доб. 123, ООО «Ромашка», г. Екатеринбург, ул. Малышева 51"></textarea>
+            <div class="ttm-paste-actions">
+              <button type="button" class="ttm-calls-btn ttm-calls-btn-primary" id="cf-paste-parse">Разобрать по полям</button>
+              <button type="button" class="ttm-calls-btn" id="cf-paste-cancel">Отмена</button>
             </div>
           </div>
 
@@ -1339,6 +1409,7 @@ function createCallsPanel() {
               <option value="Wi-Fi">Wi-Fi</option>
               <option value="Другое">Другое</option>
               <option value="Телефон">Телефон</option>
+              <option value="ВАТС">ВАТС</option>
               <option value="Вход">Вход</option>
             </select>
             <div class="ttm-cat-groups">
@@ -1358,6 +1429,7 @@ function createCallsPanel() {
                 <div class="ttm-cat-group-label"><span class="dot-phn"></span>Отдельно</div>
                 <div class="ttm-cat-chips">
                   <button type="button" class="ttm-cat-chip ttm-cat-chip-phone" data-cat="Телефон">☎️ Телефон</button>
+                  <button type="button" class="ttm-cat-chip ttm-cat-chip-phone" data-cat="ВАТС">🏢 ВАТС</button>
                   <button type="button" class="ttm-cat-chip ttm-cat-chip-entry" data-cat="Вход">📥 Вход</button>
                 </div>
               </div>
@@ -1399,6 +1471,7 @@ function createCallsPanel() {
             <input type="text" id="cf-issue" list="cf-dl-issue">
             <datalist id="cf-dl-issue"></datalist>
             <div class="ttm-quick-chips" id="cf-issue-chips"></div>
+            <div class="ttm-issue-suggest" id="cf-issue-suggest" title="Клик — применить предложенную категорию"></div>
           </div>
           <div class="ttm-calls-field ttm-calls-hide-entry" data-wz="2">
             <label>Время возникновения</label>
@@ -1523,6 +1596,7 @@ function createCallsPanel() {
           <button class="ttm-calls-btn" id="cf-copy">📋 Копия</button>
           <button class="ttm-calls-btn" id="cf-find">🔍 Найти</button>
           <button class="ttm-calls-btn" id="cf-clear">✕ Сброс</button>
+          <span class="ttm-kbd-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> — заполнить звонок</span>
         </div>
         <div class="ttm-calls-status" id="cf-status"></div>
       </div>
@@ -1847,7 +1921,7 @@ function callsShowStatus(text, cls) {
 
 function callsApplyVisibility() {
   const category = document.getElementById('cf-info').value;
-  const isPhone = category === 'Телефон';
+  const isPhone = category === 'Телефон' || category === 'ВАТС';
   const isEntry = category === 'Вход';
   // Всё кроме «Телефон» и короткого сценария «Вход» идёт по единому шаблону «Интернет»
   // (Интернет, Телевизор, ВПН, Видеонаблюдение, Wi-Fi, Другое и т.д.)
@@ -1876,11 +1950,12 @@ function callsApplyVisibility() {
     panel.setAttribute('data-template', isPhone ? 'phone' : (isEntry ? 'entry' : 'internet'));
     panel.querySelectorAll('.ttm-cat-chip').forEach(chip => {
       chip.classList.toggle('active', chip.getAttribute('data-cat') === category);
+      chip.classList.remove('ttm-suggest');
     });
   }
   const tplPill = document.getElementById('cf-template-pill');
   if (tplPill) {
-    if (isPhone) tplPill.textContent = '☎️ Шаблон: Телефон';
+    if (isPhone) tplPill.textContent = category === 'ВАТС' ? '☎️ Шаблон: Телефон · ВАТС' : '☎️ Шаблон: Телефон';
     else if (isEntry) tplPill.textContent = '📥 Режим: Вход';
     else tplPill.textContent = category && category !== 'Интернет'
       ? `🌐 Интернет · ${category}`
@@ -1895,6 +1970,7 @@ function callsApplyVisibility() {
       entryField.value = 'Уточнил статус заявки';
     }
   }
+  callsUpdateIssueSuggest();
   callsUpdatePreview();
 }
 
@@ -1926,7 +2002,7 @@ const CALLS_ISSUE_DEFAULTS = {
   phone: ['Нет гудка', 'Не проходят входящие', 'Не проходят исходящие', 'Помехи на линии', 'Плохая слышимость']
 };
 function callsIssueGroup(cat) {
-  if (cat === 'Телефон') return 'phone';
+  if (cat === 'Телефон' || cat === 'ВАТС') return 'phone';
   if (cat === 'Вход') return 'entry';
   return /VPN|ВПН/.test(cat || '') ? 'vpn' : 'internet';
 }
@@ -1940,7 +2016,7 @@ const CALLS_REQUIRED = {
 };
 
 function callsTemplateOf(cat) {
-  return cat === 'Телефон' ? 'phone' : (cat === 'Вход' ? 'entry' : 'internet');
+  return (cat === 'Телефон' || cat === 'ВАТС') ? 'phone' : (cat === 'Вход' ? 'entry' : 'internet');
 }
 
 function callsSetField(id, value) {
@@ -2044,14 +2120,16 @@ function callsRenderReady() {
   if (!el) return;
   const r = callsComputeReadiness();
   if (!r) { el.className = 'ttm-ready'; el.innerHTML = ''; return; }
+  const pct = Math.round((r.done / r.total) * 100);
+  const bar = `<div class="ttm-meter"><div class="ttm-meter-track"><div class="ttm-meter-fill${r.missing.length ? '' : ' is-full'}" style="width:${pct}%"></div></div><span class="ttm-meter-num">${r.done}/${r.total}</span></div>`;
   if (!r.missing.length) {
     el.className = 'ttm-ready is-ok';
-    el.textContent = `✓ Всё нужное заполнено · ${r.total} из ${r.total}`;
+    el.innerHTML = bar + '<div class="ttm-ready-ok">✓ Всё нужное заполнено</div>';
     return;
   }
   el.className = 'ttm-ready';
-  el.innerHTML = `Заполнено ${r.done} из ${r.total} · не хватает: ` +
-    r.missing.map(([id, l]) => `<a data-go-field="${ttmEsc(id)}">${ttmEsc(l)}</a>`).join(', ');
+  el.innerHTML = bar + '<div class="ttm-miss-chips">' +
+    r.missing.map(([id, l]) => `<a class="ttm-miss-chip" data-go-field="${ttmEsc(id)}" title="Поставить курсор в это поле">＋ ${ttmEsc(l)}</a>`).join('') + '</div>';
 }
 
 function callsFocusField(id) {
@@ -2189,7 +2267,23 @@ function callsWizardRender() {
   const sumEl = document.getElementById('cf-wz-summary-text');
   if (sumEl) {
     const v = callsGetValues();
-    sumEl.textContent = [v.info, v.name, v.callerphone, v.org, v.identifier].filter(Boolean).join(' · ') || 'Шаг 1 ещё не заполнен';
+    const catEmoji = { 'Интернет': '🌐', 'Телефон': '☎️', 'Вход': '📥', 'IP VPN': '🔐', 'L2 VPN': '🔗', 'Wi-Fi': '📶', 'Телевизор': '📺', 'Видеонаблюдение': '📹', 'Другое': '⚙️' };
+    const chips = [];
+    if (v.name || v.callerphone) chips.push({ go: 1, t: '👤 ' + [v.name, v.callerphone].filter(Boolean).join(' ') });
+    if (v.info || v.issue) chips.push({ go: 2, t: (catEmoji[v.info] || '🌐') + ' ' + [v.info, v.issue].filter(Boolean).join(' · ') });
+    if (v.phone1 || v.schedule) chips.push({ go: 3, t: '📱 ' + [v.phone1, v.schedule].filter(Boolean).join(' · ') });
+    const html = chips.length
+      ? chips.map(c => `<button type="button" class="ttm-wz-chip" data-go="${c.go}" title="Вернуться к шагу ${c.go}">${ttmEsc(c.t)}</button>`).join('')
+      : '<span style="color:#6f7782;">Шаг 1 ещё не заполнен</span>';
+    if (sumEl.innerHTML !== html) {
+      sumEl.innerHTML = html;
+      sumEl.querySelectorAll('.ttm-wz-chip').forEach(ch => ch.addEventListener('click', () => {
+        const cur = Number(panel.dataset.step || 1);
+        const n = Number(ch.dataset.go);
+        // вперёд — только через валидацию текущего шага, назад — свободно
+        if (n > cur) callsWizardNext(); else callsWizardGo(n);
+      }));
+    }
   }
 }
 
@@ -2214,10 +2308,31 @@ function callsWizardNext() {
   const panel = document.getElementById('ttm-calls-panel');
   if (!panel) return;
   const step = Number(panel.dataset.step || 1);
-  if (step === 1 && !document.getElementById('cf-info').value) {
-    callsShowStatus('⚠️ Выбери тип обращения', 'err');
-    panel.querySelector('.ttm-cat-chip')?.focus();
-    return;
+  const fail = (msg, el) => {
+    callsShowStatus(msg, 'err');
+    if (el) {
+      el.classList.add('ttm-shake');
+      setTimeout(() => el.classList.remove('ttm-shake'), 400);
+      el.focus();
+    }
+  };
+  if (step === 1) {
+    if (!document.getElementById('cf-info').value) {
+      fail('⚠️ Выбери тип обращения', panel.querySelector('.ttm-cat-chip'));
+      return;
+    }
+    const digits = ttmPhoneDigits(document.getElementById('cf-callerphone').value || '');
+    if (digits.length < 10) {
+      fail('⚠️ Укажи номер обратившегося — минимум 10 цифр', document.getElementById('cf-callerphone'));
+      return;
+    }
+  }
+  if (step === 2 && panel.dataset.template !== 'entry') {
+    const issue = document.getElementById('cf-issue');
+    if (issue && !issue.value.trim()) {
+      fail('⚠️ Опиши суть проблемы', issue);
+      return;
+    }
   }
   callsShowStatus('', '');
   callsWizardGo(step + 1);
@@ -2228,6 +2343,150 @@ function callsUpdateSmartState() {
   callsSyncYesNo();
   callsRenderIssueChips();
   callsWizardRender();
+}
+
+// ============ Быстрый ввод (вариант A): маска номера, умная вставка, подсказка категории, VIP ============
+
+// +7 (XXX) XXX-XX-XX из любых цифр; ведущие 8/7 нормализуются, лишнее отбрасывается
+function callsMaskPhone(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d[0] === '8') d = '7' + d.slice(1);
+  if (d[0] !== '7') d = '7' + d;
+  d = d.slice(0, 11);
+  let out = '+7';
+  if (d.length > 1) out += ' (' + d.slice(1, 4);
+  if (d.length >= 4) out += ')';
+  if (d.length > 4) out += ' ' + d.slice(4, 7);
+  if (d.length > 7) out += '-' + d.slice(7, 9);
+  if (d.length > 9) out += '-' + d.slice(9, 11);
+  return out;
+}
+
+// Маска на поле номера. capture=true — чтобы отформатировать ДО зеркала callerphone→phone1
+// (ttmWireCallerMirror копирует значение на обычном input-слушателе)
+function callsWirePhoneMask(inp, withCheck) {
+  if (!inp) return;
+  let check = null;
+  if (withCheck) {
+    const label = inp.closest('.ttm-calls-field')?.querySelector('label');
+    if (label) {
+      check = label.querySelector('.ttm-phone-check');
+      if (!check) {
+        check = document.createElement('span');
+        check.className = 'ttm-phone-check';
+        label.appendChild(check);
+      }
+    }
+  }
+  inp.addEventListener('input', () => {
+    const digits = inp.value.replace(/\D/g, '');
+    if (!FEATURE_FLAGS.callsPhoneMask || !digits) {
+      inp.classList.remove('ttm-phone-ok');
+      if (check) check.textContent = '';
+      return;
+    }
+    const masked = callsMaskPhone(inp.value);
+    if (inp.value !== masked) inp.value = masked;
+    const full = masked.replace(/\D/g, '').length === 11;
+    inp.classList.toggle('ttm-phone-ok', full);
+    if (check) check.textContent = full ? '✓' : '';
+  }, true);
+}
+
+// Разбор свободной строки «ФИО +7… доб.…, ООО…, г.…» на поля звонка
+function callsSmartParse(text) {
+  const t = String(text || '');
+  const phoneM = t.match(/(?:\+7|8)[\s(]*\d{3}[\s)]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/);
+  const extM = t.match(/доб\.?\s*(\d+)/i);
+  const orgM = t.match(/(?:ООО|ИП|АО|ПАО)\s*[«"]?[\wА-Яа-яЁё-]+[»"]?/);
+  const addrM = t.match(/г\.\s*[А-Яа-яЁё-]+(?:,\s*ул\.\s*[А-Яа-яЁё\s-]+\d+)?/);
+  let name = '';
+  if (phoneM) {
+    const before = t.slice(0, t.indexOf(phoneM[0])).trim().replace(/[,;]$/, '').trim();
+    if (/^[А-Яа-яЁё\s-]+$/.test(before)) name = before;
+  }
+  return { name, phone: phoneM ? phoneM[0] : '', ext: extM ? extM[1] : '', org: orgM ? orgM[0] : '', address: addrM ? addrM[0] : '' };
+}
+
+function callsApplySmartPaste() {
+  const box = document.getElementById('cf-paste-box');
+  const p = callsSmartParse(document.getElementById('cf-paste-text').value);
+  const filled = [];
+  const put = (id, val, label) => {
+    if (!val) return;
+    const el = document.getElementById('cf-' + id);
+    if (!el || el.value.trim()) return; // уже введённое руками не перетираем
+    callsSetField(id, id === 'callerphone' && FEATURE_FLAGS.callsPhoneMask ? callsMaskPhone(val) : val);
+    filled.push(label);
+  };
+  put('name', p.name, 'имя');
+  put('callerphone', p.phone, 'номер');
+  put('ext1', p.ext, 'доб.');
+  put('org', p.org, 'организация');
+  put('address', p.address, 'адрес');
+  if (box) box.classList.remove('on');
+  callsTimerStart();
+  callsCheckKnownCaller();
+  callsCheckVipBadge();
+  callsShowStatus(filled.length ? '📋 Разобрано: ' + filled.join(', ') : '⚠️ Не нашёл данных для пустых полей', filled.length ? '' : 'err');
+}
+
+// Категория по ключевым словам в «Сути проблемы» — только подсказка, решение за оператором
+function callsSuggestCategory(t) {
+  t = String(t || '').toLowerCase();
+  if (/ватс|виртуальн[а-яё]*\s+атс/.test(t)) return 'ВАТС';
+  if (/vpn|впн/.test(t)) return 'IP VPN';
+  if (/телефон|звон|атс|гудок|помех/.test(t)) return 'Телефон';
+  if (/wi-?fi|вайфай/.test(t)) return 'Wi-Fi';
+  if (/телевизор|приставк/.test(t)) return 'Телевизор';
+  if (/видеонаблюд|камер/.test(t)) return 'Видеонаблюдение';
+  if (/интернет|линк|скорост|порт|роутер|модем|пинг/.test(t)) return 'Интернет';
+  return '';
+}
+
+function callsUpdateIssueSuggest() {
+  const badge = document.getElementById('cf-issue-suggest');
+  const panel = document.getElementById('ttm-calls-panel');
+  if (!badge || !panel) return;
+  if (!FEATURE_FLAGS.callsIssueSuggest) {
+    badge.classList.remove('on');
+    panel.querySelectorAll('.ttm-cat-chip.ttm-suggest').forEach(c => c.classList.remove('ttm-suggest'));
+    return;
+  }
+  const text = document.getElementById('cf-issue')?.value || '';
+  const cur = document.getElementById('cf-info')?.value || '';
+  const cat = callsSuggestCategory(text);
+  panel.querySelectorAll('.ttm-cat-chip').forEach(chip => {
+    chip.classList.toggle('ttm-suggest', !!cat && cur !== cat && chip.getAttribute('data-cat') === cat);
+  });
+  const group = callsIssueGroup(cur || cat);
+  const issueType = (group === 'internet' || group === 'vpn') ? ttmRegIssueFor(text, group) : '';
+  const parts = [];
+  if (issueType) parts.push('→ Тип обращения: ' + issueType);
+  if (cat && cur !== cat) parts.push('категория «' + cat + '»?');
+  if (parts.length) {
+    badge.textContent = parts.join(' · ') + (cat && cur !== cat ? ' (клик — применить)' : '');
+    badge.dataset.cat = cat && cur !== cat ? cat : '';
+    badge.classList.add('on');
+  } else {
+    badge.classList.remove('on');
+    badge.dataset.cat = '';
+  }
+}
+
+// VIP-бейдж: в журнале мониторинга есть событие по этому ТТ с флагом VIP
+let CALLS_VIP_TIMER = null;
+function callsCheckVipBadge() {
+  const badge = document.getElementById('cf-vip-badge');
+  if (!badge) return;
+  if (!FEATURE_FLAGS.callsVipBadge) { badge.classList.remove('on'); return; }
+  const ticket = (document.getElementById('cf-ticket')?.value || '').replace(/\D/g, '');
+  if (ticket.length !== 8) { badge.classList.remove('on'); return; }
+  chrome.storage.local.get({ changeLog: [] }, (d) => {
+    const isVip = (d.changeLog || []).some(ev => String(ev.ticketId) === ticket && ev.vip);
+    badge.classList.toggle('on', isVip);
+  });
 }
 
 function callsWireSmartForm(panel) {
@@ -2273,7 +2532,8 @@ function callsWireSmartForm(panel) {
   });
   panel.querySelectorAll('.ttm-wz-stepbtn').forEach(b => b.addEventListener('click', () => {
     const n = Number(b.dataset.go);
-    if (n > 1 && !document.getElementById('cf-info').value) { callsWizardNext(); return; }
+    const cur = Number(panel.dataset.step || 1);
+    if (n > cur) { callsWizardNext(); return; } // вперёд — только с проверкой текущего шага
     callsWizardGo(n);
   }));
   document.getElementById('cf-wz-edit').addEventListener('click', () => callsWizardGo(1));
@@ -2285,7 +2545,15 @@ function callsWireSmartForm(panel) {
   // Enter — следующий шаг. Перехватываем на погружении, ДО поля тегов: там Enter с текстом
   // добавляет тег и очищает поле — такой Enter шаг не переключает
   form.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || !callsIsWizard() || panel.dataset.template === 'entry') return;
+    if (e.key !== 'Enter') return;
+    // Ctrl+Enter в виде «Форма» — «Заполнить Звонок» (куратор + комментарий на странице ТТМ).
+    // В textarea умной вставки Ctrl+Enter разбирает строку — там свой обработчик
+    if ((e.ctrlKey || e.metaKey) && !callsIsWizard() && panel.dataset.template !== 'entry' && e.target.id !== 'cf-paste-text') {
+      e.preventDefault();
+      document.getElementById('cf-fill-call')?.click();
+      return;
+    }
+    if (!callsIsWizard() || panel.dataset.template === 'entry') return;
     const t = e.target;
     if (!(t instanceof HTMLInputElement) || t.type === 'checkbox') return;
     if (Number(panel.dataset.step || 1) >= 3) return;
@@ -2296,6 +2564,39 @@ function callsWireSmartForm(panel) {
     e.preventDefault();
     callsWizardNext();
   }, true);
+
+  // --- Быстрый ввод: умная вставка, маска номеров, подсказка категории, VIP-бейдж ---
+  const pasteBtn = document.getElementById('cf-smart-paste');
+  const pasteBox = document.getElementById('cf-paste-box');
+  pasteBtn.style.display = FEATURE_FLAGS.callsSmartPaste ? '' : 'none';
+  pasteBtn.addEventListener('click', () => {
+    pasteBox.classList.toggle('on');
+    if (pasteBox.classList.contains('on')) document.getElementById('cf-paste-text').focus();
+  });
+  document.getElementById('cf-paste-cancel').addEventListener('click', () => pasteBox.classList.remove('on'));
+  document.getElementById('cf-paste-parse').addEventListener('click', callsApplySmartPaste);
+  document.getElementById('cf-paste-text').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); callsApplySmartPaste(); }
+  });
+
+  callsWirePhoneMask(document.getElementById('cf-callerphone'), true);
+  ['phone1', 'phone2', 'phone3'].forEach(id => callsWirePhoneMask(document.getElementById('cf-' + id), false));
+
+  document.getElementById('cf-issue').addEventListener('input', callsUpdateIssueSuggest);
+  document.getElementById('cf-issue-suggest').addEventListener('click', () => {
+    const cat = document.getElementById('cf-issue-suggest').dataset.cat;
+    if (!cat) return;
+    document.getElementById('cf-info').value = cat;
+    callsApplyVisibility();
+    callsSaveDraft();
+    callsTimerStart();
+  });
+
+  document.getElementById('cf-ticket').addEventListener('input', () => {
+    clearTimeout(CALLS_VIP_TIMER);
+    CALLS_VIP_TIMER = setTimeout(callsCheckVipBadge, 300);
+  });
+  callsCheckVipBadge();
 
   panel.dataset.step = '1';
   callsApplyLayout();
@@ -2919,7 +3220,7 @@ function callsRenderStats() {
       .sort((a, b) => b[1] - a[1])
       .map(([cat, count]) => {
         const pct = Math.round((count / maxCat) * 100);
-        const barCls = cat === 'Телефон' ? 'is-phone' : (cat === 'Вход' ? 'is-entry' : '');
+        const barCls = (cat === 'Телефон' || cat === 'ВАТС') ? 'is-phone' : (cat === 'Вход' ? 'is-entry' : '');
         return `
           <div class="ttm-stat-bar-row">
             <div class="ttm-stat-bar-top"><span>${ttmEsc(cat)}</span><span style="font-weight:700;color:#fff;">${count}</span></div>
@@ -3064,7 +3365,7 @@ function callsRenderHistory(log) {
     const item = document.createElement('div');
     item.className = 'ttm-calls-hist-item';
     const cat = record.info || '';
-    const catCls = cat === 'Телефон' ? 'is-phone' : (cat === 'Вход' ? 'is-entry' : '');
+    const catCls = (cat === 'Телефон' || cat === 'ВАТС') ? 'is-phone' : (cat === 'Вход' ? 'is-entry' : '');
     const catBadge = cat ? `<span class="ttm-calls-hist-cat ${catCls}">${ttmEsc(cat)}</span>` : '';
     item.innerHTML = `
       <span class="ttm-calls-hist-ticket">${ttmEsc(record.ticket)}</span>
@@ -7695,6 +7996,50 @@ async function ttmMacroFillTicketForm() {
   }
 }
 
+// ============ Автозаполнение блока после адреса — без F2 ============
+// Как только на форме создания ТТ появился адрес и виден блок «Интернет» (Скорость/CE/PE),
+// запускаем тот же макрос, что F2 → «Форма тикета». Сам блок CE/PE — и есть критерий
+// «если интернет»: на других услугах он не рендерится. Адрес ждём «устоявшимся» 1.5 с
+// и не трогаем, пока курсор в поле адреса — чтобы не перебивать ввод оператора
+let ttmAddrAutoLast = '';
+let ttmAddrAutoCandidate = '';
+let ttmAddrAutoSince = 0;
+let ttmAddrAutoTries = 0;
+
+function ttmAddressFormValue() {
+  const inp = document.querySelector('[data-qa-id="order-address-input"]');
+  if (inp && inp.value.trim()) return inp.value.trim();
+  return ttmSelectValueByQa('order-address-address-select-select-search');
+}
+
+setInterval(() => {
+  if (!IS_TOP_FRAME || !isTtmSite() || !FEATURE_FLAGS.addrAutoFill) return;
+  if (!/createticket/i.test(location.hash || location.href)) return;
+  if (ttmTicketFormBusy || ttmMacroIsDialogOpen()) return;
+  const block = document.querySelector('[data-qa-id="speed-value-input"], [data-qa-id="ip-address-ce-input"]');
+  if (!block) { ttmAddrAutoLast = ''; ttmAddrAutoCandidate = ''; return; }
+  const addr = ttmAddressFormValue();
+  if (!addr) { ttmAddrAutoLast = ''; ttmAddrAutoCandidate = ''; return; }
+  const active = document.activeElement;
+  if (active && active.getAttribute && active.getAttribute('data-qa-id') === 'order-address-input') return;
+  if (addr !== ttmAddrAutoCandidate) { ttmAddrAutoCandidate = addr; ttmAddrAutoSince = Date.now(); return; }
+  if (Date.now() - ttmAddrAutoSince < 1500) return;
+  if (addr === ttmAddrAutoLast) return;
+  if (ttmSelectOpenPanels().length) return; // человек сам выбирает в списке — не мешаем
+  if (addr !== ttmAddrAutoLast) ttmAddrAutoTries = 0;
+  ttmAddrAutoLast = addr;
+  ttmAddrAutoTries++;
+  console.log('[TTM Macro] 📍 Адрес появился — автозаполнение блока после адреса (Интернет)');
+  ttmMacroFillTicketForm();
+  // Если форма ещё не приняла значения (поля были заблокированы до подтверждения адреса) —
+  // одна повторная попытка через 9 с, не больше
+  setTimeout(() => {
+    if (ttmAddrAutoTries >= 2) return;
+    const ce = document.querySelector('[data-qa-id="ip-address-ce-input"]');
+    if (ce && !ce.value.trim() && ttmAddressFormValue() === addr) ttmAddrAutoLast = '';
+  }, 9000);
+}, 1000);
+
 if (IS_TOP_FRAME && isTtmSite()) {
   document.addEventListener('keydown', (e) => {
     // Пока открыто окошко - остальные горячие клавиши макросов не работают
@@ -7779,6 +8124,10 @@ function ttmRegServiceFor(cat) {
     case 'IP VPN': return { type: 'VPN', subtype: 'IP VPN', group: 'vpn' };
     case 'L2 VPN': return { type: 'VPN', subtype: 'L2 VPN', group: 'vpn' };
     case 'ВПН': return { type: 'VPN', subtype: '', group: 'vpn' }; // старые записи: вид VPN не известен
+    // ОТТ-услуги: список «Тип обращения» на регистрации отличается от Интернета/VPN —
+    // заполняем только тип и вид услуги, «Тип обращения» оператор выбирает сам
+    case 'Wi-Fi': return { type: 'ОТТ', subtype: 'Wi-Fi Hotspot', group: 'internet', skipIssue: true };
+    case 'ВАТС': return { type: 'ОТТ', subtype: 'Виртуальная АТС', subtypeAliases: ['ВАТС 2'], subtypeSearch: 'АТС', group: 'phone', skipIssue: true };
     default: return null;
   }
 }
@@ -7842,7 +8191,7 @@ async function ttmRegIssueAutofill() {
   if (v.ticket && ticket && v.ticket !== ticket) return;
   const svc = ttmRegServiceFor(v.info);
   if (!svc) return;
-  const issueName = ttmRegIssueFor(v.issue, svc.group);
+  const issueName = svc.skipIssue ? '' : ttmRegIssueFor(v.issue, svc.group);
 
   const needType = !ttmRegIssueDone.type && ttmMatSelectIsEmpty(TTM_SEL_ISSUE_TYPE);
   const typeNow = () => ttmMatSelectValue(TTM_SEL_ISSUE_TYPE);
@@ -7866,7 +8215,7 @@ async function ttmRegIssueAutofill() {
       await ttmMacroWaitFor(() => document.querySelector(TTM_SEL_ISSUE_SUBTYPE) ? true : null, 3000);
       if (ttmMatSelectIsEmpty(TTM_SEL_ISSUE_SUBTYPE)) {
         ttmRegIssueDone.subtype = true;
-        const r = await ttmSelectMatOption(TTM_SEL_ISSUE_SUBTYPE, { match: [svc.subtype], search: svc.subtype, label: '', timeout: 6000 });
+        const r = await ttmSelectMatOption(TTM_SEL_ISSUE_SUBTYPE, { match: [svc.subtype, ...(svc.subtypeAliases || [])], search: svc.subtypeSearch || svc.subtype, label: '', timeout: 6000 });
         if (r.ok) done.push(`вид «${svc.subtype}»`); else { problems.push(ttmSelectProblemText(r, 'Вид услуги', svc.subtype)); return; }
         await ttmWaitUiSettled(step, { quietMs: 150, timeout: 4000 });
       }

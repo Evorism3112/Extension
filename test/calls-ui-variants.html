@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Панель «Звонки» — варианты интерфейса</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font: 14px/1.45 'Segoe UI', Roboto, Arial, sans-serif; background: #14161a; color: #e6e8eb; }
+
+/* ===== Витрина ===== */
+.show-head { padding: 16px 20px 10px; max-width: 1280px; margin: 0 auto; }
+.show-head h1 { font-size: 19px; margin: 0 0 4px; }
+.show-head .sub { font-size: 12.5px; color: #98a1ac; margin-bottom: 12px; }
+.tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.tabs button {
+  background: #1f2329; border: 1px solid #363c46; color: #c9cfd6; border-radius: 10px;
+  padding: 9px 16px; font: 600 13px 'Segoe UI', Arial, sans-serif; cursor: pointer;
+}
+.tabs button:hover { border-color: #5b8def; }
+.tabs button.active { background: #5b8def; border-color: #5b8def; color: #fff; }
+.feat-strip { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; min-height: 28px; }
+.feat-chip {
+  background: #1f2329; border: 1px solid #363c46; color: #98a1ac; border-radius: 999px;
+  padding: 4px 11px; font-size: 11.5px; cursor: pointer; user-select: none;
+}
+.feat-chip b { color: #ffb37a; font-weight: 700; margin-right: 4px; }
+.feat-chip:hover { border-color: #ffb37a; color: #e6e8eb; }
+.legend { font-size: 11px; color: #6a7280; margin-top: 6px; }
+
+.stage {
+  position: relative; max-width: 1280px; margin: 12px auto 40px; height: 680px;
+  border-radius: 14px; overflow: hidden; border: 1px solid #2a2f37;
+}
+/* фейковый ТТМ на фоне */
+.fake-ttm { position: absolute; inset: 0; background: #f2f3f5; }
+.fake-toolbar { height: 54px; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.12); display: flex; align-items: center; gap: 12px; padding: 0 16px; }
+.fake-logo { width: 28px; height: 28px; border-radius: 7px; background: linear-gradient(135deg,#ff6a00,#ee0979); }
+.fake-toolbar .t { font-weight: 700; color: #2b2f36; font-size: 14px; }
+.fake-toolbar .sp { flex: 1; }
+.fake-toolbar .ic { width: 30px; height: 30px; border-radius: 50%; background: #f2f3f5; }
+.fake-body { padding: 18px; }
+.fake-card { background: #fff; border-radius: 10px; height: 90px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
+.fake-card.tall { height: 200px; }
+.fake-line { height: 10px; border-radius: 5px; background: #eceef1; margin: 14px; }
+.fake-line.w60 { width: 60%; } .fake-line.w40 { width: 40%; } .fake-line.w80 { width: 80%; }
+
+.variant { position: absolute; inset: 0; display: none; }
+.variant.active { display: block; }
+
+/* ===== Общие элементы панелей (тёмная тема, как у расширения) ===== */
+.pnl {
+  position: absolute; background: #1f2329; border-radius: 14px; color: #e6e8eb;
+  box-shadow: 0 24px 64px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08);
+  display: flex; flex-direction: column; overflow: hidden;
+  font-size: 12.5px;
+}
+.pnl-head {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  background: rgba(91,141,239,.12); border-bottom: 1px solid rgba(255,255,255,.08); flex-shrink: 0;
+}
+.pnl-head .title { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 7px; }
+.pnl-head .sp { flex: 1; }
+.hbtn { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); color: #e2e8f0; width: 26px; height: 26px; border-radius: 7px; cursor: pointer; font-size: 12px; padding: 0; }
+.hbtn:hover { background: rgba(91,141,239,.22); }
+.timer { font-family: Consolas, monospace; font-size: 11.5px; color: #7cbf95; background: rgba(90,169,119,.12); border: 1px solid rgba(90,169,119,.3); padding: 2px 8px; border-radius: 999px; }
+.vip-badge { background: #c9a24a; color: #0f172a; font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; display: none; }
+.vip-badge.on { display: inline-block; }
+.pnl-body { padding: 11px 12px; overflow-y: auto; flex: 1; }
+.fld { margin-bottom: 9px; }
+.fld label { display: block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #98a1ac; margin-bottom: 3px; }
+.fld input, .fld textarea, .fld select {
+  width: 100%; background: #262b33; border: 1px solid #363c46; border-radius: 7px;
+  color: #e6e8eb; padding: 7px 9px; font: 12.5px 'Segoe UI', Arial, sans-serif; outline: none;
+}
+.fld input:focus, .fld textarea:focus { border-color: #5b8def; }
+.fld input.ok { border-color: rgba(90,169,119,.55); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cat-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+.cat-chip {
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); color: #c9cfd6;
+  border-radius: 8px; padding: 4px 9px; font: 600 11.5px 'Segoe UI', Arial, sans-serif; cursor: pointer;
+}
+.cat-chip:hover { border-color: rgba(91,141,239,.6); color: #fff; }
+.cat-chip.active { background: rgba(91,141,239,.2); border-color: #5b8def; color: #fff; }
+.cat-chip.suggest { border-color: #ffb37a; box-shadow: 0 0 0 2px rgba(255,179,122,.25); animation: pulse 1.2s ease infinite; }
+@keyframes pulse { 0%,100% { box-shadow: 0 0 0 2px rgba(255,179,122,.25);} 50% { box-shadow: 0 0 0 4px rgba(255,179,122,.12);} }
+.suggest-badge { display: none; font-size: 11px; color: #ffb37a; margin-top: 4px; }
+.suggest-badge.on { display: block; }
+.hint-line { font-size: 11px; color: #7cbf95; margin-top: 3px; }
+.pnl-foot { padding: 10px 12px; border-top: 1px solid rgba(255,255,255,.08); display: flex; gap: 7px; align-items: center; flex-shrink: 0; flex-wrap: wrap; }
+.btn { border: none; border-radius: 8px; padding: 8px 13px; font: 700 12px 'Segoe UI', Arial, sans-serif; cursor: pointer; }
+.btn-acc { background: #5b8def; color: #fff; }
+.btn-acc:hover { background: #4a7de0; }
+.btn-ghost { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); color: #e2e8f0; }
+.btn-ghost:hover { border-color: #5b8def; }
+.kbd-hint { font-size: 10.5px; color: #6a7280; margin-left: auto; }
+.kbd-hint kbd { background: #262b33; border: 1px solid #363c46; border-radius: 4px; padding: 1px 5px; font-family: Consolas, monospace; font-size: 10px; }
+
+/* заполненность */
+.meter { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.meter-bar { flex: 1; height: 6px; background: #262b33; border-radius: 999px; overflow: hidden; }
+.meter-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#c9a24a,#5aa977); border-radius: 999px; transition: width .3s ease; }
+.meter-num { font-size: 11px; font-weight: 700; color: #98a1ac; font-family: Consolas, monospace; }
+.miss-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.miss-chip { background: rgba(201,162,74,.12); border: 1px solid rgba(201,162,74,.35); color: #d4b062; border-radius: 999px; padding: 2px 8px; font-size: 10.5px; cursor: pointer; }
+.miss-chip:hover { background: rgba(201,162,74,.25); }
+
+/* умная вставка */
+.paste-box { display: none; background: #262b33; border: 1px solid #363c46; border-radius: 9px; padding: 8px; margin-bottom: 9px; }
+.paste-box.on { display: block; }
+.paste-box textarea { width: 100%; background: #1f2329; border: 1px solid #363c46; border-radius: 6px; color: #e6e8eb; font: 12px 'Segoe UI', Arial, sans-serif; padding: 7px; resize: vertical; min-height: 54px; outline: none; }
+.paste-box .pb-actions { display: flex; gap: 6px; margin-top: 6px; }
+
+/* ===== Вариант B: мастер ===== */
+.wz-progress { display: flex; gap: 6px; margin-bottom: 10px; }
+.wz-step-dot { flex: 1; text-align: center; font-size: 11px; font-weight: 700; color: #6a7280; background: #262b33; border: 1px solid #363c46; border-radius: 8px; padding: 6px 4px; cursor: pointer; }
+.wz-step-dot.active { color: #fff; background: rgba(91,141,239,.2); border-color: #5b8def; }
+.wz-step-dot.done { color: #7cbf95; border-color: rgba(90,169,119,.4); }
+.wz-summary { display: flex; flex-wrap: wrap; gap: 5px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 9px; padding: 6px 8px; margin-bottom: 10px; }
+.wz-sum-chip { background: #262b33; border: 1px solid #363c46; color: #c9cfd6; border-radius: 999px; padding: 2px 9px; font-size: 11px; cursor: pointer; }
+.wz-sum-chip:hover { border-color: #5b8def; color: #fff; }
+.wz-pane { display: none; }
+.wz-pane.active { display: block; }
+.wz-error { display: none; color: #d46b6b; font-size: 11.5px; margin-top: 6px; }
+.wz-error.on { display: block; }
+.shake { animation: shake .35s ease; }
+@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+
+/* ===== Вариант C: dock, светлая тема ===== */
+.dock {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 600px; max-width: 92%;
+  background: #ffffff; color: #2b2f36; border-left: 1px solid #d9dce1;
+  box-shadow: -12px 0 40px rgba(0,0,0,.18); display: flex; flex-direction: column;
+}
+.dock-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #fafafa; border-bottom: 1px solid #eceef1; }
+.dock-head .title { font-weight: 700; font-size: 13.5px; }
+.dock-head .sp { flex: 1; }
+.dock-tag { font-size: 10px; font-weight: 800; color: #e8590c; background: #fff1e8; border: 1px solid #ffd8bf; padding: 2px 8px; border-radius: 999px; }
+.dock-cols { display: grid; grid-template-columns: 1fr 1fr; flex: 1; min-height: 0; }
+.dock-form { padding: 12px 14px; overflow-y: auto; border-right: 1px solid #eceef1; }
+.dock-form .fld label { color: #7a828e; }
+.dock-form .fld input { background: #fff; border: 1px solid #cfd4da; color: #2b2f36; }
+.dock-form .fld input:focus { border-color: #e8590c; box-shadow: 0 0 0 2px rgba(232,89,12,.12); }
+.dock-form .cat-chip { background: #fff; border: 1px solid #cfd4da; color: #4a5160; }
+.dock-form .cat-chip.active { background: #fff1e8; border-color: #e8590c; color: #e8590c; }
+.dock-preview { padding: 12px 14px; overflow-y: auto; background: #fafafa; }
+.dock-preview .pv-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #9aa1ab; margin-bottom: 8px; }
+.pv-line { padding: 4px 8px; border-radius: 6px; font-size: 12px; cursor: pointer; white-space: pre-wrap; word-break: break-word; border: 1px solid transparent; }
+.pv-line:hover { background: #fff1e8; border-color: #ffd8bf; }
+.pv-line.empty { background: #fff8e6; border-color: #f0dca0; color: #8a6d00; }
+.pv-line .pv-val { font-weight: 600; }
+.callback-row { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.callback-row input { width: 76px; background: #fff; border: 1px solid #cfd4da; border-radius: 7px; padding: 6px 8px; font: 12.5px Consolas, monospace; outline: none; }
+.btn-callback { background: #fff; border: 1px solid #cfd4da; color: #4a5160; border-radius: 7px; padding: 6px 10px; font: 600 11.5px 'Segoe UI', Arial, sans-serif; cursor: pointer; }
+.btn-callback:hover { border-color: #e8590c; color: #e8590c; }
+.cb-chip { display: none; align-items: center; gap: 6px; background: #eef7f0; border: 1px solid #bcd9c4; color: #2e7d32; border-radius: 999px; padding: 3px 10px; font-size: 11px; font-weight: 700; margin-top: 6px; }
+.cb-chip.on { display: inline-flex; }
+.dock-foot { padding: 10px 14px; border-top: 1px solid #eceef1; display: flex; gap: 8px; background: #fff; }
+.btn-orange { background: #e8590c; color: #fff; }
+.btn-orange:hover { background: #d14e08; }
+.btn-light { background: #fff; border: 1px solid #cfd4da; color: #4a5160; }
+.btn-light:hover { background: #f2f3f5; }
+
+/* ===== Вариант D: мини-карточка ===== */
+.mini-wrap { position: absolute; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+.known-card {
+  width: 320px; background: #1f2329; border: 1px solid rgba(201,162,74,.4); border-radius: 12px;
+  padding: 10px 12px; box-shadow: 0 12px 36px rgba(0,0,0,.45); font-size: 12px;
+}
+.known-card .kc-title { font-weight: 700; color: #d4b062; font-size: 12px; margin-bottom: 5px; }
+.known-card .kc-line { color: #c9cfd6; margin-bottom: 3px; }
+.known-card .kc-line b { color: #8eaef3; font-family: Consolas, monospace; }
+.known-card .kc-ola { color: #d46b6b; font-family: Consolas, monospace; font-weight: 700; }
+.known-card .kc-actions { display: flex; gap: 6px; margin-top: 7px; }
+.mini-card {
+  width: 320px; background: #1f2329; border-radius: 14px; overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08);
+  transition: width .25s ease;
+}
+.mini-card.expanded { width: 400px; }
+.mini-head { display: flex; align-items: center; gap: 8px; padding: 9px 12px; background: rgba(91,141,239,.12); cursor: pointer; }
+.mini-head .tt { font-family: Consolas, monospace; font-weight: 700; color: #8eaef3; font-size: 13px; }
+.mini-head .sp { flex: 1; }
+.mini-summary { padding: 9px 12px; font-size: 12px; color: #c9cfd6; display: block; }
+.mini-card.expanded .mini-summary { display: none; }
+.mini-summary .ms-name { font-weight: 700; color: #e6e8eb; }
+.mini-summary .ms-phone { font-family: Consolas, monospace; color: #7cbf95; }
+.mini-summary .ms-issue { color: #98a1ac; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-full { display: none; padding: 11px 12px; max-height: 420px; overflow-y: auto; }
+.mini-card.expanded .mini-full { display: block; }
+.mini-actions { display: flex; gap: 6px; padding: 0 12px 10px; }
+.mini-card.expanded .mini-actions { display: none; }
+
+/* подсветка идей */
+.idea-hl { outline: 2px solid #ffb37a !important; outline-offset: 2px; border-radius: 8px; }
+
+/* тост */
+#toast {
+  position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%) translateY(20px);
+  background: #32363e; color: #fff; border-radius: 10px; padding: 11px 18px; font-size: 13px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: all .25s ease; z-index: 99;
+}
+#toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="show-head">
+  <h1>📞 Панель «Звонки» — 4 варианта интерфейса</h1>
+  <div class="sub">Интерактивные макеты: поля заполняются, чипы кликаются, мастер шагает. Цифры на чипах — номера идей из списка.</div>
+  <div class="tabs" id="tabs">
+    <button data-v="a" class="active">A · Быстрый ввод</button>
+    <button data-v="b">B · Мастер по шагам</button>
+    <button data-v="c">C · Dock + живое превью</button>
+    <button data-v="d">D · Мини-карточка</button>
+  </div>
+  <div class="feat-strip" id="feat-strip"></div>
+  <div class="legend">Наведи на чип идеи — подсветится соответствующий элемент макета. Всё работает локально, данные никуда не отправляются.</div>
+</div>
+
+<div class="stage">
+  <div class="fake-ttm">
+    <div class="fake-toolbar">
+      <div class="fake-logo"></div><div class="t">НТТМ</div>
+      <div class="sp"></div><div class="ic"></div><div class="ic"></div><div class="ic"></div>
+    </div>
+    <div class="fake-body">
+      <div class="fake-card"><div class="fake-line w40"></div><div class="fake-line w80"></div><div class="fake-line w60"></div></div>
+      <div class="fake-card tall"><div class="fake-line w60"></div><div class="fake-line w80"></div><div class="fake-line w40"></div><div class="fake-line w80"></div><div class="fake-line w60"></div></div>
+      <div class="fake-card"><div class="fake-line w80"></div><div class="fake-line w40"></div></div>
+    </div>
+  </div>
+
+  <!-- ================= ВАРИАНТ A ================= -->
+  <section class="variant active" id="v-a">
+    <div class="pnl" style="right:22px; bottom:22px; width:400px; max-height:640px;">
+      <div class="pnl-head">
+        <span class="title">📞 Звонки</span>
+        <span class="timer" data-idea="7" id="a-timer">⏱ 00:00</span>
+        <span class="vip-badge" data-idea="9" id="a-vip">VIP</span>
+        <span class="sp"></span>
+        <button class="hbtn" title="Закрепить">📌</button>
+        <button class="hbtn" title="Закрыть">✕</button>
+      </div>
+      <div class="pnl-body">
+        <div class="paste-box" id="a-paste-box" data-idea="1">
+          <textarea id="a-paste-text">Иванов Иван +7 (912) 345-67-89 доб. 123, ООО «Ромашка», г. Екатеринбург, ул. Малышева 51</textarea>
+          <div class="pb-actions">
+            <button class="btn btn-acc" id="a-paste-parse">Разобрать по полям</button>
+            <button class="btn btn-ghost" id="a-paste-cancel">Отмена</button>
+          </div>
+        </div>
+        <div class="fld">
+          <label>Номер ТТ</label>
+          <div style="display:flex;gap:6px;">
+            <input type="text" id="a-ticket" placeholder="8 цифр" style="flex:1;">
+            <button class="btn btn-ghost" id="a-paste-btn" data-idea="1" title="Умная вставка из буфера">📋</button>
+          </div>
+        </div>
+        <div class="cat-chips" id="a-cats" data-idea="4">
+          <button class="cat-chip" data-cat="Интернет">🌐 Интернет</button>
+          <button class="cat-chip" data-cat="Телефон">☎️ Телефон</button>
+          <button class="cat-chip" data-cat="IP VPN">🔐 IP VPN</button>
+          <button class="cat-chip" data-cat="Wi-Fi">📶 Wi-Fi</button>
+          <button class="cat-chip" data-cat="Вход">📥 Вход</button>
+        </div>
+        <div class="row2">
+          <div class="fld"><label>Имя</label><input type="text" id="a-name" placeholder="ФИО"></div>
+          <div class="fld" data-idea="2"><label>Номер <span id="a-phone-check" style="color:#7cbf95;"></span></label><input type="text" id="a-phone" data-mask placeholder="+7 ..."></div>
+        </div>
+        <div class="fld">
+          <label>Суть проблемы</label>
+          <input type="text" id="a-issue" placeholder="что случилось?">
+          <div class="suggest-badge" id="a-suggest" data-idea="4"></div>
+        </div>
+        <div class="row2">
+          <div class="fld"><label>Организация</label><input type="text" id="a-org" placeholder="ООО / ИП"></div>
+          <div class="fld"><label>Время возникновения</label><input type="text" id="a-time" placeholder="сегодня с ..."></div>
+        </div>
+        <div class="fld">
+          <label>Адрес</label>
+          <input type="text" id="a-address" placeholder="г. ..., ул. ...">
+          <div class="hint-line" id="a-region" style="display:none;">📍 Свердловская обл. · Уральский МРФ</div>
+        </div>
+        <div class="row2">
+          <div class="fld"><label>Контакт 1</label><input type="text" id="a-contact" placeholder="номер / имя"></div>
+          <div class="fld"><label>График работы</label><input type="text" id="a-schedule" placeholder="пн-пт 9-18"></div>
+        </div>
+        <div data-idea="10">
+          <div class="meter"><div class="meter-bar"><div class="meter-fill" id="a-meter-fill"></div></div><span class="meter-num" id="a-meter-num">0/10</span></div>
+          <div class="miss-chips" id="a-miss"></div>
+        </div>
+      </div>
+      <div class="pnl-foot">
+        <button class="btn btn-ghost" id="a-save">Сохранить</button>
+        <button class="btn btn-acc" id="a-insert">→ Вставить в ТТМ</button>
+        <span class="kbd-hint" data-idea="5"><kbd>Ctrl</kbd>+<kbd>Enter</kbd> — сохранить и вставить</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ВАРИАНТ B ================= -->
+  <section class="variant" id="v-b">
+    <div class="pnl" style="right:22px; bottom:22px; width:420px; max-height:640px;">
+      <div class="pnl-head">
+        <span class="title">📞 Звонки · мастер</span>
+        <span class="sp"></span>
+        <button class="hbtn" title="Обычная форма">🗂</button>
+        <button class="hbtn" title="Закрыть">✕</button>
+      </div>
+      <div class="pnl-body">
+        <div class="wz-progress" data-idea="16" id="b-progress">
+          <div class="wz-step-dot active" data-step="1">① Кто звонит</div>
+          <div class="wz-step-dot" data-step="2">② Проблема</div>
+          <div class="wz-step-dot" data-step="3">③ Контакты</div>
+        </div>
+        <div class="wz-summary" id="b-summary" data-idea="16" style="display:none;"></div>
+
+        <div class="wz-pane active" data-pane="1">
+          <div class="fld"><label>Номер ТТ</label><input type="text" id="b-ticket" placeholder="8 цифр (можно позже)"></div>
+          <div class="row2">
+            <div class="fld"><label>Имя обратившегося</label><input type="text" id="b-name" placeholder="ФИО"></div>
+            <div class="fld"><label>Номер телефона *</label><input type="text" id="b-phone" data-mask placeholder="+7 ..."></div>
+          </div>
+          <div class="fld"><label>Организация</label><input type="text" id="b-org" placeholder="ООО / ИП / ИНН"></div>
+          <div class="wz-error" id="b-err-1">⚠ Заполни номер телефона — без него звонок не сохранить</div>
+        </div>
+
+        <div class="wz-pane" data-pane="2">
+          <div class="cat-chips" id="b-cats">
+            <button class="cat-chip" data-cat="Интернет">🌐 Интернет</button>
+            <button class="cat-chip" data-cat="Телефон">☎️ Телефон</button>
+            <button class="cat-chip" data-cat="IP VPN">🔐 IP VPN</button>
+            <button class="cat-chip" data-cat="Wi-Fi">📶 Wi-Fi</button>
+          </div>
+          <div class="fld"><label>Суть проблемы *</label><input type="text" id="b-issue" placeholder="что случилось?"></div>
+          <div class="fld">
+            <label>Время возникновения</label>
+            <input type="text" id="b-time" placeholder="сегодня с ...">
+            <div class="cat-chips" style="margin-top:5px;margin-bottom:0;">
+              <button class="cat-chip b-time-chip" data-time="Только что">Только что</button>
+              <button class="cat-chip b-time-chip" data-time="Сегодня утром">Сегодня утром</button>
+              <button class="cat-chip b-time-chip" data-time="Со вчера">Со вчера</button>
+            </div>
+          </div>
+          <div class="fld"><label>Адрес</label><input type="text" id="b-address" placeholder="г. ..., ул. ..."></div>
+          <div class="wz-error" id="b-err-2">⚠ Выбери категорию и опиши суть проблемы</div>
+        </div>
+
+        <div class="wz-pane" data-pane="3">
+          <div class="fld"><label>Контакт 1 (номер · имя · доб.)</label><input type="text" id="b-contact" placeholder="авто из шага 1"></div>
+          <div class="row2">
+            <div class="fld"><label>График работы</label><input type="text" id="b-schedule" placeholder="пн-пт 9-18"></div>
+            <div class="fld"><label>Электропитание</label><input type="text" id="b-power" placeholder="есть / стабильно"></div>
+          </div>
+          <div class="fld"><label>Комментарий получится такой:</label>
+            <div id="b-preview" style="background:#262b33;border:1px solid #363c46;border-radius:7px;padding:8px;font-size:11.5px;color:#c9cfd6;white-space:pre-wrap;max-height:150px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="pnl-foot">
+        <button class="btn btn-ghost" id="b-back">← Назад</button>
+        <button class="btn btn-acc" id="b-next">Далее ⏎</button>
+        <span class="kbd-hint" data-idea="16"><kbd>Enter</kbd> — следующий шаг</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ВАРИАНТ C ================= -->
+  <section class="variant" id="v-c">
+    <div class="dock" data-idea="14">
+      <div class="dock-head">
+        <span class="title">📞 Звонки</span>
+        <span class="dock-tag" data-idea="15">☀️ светлая тема</span>
+        <span class="dock-tag" data-idea="14">⬅ dock справа</span>
+        <span class="sp"></span>
+        <button class="hbtn" style="background:#fff;border-color:#d9dce1;color:#4a5160;" title="Закрыть">✕</button>
+      </div>
+      <div class="dock-cols">
+        <div class="dock-form" id="c-form">
+          <div class="fld"><label>Номер ТТ</label><input type="text" id="c-ticket" placeholder="8 цифр"></div>
+          <div class="cat-chips" id="c-cats">
+            <button class="cat-chip active" data-cat="Интернет">🌐 Интернет</button>
+            <button class="cat-chip" data-cat="Телефон">☎️ Телефон</button>
+            <button class="cat-chip" data-cat="IP VPN">🔐 IP VPN</button>
+          </div>
+          <div class="fld"><label>Кто обратился</label><input type="text" id="c-name" placeholder="ФИО"></div>
+          <div class="fld"><label>Номер обратившегося</label><input type="text" id="c-phone" data-mask placeholder="+7 ..."></div>
+          <div class="fld"><label>Суть проблемы</label><input type="text" id="c-issue" placeholder="что случилось?"></div>
+          <div class="fld"><label>Организация</label><input type="text" id="c-org" placeholder="ООО / ИП"></div>
+          <div class="fld"><label>Адрес</label><input type="text" id="c-address" placeholder="г. ..., ул. ..."></div>
+          <div class="fld"><label>Время возникновения</label><input type="text" id="c-time" placeholder="сегодня с ..."></div>
+          <div class="fld"><label>Контактный номер</label><input type="text" id="c-contact" placeholder="номер · имя"></div>
+          <div class="fld"><label>График работы</label><input type="text" id="c-schedule" placeholder="пн-пт 9-18"></div>
+          <div class="fld" data-idea="8">
+            <label>Перезвонить клиенту</label>
+            <div class="callback-row">
+              <input type="text" id="c-cb-time" value="15:00">
+              <button class="btn-callback" id="c-cb-set">⏰ Поставить напоминание</button>
+            </div>
+            <span class="cb-chip" id="c-cb-chip">⏰ Перезвонить в <span id="c-cb-chip-time">15:00</span> · напоминание придёт со звуком</span>
+          </div>
+        </div>
+        <div class="dock-preview" data-idea="11">
+          <div class="pv-title">Комментарий · живое превью</div>
+          <div id="c-preview"></div>
+          <div style="font-size:10.5px;color:#9aa1ab;margin-top:8px;">Жёлтым — незаполненные строки. Клик по строке → курсор в нужное поле.</div>
+        </div>
+      </div>
+      <div class="dock-foot">
+        <button class="btn btn-light" id="c-save">Сохранить</button>
+        <button class="btn btn-orange" id="c-insert">→ Вставить в ТТМ</button>
+        <span class="kbd-hint" style="color:#9aa1ab;">форма не перекрывает ТТМ</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= ВАРИАНТ D ================= -->
+  <section class="variant" id="v-d">
+    <div class="mini-wrap">
+      <div class="known-card" data-idea="6">
+        <div class="kc-title">📱 Повторный звонок · узнали по номеру</div>
+        <div class="kc-line">Звонил <b>2 раза</b> за неделю · Иванов Иван</div>
+        <div class="kc-line">Последний ТТ: <b>24279801</b> · В работе · OLA <span class="kc-ola">−02:15</span></div>
+        <div class="kc-actions">
+          <button class="btn btn-ghost" id="d-open-tt">Открыть ТТ</button>
+          <button class="btn btn-acc" id="d-same-tt">📞 По тому же ТТ</button>
+        </div>
+      </div>
+      <div class="mini-card" id="d-card" data-idea="13">
+        <div class="mini-head" id="d-head" title="Клик — развернуть / свернуть">
+          <span>📞</span>
+          <span class="tt" id="d-tt">24208416</span>
+          <span class="sp"></span>
+          <span style="font-size:11px;color:#98a1ac;" id="d-state">свернуто</span>
+          <button class="hbtn" id="d-expand" title="Развернуть">⤢</button>
+        </div>
+        <div class="mini-summary" id="d-summary">
+          <span class="ms-name">Иванов Иван</span> · <span class="ms-phone">+7 (912) 345-67-89</span>
+          <div class="ms-issue">Нет линка на порту, оборудование не отвечает</div>
+        </div>
+        <div class="mini-actions">
+          <button class="btn btn-acc" id="d-quick-insert" style="flex:1;">→ Вставить в ТТМ</button>
+          <button class="btn btn-ghost" id="d-done" title="Звонок завершён">✓</button>
+        </div>
+        <div class="mini-full">
+          <div class="fld"><label>Кто обратился</label><input type="text" id="d-name" value="Иванов Иван"></div>
+          <div class="fld"><label>Номер</label><input type="text" id="d-phone" data-mask value="+7 (912) 345-67-89"></div>
+          <div class="cat-chips" id="d-cats">
+            <button class="cat-chip active" data-cat="Интернет">🌐 Интернет</button>
+            <button class="cat-chip" data-cat="Телефон">☎️ Телефон</button>
+            <button class="cat-chip" data-cat="Вход">📥 Вход</button>
+          </div>
+          <div class="fld"><label>Суть проблемы</label><input type="text" id="d-issue" value="Нет линка на порту, оборудование не отвечает"></div>
+          <div class="fld"><label>Адрес</label><input type="text" id="d-address" placeholder="г. ..., ул. ..."></div>
+          <div class="fld"><label>Комментарий</label><input type="text" id="d-comment" placeholder="итоговая строка"></div>
+          <div style="display:flex;gap:6px;margin-top:4px;">
+            <button class="btn btn-acc" id="d-insert-full" style="flex:1;">→ Вставить в ТТМ</button>
+            <button class="btn btn-ghost" id="d-collapse">⤡ Свернуть</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ===== Витрина ===== */
+const FEATURES = {
+  a: [
+    { n: 1, t: 'Умная вставка' }, { n: 2, t: 'Маска номера' }, { n: 4, t: 'Автоподсказка категории' },
+    { n: 5, t: 'Клавиатурный поток' }, { n: 7, t: 'Таймер звонка' }, { n: 9, t: 'VIP-флаг' }, { n: 10, t: 'Заполненность' }
+  ],
+  b: [ { n: 16, t: 'Мастер: шаги + валидация + Enter' } ],
+  c: [ { n: 8, t: 'Перезвонить по будильнику' }, { n: 11, t: 'Превью сбоку' }, { n: 14, t: 'Dock-режим' }, { n: 15, t: 'Светлая тема' } ],
+  d: [ { n: 6, t: 'Карточка повторного звонка' }, { n: 13, t: 'Мини-режим' } ]
+};
+let currentVariant = 'a';
+const strip = document.getElementById('feat-strip');
+function renderStrip(v) {
+  strip.innerHTML = FEATURES[v].map(f => `<span class="feat-chip" data-idea="${f.n}"><b>№${f.n}</b>${f.t}</span>`).join('');
+  strip.querySelectorAll('.feat-chip').forEach(chip => {
+    const n = chip.getAttribute('data-idea');
+    const targets = () => document.querySelectorAll('#v-' + currentVariant + ' [data-idea="' + n + '"]');
+    chip.addEventListener('mouseenter', () => targets().forEach(el => el.classList.add('idea-hl')));
+    chip.addEventListener('mouseleave', () => targets().forEach(el => el.classList.remove('idea-hl')));
+    chip.addEventListener('click', () => {
+      targets().forEach(el => { el.classList.add('idea-hl'); setTimeout(() => el.classList.remove('idea-hl'), 1600); });
+    });
+  });
+}
+document.getElementById('tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-v]');
+  if (!btn) return;
+  currentVariant = btn.getAttribute('data-v');
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('active', b === btn));
+  document.querySelectorAll('.variant').forEach(s => s.classList.toggle('active', s.id === 'v-' + currentVariant));
+  renderStrip(currentVariant);
+});
+renderStrip('a');
+
+let toastTimer = null;
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+/* ===== Маска телефона (идея 2) ===== */
+function maskPhone(digits) {
+  let d = digits.replace(/\D/g, '');
+  if (d.startsWith('8')) d = '7' + d.slice(1);
+  if (!d.startsWith('7')) d = '7' + d;
+  d = d.slice(0, 11);
+  let out = '+7';
+  if (d.length > 1) out += ' (' + d.slice(1, 4);
+  if (d.length >= 4) out += ') ' + d.slice(4, 7);
+  if (d.length >= 7) out += '-' + d.slice(7, 9);
+  if (d.length >= 9) out += '-' + d.slice(9, 11);
+  return out;
+}
+document.querySelectorAll('input[data-mask]').forEach(inp => {
+  inp.addEventListener('input', () => {
+    const raw = inp.value.replace(/\D/g, '');
+    if (!raw) { inp.value = ''; inp.classList.remove('ok'); return; }
+    inp.value = maskPhone(raw);
+    inp.classList.toggle('ok', raw.length === 11 || (raw.length === 10 && !raw.startsWith('7')));
+    const check = inp.closest('.fld') && inp.closest('.fld').querySelector('#a-phone-check');
+    if (check) check.textContent = inp.classList.contains('ok') ? '✓' : '';
+  });
+});
+
+/* ===== Вариант A ===== */
+const A_FIELDS = [
+  ['a-ticket', 'ТТ'], ['a-name', 'имя'], ['a-phone', 'номер'], ['a-issue', 'суть'],
+  ['a-org', 'организация'], ['a-time', 'время'], ['a-address', 'адрес'],
+  ['a-contact', 'контакт'], ['a-schedule', 'график']
+];
+function aUpdateMeter() {
+  let filled = 0;
+  const missing = [];
+  A_FIELDS.forEach(([id, label]) => {
+    const v = (document.getElementById(id).value || '').trim();
+    if (v) filled++; else missing.push({ id, label });
+  });
+  const catActive = document.querySelector('#a-cats .cat-chip.active');
+  if (catActive) filled++; else missing.push({ id: 'a-cats', label: 'категория' });
+  document.getElementById('a-meter-fill').style.width = (filled * 10) + '%';
+  document.getElementById('a-meter-num').textContent = filled + '/10';
+  const miss = document.getElementById('a-miss');
+  miss.innerHTML = missing.map(m => `<span class="miss-chip" data-target="${m.id}">＋ ${m.label}</span>`).join('');
+  miss.querySelectorAll('.miss-chip').forEach(ch => ch.addEventListener('click', () => {
+    const el = document.getElementById(ch.getAttribute('data-target'));
+    if (el) { el.focus(); if (el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  }));
+}
+A_FIELDS.forEach(([id]) => document.getElementById(id).addEventListener('input', aUpdateMeter));
+document.getElementById('a-cats').addEventListener('click', (e) => {
+  const chip = e.target.closest('.cat-chip');
+  if (!chip) return;
+  document.querySelectorAll('#a-cats .cat-chip').forEach(c => c.classList.toggle('active', c === chip));
+  aUpdateMeter();
+});
+aUpdateMeter();
+
+/* автоподсказка категории и типа обращения (идея 4) */
+function suggestIssue(t) {
+  t = t.toLowerCase();
+  if (/кабел|поврежд|перебит|порвал/.test(t)) return 'Физическое повреждение линии';
+  if (/сгорел|не включа|неисправ/.test(t)) return 'Физическая неисправность оборудования';
+  if (/скорост/.test(t)) return 'Уменьшение скорости';
+  if (/обрыв|прерыв|пропада|отвалива|моргает|нестабил/.test(t)) return 'Ухудшение QoS';
+  if (/не работает|недоступ|нет линка|нет интернет|нет связи|лежит|упал|не пингу/.test(t)) return 'Недоступность услуги';
+  return '';
+}
+function suggestCat(t) {
+  t = t.toLowerCase();
+  if (/vpn|впн/.test(t)) return 'IP VPN';
+  if (/телефон|номер|звон|атс|доб\./.test(t)) return 'Телефон';
+  if (/wi-?fi|вайфай/.test(t)) return 'Wi-Fi';
+  if (/интернет|линк|скорост|порт|роутер|модем/.test(t)) return 'Интернет';
+  return '';
+}
+document.getElementById('a-issue').addEventListener('input', (e) => {
+  const t = e.target.value;
+  const badge = document.getElementById('a-suggest');
+  const issue = suggestIssue(t);
+  const cat = suggestCat(t);
+  document.querySelectorAll('#a-cats .cat-chip').forEach(c => {
+    c.classList.toggle('suggest', !!cat && c.getAttribute('data-cat') === cat && !c.classList.contains('active'));
+  });
+  if (issue) { badge.textContent = '→ Тип обращения: ' + issue + (cat ? ' · категория «' + cat + '»?' : ''); badge.classList.add('on'); }
+  else badge.classList.remove('on');
+});
+document.getElementById('a-cats').addEventListener('click', () => {
+  document.querySelectorAll('#a-cats .cat-chip').forEach(c => c.classList.remove('suggest'));
+});
+
+/* умная вставка (идея 1) */
+const pasteBox = document.getElementById('a-paste-box');
+document.getElementById('a-paste-btn').addEventListener('click', () => pasteBox.classList.toggle('on'));
+document.getElementById('a-paste-cancel').addEventListener('click', () => pasteBox.classList.remove('on'));
+document.getElementById('a-paste-parse').addEventListener('click', () => {
+  const text = document.getElementById('a-paste-text').value;
+  const phoneM = text.match(/(?:\+7|8)[\s(]*\d{3}[\s)]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/);
+  const extM = text.match(/доб\.?\s*(\d+)/i);
+  const orgM = text.match(/(ООО|ИП|АО|ПАО)\s*[«"]?[\wА-Яа-яЁё-]+[»"]?/);
+  const addrM = text.match(/г\.\s*[А-Яа-яЁё-]+(?:,\s*ул\.\s*[А-Яа-яЁё\s-]+\d+)?/);
+  let name = '';
+  if (phoneM) {
+    const before = text.slice(0, text.indexOf(phoneM[0])).trim().replace(/,$/, '');
+    if (/^[А-Яа-яЁё\s-]+$/.test(before)) name = before;
+  }
+  if (phoneM) document.getElementById('a-phone').value = maskPhone(phoneM[0]);
+  if (name) document.getElementById('a-name').value = name;
+  if (orgM) document.getElementById('a-org').value = orgM[0];
+  if (addrM) { document.getElementById('a-address').value = addrM[0]; document.getElementById('a-region').style.display = 'block'; }
+  if (phoneM) document.getElementById('a-contact').value = maskPhone(phoneM[0]) + (extM ? ' доб.' + extM[1] : '') + (name ? ' · ' + name : '');
+  pasteBox.classList.remove('on');
+  aUpdateMeter();
+  toast('📋 Разобрано: ' + [name && 'имя', phoneM && 'номер', extM && 'доб.', orgM && 'организация', addrM && 'адрес'].filter(Boolean).join(', '));
+});
+
+/* VIP по номеру ТТ (идея 9) */
+document.getElementById('a-ticket').addEventListener('input', (e) => {
+  const vip = e.target.value.trim() === '24279801';
+  document.getElementById('a-vip').classList.toggle('on', vip);
+  if (vip) toast('⭐ VIP-клиент detected — АО «Вектор»');
+});
+document.getElementById('a-address').addEventListener('input', (e) => {
+  document.getElementById('a-region').style.display = /екатеринбург|свердловск/i.test(e.target.value) ? 'block' : 'none';
+});
+document.getElementById('a-save').addEventListener('click', () => toast('💾 Черновик сохранён (демо)'));
+document.getElementById('a-insert').addEventListener('click', () => toast('→ Комментарий вставлен в ТТМ (демо)'));
+document.addEventListener('keydown', (e) => {
+  if (currentVariant === 'a' && e.ctrlKey && e.key === 'Enter') { e.preventDefault(); toast('⌨ Ctrl+Enter: сохранено и вставлено (демо)'); }
+});
+
+/* таймер (идея 7) */
+let seconds = 0;
+setInterval(() => {
+  seconds++;
+  const m = String(Math.floor(seconds / 60)).padStart(2, '0');
+  const s = String(seconds % 60).padStart(2, '0');
+  document.getElementById('a-timer').textContent = '⏱ ' + m + ':' + s;
+}, 1000);
+
+/* ===== Вариант B: мастер ===== */
+let bStep = 1;
+let bCat = '';
+function bGo(step) {
+  bStep = Math.max(1, Math.min(3, step));
+  document.querySelectorAll('#v-b .wz-pane').forEach(p => p.classList.toggle('active', +p.getAttribute('data-pane') === bStep));
+  document.querySelectorAll('#b-progress .wz-step-dot').forEach(d => {
+    const n = +d.getAttribute('data-step');
+    d.classList.toggle('active', n === bStep);
+    d.classList.toggle('done', n < bStep);
+  });
+  document.getElementById('b-back').style.visibility = bStep === 1 ? 'hidden' : 'visible';
+  document.getElementById('b-next').textContent = bStep === 3 ? '✓ Сохранить и вставить' : 'Далее ⏎';
+  const sum = document.getElementById('b-summary');
+  if (bStep > 1) {
+    const chips = [];
+    const phone = document.getElementById('b-phone').value;
+    const name = document.getElementById('b-name').value;
+    if (phone || name) chips.push({ t: '👤 ' + (name || '') + ' ' + phone, go: 1 });
+    if (bCat || document.getElementById('b-issue').value) chips.push({ t: '🌐 ' + (bCat || 'категория?') + ' · ' + (document.getElementById('b-issue').value || 'суть?'), go: 2 });
+    sum.innerHTML = chips.map(c => `<span class="wz-sum-chip" data-go="${c.go}">${c.t}</span>`).join('');
+    sum.style.display = 'flex';
+    sum.querySelectorAll('.wz-sum-chip').forEach(ch => ch.addEventListener('click', () => bGo(+ch.getAttribute('data-go'))));
+  } else sum.style.display = 'none';
+  if (bStep === 3) {
+    if (!document.getElementById('b-contact').value) {
+      document.getElementById('b-contact').value = document.getElementById('b-phone').value + (document.getElementById('b-name').value ? ' · ' + document.getElementById('b-name').value : '');
+    }
+    bPreview();
+  }
+}
+function bValidate() {
+  if (bStep === 1) {
+    const ok = document.getElementById('b-phone').value.replace(/\D/g, '').length >= 11;
+    document.getElementById('b-err-1').classList.toggle('on', !ok);
+    if (!ok) { const p = document.getElementById('b-phone'); p.classList.add('shake'); setTimeout(() => p.classList.remove('shake'), 400); p.focus(); }
+    return ok;
+  }
+  if (bStep === 2) {
+    const ok = !!bCat && !!document.getElementById('b-issue').value.trim();
+    document.getElementById('b-err-2').classList.toggle('on', !ok);
+    return ok;
+  }
+  return true;
+}
+function bPreview() {
+  const v = (id) => document.getElementById(id).value || '—';
+  document.getElementById('b-preview').textContent =
+    (bCat || 'Обращение') + '\n' +
+    '1. Кто обратился: ' + v('b-name') + '\n' +
+    '2. Категория: ' + (bCat || '—') + '\n' +
+    '3. Суть проблемы: ' + v('b-issue') + '\n' +
+    '4. Организация: ' + v('b-org') + '\n' +
+    '5. Адрес: ' + v('b-address') + '\n' +
+    '6. Время возникновения: ' + v('b-time') + '\n' +
+    '8. Контактный номер: ' + v('b-contact') + '\n' +
+    '9. График работы: ' + v('b-schedule');
+}
+document.getElementById('b-next').addEventListener('click', () => {
+  if (!bValidate()) return;
+  if (bStep === 3) { toast('✓ Звонок сохранён и вставлен в ТТМ (демо)'); return; }
+  bGo(bStep + 1);
+});
+document.getElementById('b-back').addEventListener('click', () => bGo(bStep - 1));
+document.querySelectorAll('#b-progress .wz-step-dot').forEach(d => d.addEventListener('click', () => {
+  const target = +d.getAttribute('data-step');
+  if (target <= bStep || bValidate()) bGo(target);
+}));
+document.getElementById('b-cats').addEventListener('click', (e) => {
+  const chip = e.target.closest('.cat-chip');
+  if (!chip) return;
+  bCat = chip.getAttribute('data-cat');
+  document.querySelectorAll('#b-cats .cat-chip').forEach(c => c.classList.toggle('active', c === chip));
+});
+document.querySelectorAll('.b-time-chip').forEach(ch => ch.addEventListener('click', () => {
+  document.getElementById('b-time').value = ch.getAttribute('data-time');
+}));
+document.querySelectorAll('#v-b input').forEach(inp => inp.addEventListener('input', () => { if (bStep === 3) bPreview(); }));
+document.querySelector('#v-b .pnl').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.ctrlKey) { e.preventDefault(); document.getElementById('b-next').click(); }
+});
+bGo(1);
+
+/* ===== Вариант C: dock + превью ===== */
+let cCat = 'Интернет';
+const C_LINES = [
+  { label: 'Категория', get: () => cCat, focus: null },
+  { label: '1. Кто обратился', id: 'c-name' },
+  { label: '2. Суть проблемы', id: 'c-issue' },
+  { label: '3. Организация', id: 'c-org' },
+  { label: '4. Адрес', id: 'c-address' },
+  { label: '5. Время возникновения', id: 'c-time' },
+  { label: '6. Контактный номер', id: 'c-contact' },
+  { label: '7. График работы', id: 'c-schedule' }
+];
+function cPreview() {
+  const box = document.getElementById('c-preview');
+  box.innerHTML = '';
+  C_LINES.forEach(line => {
+    const val = line.get ? line.get() : (document.getElementById(line.id).value || '').trim();
+    const div = document.createElement('div');
+    div.className = 'pv-line' + (val ? '' : ' empty');
+    div.innerHTML = line.label + ': <span class="pv-val">' + (val || '(пусто)') + '</span>';
+    if (line.id) div.addEventListener('click', () => document.getElementById(line.id).focus());
+    box.appendChild(div);
+  });
+}
+document.querySelectorAll('#c-form input').forEach(inp => inp.addEventListener('input', cPreview));
+document.getElementById('c-cats').addEventListener('click', (e) => {
+  const chip = e.target.closest('.cat-chip');
+  if (!chip) return;
+  cCat = chip.getAttribute('data-cat');
+  document.querySelectorAll('#c-cats .cat-chip').forEach(c => c.classList.toggle('active', c === chip));
+  cPreview();
+});
+document.getElementById('c-cb-set').addEventListener('click', () => {
+  const t = document.getElementById('c-cb-time').value.trim() || '15:00';
+  document.getElementById('c-cb-chip-time').textContent = t;
+  document.getElementById('c-cb-chip').classList.add('on');
+  toast('⏰ Напоминание «Перезвонить в ' + t + '» поставлено (демо chrome.alarms)');
+});
+document.getElementById('c-save').addEventListener('click', () => toast('💾 Черновик сохранён (демо)'));
+document.getElementById('c-insert').addEventListener('click', () => toast('→ Комментарий вставлен в ТТМ (демо)'));
+cPreview();
+
+/* ===== Вариант D: мини-карточка ===== */
+const dCard = document.getElementById('d-card');
+function dSetExpanded(on) {
+  dCard.classList.toggle('expanded', on);
+  document.getElementById('d-state').textContent = on ? 'развернуто' : 'свернуто';
+  document.getElementById('d-expand').textContent = on ? '⤡' : '⤢';
+}
+document.getElementById('d-head').addEventListener('click', (e) => {
+  if (e.target.closest('#d-expand')) return;
+  dSetExpanded(!dCard.classList.contains('expanded'));
+});
+document.getElementById('d-expand').addEventListener('click', (e) => { e.stopPropagation(); dSetExpanded(!dCard.classList.contains('expanded')); });
+document.getElementById('d-collapse').addEventListener('click', () => dSetExpanded(false));
+document.getElementById('d-cats').addEventListener('click', (e) => {
+  const chip = e.target.closest('.cat-chip');
+  if (!chip) return;
+  document.querySelectorAll('#d-cats .cat-chip').forEach(c => c.classList.toggle('active', c === chip));
+});
+document.getElementById('d-open-tt').addEventListener('click', () => toast('Открываю ТТ 24279801 (демо)'));
+document.getElementById('d-same-tt').addEventListener('click', () => {
+  document.getElementById('d-tt').textContent = '24279801';
+  toast('📞 Номер ТТ подставлен из истории: 24279801');
+});
+document.getElementById('d-quick-insert').addEventListener('click', () => toast('→ Короткий комментарий вставлен (демо)'));
+document.getElementById('d-insert-full').addEventListener('click', () => toast('→ Комментарий вставлен в ТТМ (демо)'));
+document.getElementById('d-done').addEventListener('click', () => { toast('✓ Звонок завершён, длительность записана в историю'); dSetExpanded(false); });
+</script>
+</body>
+</html>
