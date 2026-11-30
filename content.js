@@ -6395,7 +6395,7 @@ async function ttmFillCardCommentVerified(cardQa, text, fallbackEditor) {
     const ed = await ttmMacroWaitFor(getEditor, 5000);
     if (!ed) return { ok: false, reason: 'noeditor' };
     ttmMacroFillControl(ed, text);
-    await ttmWaitUiSettled(getCard() || ed, { quietMs: 500, timeout: 4000 });
+    await ttmWaitUiSettled(getCard() || ed, { quietMs: 250, timeout: 4000 });
     const cur = getEditor();
     const val = cur ? norm(cur.tagName === 'TEXTAREA' ? cur.value : cur.innerText) : '';
     if (val.includes(want.slice(0, 40))) return { ok: true, editor: cur };
@@ -6753,7 +6753,7 @@ async function ttmMacroInsertComment({ title, suffix, taskType, resultOption, re
   // Порядок важен: сначала «Результат» (у «Согласования ожидания» поле «Время приостановки»
   // появляется/пересчитывается только после него), потом время, потом «ВЫПОЛНИТЬ»
   if (resultOption && card && cardQa) {
-    await ttmWaitUiSettled(card, { quietMs: 400, timeout: 5000 });
+    await ttmWaitUiSettled(card, { quietMs: 200, timeout: 5000 });
     const res = await ttmSelectMatOption(
       `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`,
       { match: [resultOption], search: resultSearchText || resultOption, label: '', timeout: 8000 }
@@ -6762,7 +6762,7 @@ async function ttmMacroInsertComment({ title, suffix, taskType, resultOption, re
       ttmMacroToast(`⚠️ Текст вписан: «${text}». ${ttmSelectProblemText(res, '«Результат»', resultOption)} — выбери вручную, поставь время и нажми «ВЫПОЛНИТЬ»`, true, 10000);
       return;
     }
-    await ttmWaitUiSettled(card, { quietMs: 500, timeout: 6000 });
+    await ttmWaitUiSettled(card, { quietMs: 250, timeout: 6000 });
   }
 
   // Обязательное «Время приостановки» (ЧЧ:ММ) с переключателем «в часах»/«окончание» — без него
@@ -6777,7 +6777,7 @@ async function ttmMacroInsertComment({ title, suffix, taskType, resultOption, re
     if (hoursRadio && !hoursRadio.checked) {
       hoursRadio.click();
       hoursRadio.dispatchEvent(new Event('change', { bubbles: true }));
-      await ttmWaitUiSettled(card, { quietMs: 300, timeout: 3000 });
+      await ttmWaitUiSettled(card, { quietMs: 150, timeout: 3000 });
       // после переключения Angular мог перерисовать поле — берём актуальное
       waitingInput = card.querySelector('[data-qa-id$="-waiting-time-input"]') || waitingInput;
     }
@@ -7220,7 +7220,7 @@ function ttmTtmErrorText() {
 // «ВЫПОЛНИТЬ» → (если есть) «Подтверждение» → «ДА», каждое — после паузы и проверки.
 // Возвращает true, если ТТМ действие принял
 async function ttmMacroSubmitCardSafely(card, { text, successText }) {
-  await ttmWaitUiSettled(card, { quietMs: 500, timeout: 8000 });
+  await ttmWaitUiSettled(card, { quietMs: 250, timeout: 8000 });
 
   // кнопка может быть временно неактивной, пока форма проверяет поля
   const submitBtn = await ttmMacroWaitFor(() => {
@@ -7235,7 +7235,7 @@ async function ttmMacroSubmitCardSafely(card, { text, successText }) {
 
   // пауза перед необратимым шагом — видно, что сейчас произойдёт, можно остановить
   ttmMacroToast('🔄 Сейчас нажму «ВЫПОЛНИТЬ»…', false, 2200);
-  await ttmMacroSleep(2000);
+  await ttmMacroSleep(700);
   if (!ttmBtnReady(submitBtn)) {
     ttmMacroToast('⏸ «ВЫПОЛНИТЬ» стала недоступна (или её нажали вручную) — дальше сам не жму', true, 7000);
     return false;
@@ -7269,9 +7269,9 @@ async function ttmMacroSubmitCardSafely(card, { text, successText }) {
 
   // окно «Подтверждение»: дожидаемся, пока оно дорисуется, и жмём «ДА» один раз
   const yesBtn = outcome.yes;
-  await ttmWaitUiSettled(yesBtn.closest('mat-dialog-container, [role="dialog"]') || document.body, { quietMs: 400, timeout: 5000 });
+  await ttmWaitUiSettled(yesBtn.closest('mat-dialog-container, [role="dialog"]') || document.body, { quietMs: 200, timeout: 5000 });
   ttmMacroToast('🔄 Сейчас подтвержу («ДА»)…', false, 2200);
-  await ttmMacroSleep(2000);
+  await ttmMacroSleep(700);
   if (!ttmBtnReady(yesBtn)) {
     ttmMacroToast('⏸ Окно подтверждения закрыли вручную — дальше ничего не жму', true, 7000);
     return false;
@@ -7311,7 +7311,7 @@ async function ttmMacroRunCardSubmit({ card, cardQa, text, successText, resultOp
     // После «Результата» ТТМ пересчитывает форму и подставляет «Целевое подразделение» не сразу.
     // Раньше проверка срабатывала на СТАРОМ значении, пока форма ещё обновлялась. Сначала ждём
     // тишины, потом — заполненное подразделение (если такое поле вообще есть в карточке)
-    await ttmWaitUiSettled(card, { quietMs: 600, timeout: 8000 });
+    await ttmWaitUiSettled(card, { quietMs: 300, timeout: 8000 });
     if (document.querySelector(targetUnitSelector)) {
       const targetUnitFilled = await ttmMacroWaitFor(() => {
         const el = document.querySelector(targetUnitSelector);
@@ -7321,7 +7321,7 @@ async function ttmMacroRunCardSubmit({ card, cardQa, text, successText, resultOp
         ttmMacroToast(`⚠️ «Целевое подразделение» не подставилось. Текст вписан: «${text}» — выбери подразделение и нажми «ВЫПОЛНИТЬ» вручную`, true, 10000);
         return false;
       }
-      await ttmWaitUiSettled(card, { quietMs: 400, timeout: 4000 });
+      await ttmWaitUiSettled(card, { quietMs: 200, timeout: 4000 });
     }
 
     if (stopBeforeSubmit) {
@@ -7347,7 +7347,7 @@ async function ttmMacroRunCardSubmit({ card, cardQa, text, successText, resultOp
     return await afterResultReady();
   }
 
-  await ttmWaitUiSettled(card, { quietMs: 400, timeout: 5000 });
+  await ttmWaitUiSettled(card, { quietMs: 200, timeout: 5000 });
   const res = await ttmSelectMatOption(resultSelector, {
     match: [resultOption], search: resultSearchText || resultOption, label: '', timeout: 8000
   });
@@ -7776,7 +7776,7 @@ async function ttmMacroOpenClientRequestCard() {
 
     if (newCard) {
       // карточка есть — даём ТТМ её дорисовать, потом берём поле комментария из неё
-      await ttmWaitUiSettled(newCard, { quietMs: 500, timeout: 6000 });
+      await ttmWaitUiSettled(newCard, { quietMs: 250, timeout: 6000 });
       const qa = newCard.getAttribute('data-qa-id');
       editor = await ttmMacroWaitFor(() => {
         const c = (qa && document.querySelector(`.task-card[data-qa-id="${qa}"]`)) || newCard;
@@ -7971,7 +7971,7 @@ async function ttmMacroFillTicketForm() {
     for (const f of inputs) { f.ok = await ttmFillFormInputVerified(f.qa, f.value); lap(f.label); }
 
     // Контрольный проход: форма могла сбросить что-то при пересчёте уже после нашего шага
-    await ttmWaitUiSettled(ttmFormRoot(), { quietMs: 500, timeout: 5000 });
+    await ttmWaitUiSettled(ttmFormRoot(), { quietMs: 300, timeout: 5000 });
     for (const f of selects) {
       const cur = ttmSelectValueByQa(f.qa);
       if (document.querySelector(`[data-qa-id="${f.qa}"]`) && !cur.startsWith(ttmNorm(f.value))) {
