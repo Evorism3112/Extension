@@ -1,0 +1,76 @@
+{
+  "manifest_version": 3,
+  "name": "Мониторинг ТТМ (Панченко Е.И.)",
+  "version": "2.12.0",
+  "version_name": "v 2.10.2",
+  "description": "Автосбор и звуковое оповещение о задачах ТТМ с автофильтром.",
+  "permissions": [
+    "storage",
+    "notifications",
+    "alarms",
+    "scripting",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://rt.ru/*",
+    "https://www.ttm.rt.ru/*",
+    "https://rt.company.ru/*",
+    "https://dataport.rt.ru/*",
+    "https://nominatim.openstreetmap.org/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Мониторинг ТТМ",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://rt.ru/*",
+        "https://www.ttm.rt.ru/*",
+        "https://rt.company.ru/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "shared.js",
+        "content.js"
+      ],
+      "run_at": "document_end",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://dataport.rt.ru/*"
+      ],
+      "js": [
+        "dataport.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "open-quick-search": {
+      "suggested_key": {
+        "default": "Alt+Q"
+      },
+      "description": "Быстрый поиск ТТ и входящий звонок"
+    }
+  }
+}

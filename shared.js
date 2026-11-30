@@ -1,0 +1,1181 @@
+// shared.js — общие помощники для content script, попапа, окна звонков и быстрого поиска.
+// Подключается ПЕРВЫМ (manifest content_scripts и <script> в html-страницах расширения),
+// поэтому всё объявленное здесь доступно остальным файлам как глобальные функции.
+
+// Экранирование для вставки данных в innerHTML. Всё, что пришло из ТТМ или введено руками
+// (статусы, имена клиентов, ФИО, номера), идёт только через неё: раньше символ «<» в названии
+// клиента ломал вёрстку, а на странице это ещё и дыра для внедрения HTML
+function ttmEsc(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
+// Безопасный URL для href: только http(s) и относительные ссылки внутри ТТМ
+function ttmSafeUrl(url) {
+  const u = String(url || '').trim();
+  if (!u) return '#';
+  if (/^https?:\/\//i.test(u) || u.startsWith('#') || u.startsWith('/')) return ttmEsc(u);
+  return '#';
+}
+
+// Цвет для style="" — только #hex / rgb()/rgba() / имя цвета, иначе пусто
+function ttmSafeColor(color) {
+  const c = String(color || '').trim();
+  return /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]{3,20})$/i.test(c) ? c : '';
+}
+
+// ============ Общая блокировка записи в chrome.storage ============
+// Саму очередь держит фоновый скрипт (одна на всё расширение). Здесь — только клиент.
+// Если фон недоступен (перезагрузка расширения), работаем без блокировки, как раньше.
+function ttmWithStorageLock(fn) {
+  return new Promise((resolve) => {
+    let finished = false;
+    const run = (token) => {
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        if (token != null) {
+          try { chrome.runtime.sendMessage({ action: 'lockRelease', token }).catch(() => {}); } catch (e) { /* ignore */ }
+        }
+        resolve();
+      };
+      try { fn(done); } catch (e) { console.error('[TTM] storage lock:', e); done(); }
+    };
+    try {
+      chrome.runtime.sendMessage({ action: 'lockAcquire' })
+        .then((r) => run(r && r.token != null ? r.token : null))
+        .catch(() => run(null));
+    } catch (e) {
+      run(null);
+    }
+  });
+}
+
+// Атомарное «прочитал → изменил → записал».
+// mutator(data) возвращает { set: {...}, after: () => {} } или null, если писать нечего
+function ttmLockedUpdate(defaults, mutator) {
+  return ttmWithStorageLock((done) => {
+    chrome.storage.local.get(defaults, (data) => {
+      let res = null;
+      try { res = mutator(data); } catch (e) { console.error('[TTM] lockedUpdate:', e); }
+      const finish = () => {
+        done();
+        if (res && res.after) { try { res.after(); } catch (e) { console.error('[TTM]', e); } }
+      };
+      if (!res || !res.set) { finish(); return; }
+      chrome.storage.local.set(res.set, finish);
+    });
+  });
+}
+
+// Отметить событие журнала прочитанным/непрочитанным и пересчитать счётчик
+function ttmSetEventRead(logId, read) {
+  return ttmLockedUpdate({ changeLog: [] }, (data) => {
+    const updated = (data.changeLog || []).map(ev => ev.logId === logId ? { ...ev, read } : ev);
+    return { set: { changeLog: updated, unreadCount: updated.filter(ev => !ev.read).length } };
+  });
+}
+
+function ttmMarkAllEventsRead() {
+  return ttmLockedUpdate({ changeLog: [] }, (data) => {
+    const updated = (data.changeLog || []).map(ev => ev.read ? ev : { ...ev, read: true });
+    return { set: { changeLog: updated, unreadCount: 0 } };
+  });
+}
+
+// Добавить/убрать тикеты из избранного. op: 'add' | 'remove' | 'toggle'
+function ttmUpdateFavorites(ids, op, after) {
+  const list = (Array.isArray(ids) ? ids : [ids]).map(x => String(x).replace(/\D/g, '')).filter(Boolean);
+  return ttmLockedUpdate({ favoriteTickets: [] }, (data) => {
+    const current = (data.favoriteTickets || []).map(String);
+    let next = current.slice();
+    list.forEach(id => {
+      const has = next.includes(id);
+      if ((op === 'add' || op === 'toggle') && !has) next.push(id);
+      else if ((op === 'remove' || op === 'toggle') && has) next = next.filter(x => x !== id);
+    });
+    const changed = next.length !== current.length || next.some((x, i) => x !== current[i]);
+    return {
+      set: changed ? { favoriteTickets: next } : null,
+      after: () => after && after(next, current)
+    };
+  });
+}
+
+// Сколько тикетов закрыто (по журналу переходов и по явной отметке закрытия макросом)
+function countClosedTickets(data, closeTypes, sinceMs) {
+  const set = new Set();
+  (data.changeLog || []).forEach(ev => {
+    if (ev.changeType === 'status' && closeTypes.includes((ev.toStatus || '').toLowerCase()) &&
+        (!sinceMs || (ev.capturedAt && ev.capturedAt >= sinceMs))) set.add(String(ev.ticketId));
+  });
+  (data.closedLog || []).forEach(r => {
+    if (!sinceMs || (r.at && r.at >= sinceMs)) set.add(String(r.ticket));
+  });
+  return set.size;
+}
+
+// Телефон без ведущей 7/8: «+7 (912) 345-67-89» → «9123456789». Для поиска совпадений
+function ttmPhoneDigits(phone) {
+  const d = String(phone || '').replace(/\D/g, '');
+  return d.length === 11 && (d[0] === '7' || d[0] === '8') ? d.slice(1) : d;
+}
+
+// ============ Текст комментария звонка — один шаблон для панели на странице и окна «Звонки» ============
+// formatPhone — как печатать номер (на странице ТТМ — без ведущей 7, в окне — как ввели)
+function ttmFormatCallContacts(v, formatPhone) {
+  const fmt = formatPhone || ((p) => p);
+  const parts = [];
+  [1, 2, 3].forEach(n => {
+    const phone = v['phone' + n];
+    if (!phone) return;
+    let entry = fmt(phone);
+    if (v['ext' + n]) entry += ` доб.${v['ext' + n]}`;
+    // Контакт 1 = сам обратившийся (номер совпадает) — подставляем его имя, если своё не вписали
+    const name = v['name' + n] || (n === 1 && v.name && ttmPhoneDigits(phone) === ttmPhoneDigits(v.callerphone) ? v.name : '');
+    if (name) entry += ` - ${name}`;
+    parts.push(entry);
+  });
+  // Отдельных контактов не вписали — берём номер обратившегося
+  if (!parts.length && v.callerphone) {
+    parts.push(fmt(v.callerphone) + (v.name ? ` - ${v.name}` : ''));
+  }
+  return parts.join('; ');
+}
+
+// «Вход» — строка для задания «Запрос клиента»: «ВХ <имя> <номер> - <комментарий>»
+function ttmBuildEntryText(v, formatPhone) {
+  const fmt = formatPhone || ((p) => p);
+  const comment = (v['entry-comment'] || '').trim() || 'Уточнил статус заявки';
+  const who = [(v.name || '').trim(), v.callerphone ? fmt(v.callerphone) : ''].filter(Boolean).join(' ');
+  return `ВХ ${who ? who + ' ' : ''}- ${comment}`;
+}
+
+function ttmBuildCallText(v, formatPhone) {
+  // «Вход» — короткий сценарий, просто одна строка комментария
+  if (v.info === 'Вход') return ttmBuildEntryText(v, formatPhone);
+
+  const isPhone = v.info === 'Телефон';
+  const lines = [
+    v.info || 'Обращение',
+    `1. Кто обратился: ${v.name || ''}`,
+    `2. Категория: ${v.info || ''}`,
+    `3. Суть проблемы: ${v.issue || ''}`,
+    `4. Организация: ${v.org || ''}`,
+    `5. Адрес предоставления услуги: ${v.address || ''}`,
+    `6. Время возникновения: ${v.issuetime || ''}`,
+    `7. Доп информация: ${v.identifier || ''}`,
+    `8. Контактный номер: ${ttmFormatCallContacts(v, formatPhone)}`,
+    `9. График работы: ${v.schedule || ''}`,
+    `10. ЭП: ${v.power || ''}`
+  ];
+  if (isPhone) {
+    const pp = v.phoneproblem || '';
+    lines.push(`11. Проблемный номер: ${pp}${pp ? ` (${pp.length} символов)` : ''}`);
+    lines.push(`12. Наличие Мини АТС: ${v.pbxcheck || ''}`);
+    lines.push(`13. Проводилась ли проверка ТА: ${v.tacheck || ''}`);
+    lines.push(`14. Принадлежность номера к ВАТС: ${v.vats || ''}`);
+  } else {
+    // Единый шаблон «Интернет» для всех категорий кроме «Телефон»
+    lines.push(`11. Перезагрузка оборудования: ${v.reboot || ''}`);
+  }
+  return lines.join('\n');
+}
+
+// Номер и имя обратившегося сами дублируются в «Контакт 1», пока его не правили руками —
+// чтобы «→ Вставить в ТТМ» сразу работал. prefix: 'cf-' (панель на странице) или 'f-' (окно)
+function ttmWireCallerMirror(prefix, onChange) {
+  const pairs = [['callerphone', 'phone1'], ['name', 'name1']];
+  pairs.forEach(([src, dst]) => {
+    const s = document.getElementById(prefix + src);
+    const d = document.getElementById(prefix + dst);
+    if (!s || !d) return;
+    let lastMirrored = d.value;
+    s.addEventListener('input', () => {
+      if (!d.value || d.value === lastMirrored) {
+        d.value = s.value;
+        lastMirrored = s.value;
+        if (onChange) onChange();
+      }
+    });
+  });
+}
+
+// ============ Горячие клавиши (переназначаются в настройках) ============
+// Сочетание хранится как { ctrl, alt, shift, meta, code }. code — физическая клавиша
+// (KeyQ, F2, Digit1…), поэтому сочетание работает в любой раскладке: Ctrl+Q = Ctrl+Й.
+// null — сочетание отключено.
+// «Быстрый поиск» — особый: это команда Chrome (работает в любой вкладке, даже не на ТТМ),
+// поменять её может только сам Chrome на странице chrome://extensions/shortcuts —
+// из настроек открываем туда.
+
+const TTM_QUICK_SEARCH_COMMAND = 'open-quick-search';
+
+const TTM_HOTKEY_DEFAULTS = {
+  callsPanel: { ctrl: true, alt: false, shift: false, meta: false, code: 'KeyQ' },
+  macroMenu: { ctrl: false, alt: false, shift: false, meta: false, code: 'F2' },
+  notifPanel: { ctrl: true, alt: false, shift: true, meta: false, code: 'KeyY' },
+  markAllRead: { ctrl: true, alt: false, shift: true, meta: false, code: 'KeyU' }
+};
+
+const TTM_HOTKEY_META = [
+  { id: 'quickSearch', title: 'Быстрый поиск ТТ и входящий звонок', desc: 'Панель поиска поверх любой страницы', chrome: true },
+  { id: 'callsPanel', title: 'Панель «Звонки»', desc: 'Открыть/закрыть на странице ТТМ' },
+  { id: 'macroMenu', title: 'Меню макросов', desc: 'Шаблоны комментариев, закрытие заявки и т.д.' },
+  { id: 'notifPanel', title: 'Панель уведомлений', desc: 'Открыть/закрыть ленту изменений' },
+  { id: 'markAllRead', title: 'Отметить всё прочитанным', desc: 'Все события в ленте' }
+];
+
+// Сочетания, которые Chrome не отдаёт странице — назначать их бессмысленно
+const TTM_HOTKEY_RESERVED = ['Ctrl+T', 'Ctrl+W', 'Ctrl+N', 'Ctrl+Shift+N', 'Ctrl+Shift+T', 'Ctrl+Shift+W', 'Ctrl+Tab', 'Ctrl+Shift+Tab', 'Alt+F4', 'Ctrl+F4'];
+
+function ttmHotkeyKeyName(code) {
+  if (!code) return '';
+  if (/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if (/^Digit\d$/.test(code)) return code.slice(5);
+  if (/^Numpad\d$/.test(code)) return 'Num' + code.slice(6);
+  const names = {
+    Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+    Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Space: 'Пробел',
+    ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Enter', Insert: 'Ins',
+    Delete: 'Del', Home: 'Home', End: 'End', PageUp: 'PgUp', PageDown: 'PgDn'
+  };
+  return names[code] || code;
+}
+
+function ttmHotkeyLabel(hk) {
+  if (!hk || !hk.code) return '';
+  const parts = [];
+  if (hk.ctrl) parts.push('Ctrl');
+  if (hk.alt) parts.push('Alt');
+  if (hk.shift) parts.push('Shift');
+  if (hk.meta) parts.push('Win');
+  parts.push(ttmHotkeyKeyName(hk.code));
+  return parts.join('+');
+}
+
+function ttmHotkeyFromEvent(e) {
+  if (!e || !e.code || /^(Control|Alt|Shift|Meta|OS)(Left|Right)?$/.test(e.code)) return null;
+  return { ctrl: !!e.ctrlKey, alt: !!e.altKey, shift: !!e.shiftKey, meta: !!e.metaKey, code: e.code };
+}
+
+function ttmHotkeyMatch(e, hk) {
+  return !!hk && !!hk.code && e.code === hk.code &&
+    !!e.ctrlKey === !!hk.ctrl && !!e.altKey === !!hk.alt &&
+    !!e.shiftKey === !!hk.shift && !!e.metaKey === !!hk.meta;
+}
+
+// Почему сочетание нельзя назначить (или '' если можно)
+function ttmHotkeyProblem(hk) {
+  if (!hk) return '';
+  const isFKey = /^F([1-9]|1[0-2])$/.test(hk.code);
+  if (!isFKey && !hk.ctrl && !hk.alt && !hk.meta) return 'Нужен Ctrl или Alt (или клавиша F1–F12), иначе будет мешать печатать';
+  if (TTM_HOTKEY_RESERVED.includes(ttmHotkeyLabel(hk))) return 'Это сочетание Chrome оставляет себе';
+  return '';
+}
+
+function ttmHotkeysFromStorage(raw) {
+  const out = {};
+  Object.keys(TTM_HOTKEY_DEFAULTS).forEach(id => {
+    const v = raw && Object.prototype.hasOwnProperty.call(raw, id) ? raw[id] : undefined;
+    out[id] = v === undefined ? { ...TTM_HOTKEY_DEFAULTS[id] } : (v && v.code ? v : null);
+  });
+  return out;
+}
+
+function ttmLoadHotkeys(cb) {
+  chrome.storage.local.get({ hotkeys: {} }, (d) => cb(ttmHotkeysFromStorage(d.hotkeys)));
+}
+
+// Текущее сочетание быстрого поиска (команда Chrome). Со страницы ТТМ chrome.commands
+// недоступен — спрашиваем фон
+function ttmGetQuickSearchShortcut(cb) {
+  const pick = (list) => {
+    const c = (list || []).find(x => x.name === TTM_QUICK_SEARCH_COMMAND);
+    cb(c ? (c.shortcut || '') : '');
+  };
+  if (chrome.commands && chrome.commands.getAll) {
+    chrome.commands.getAll(pick);
+  } else {
+    try {
+      chrome.runtime.sendMessage({ action: 'getCommands' }).then(r => pick(r && r.commands)).catch(() => cb(''));
+    } catch (e) { cb(''); }
+  }
+}
+
+function ttmOpenShortcutsPage() {
+  try { chrome.runtime.sendMessage({ action: 'openShortcutsPage' }).catch(() => {}); } catch (e) { /* ignore */ }
+}
+
+function ttmEnsureHotkeyStyle() {
+  if (document.getElementById('ttm-hk-style')) return;
+  const st = document.createElement('style');
+  st.id = 'ttm-hk-style';
+  st.textContent = `
+    .ttm-hk-list{display:flex;flex-direction:column;gap:6px}
+    .ttm-hk-row{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07)}
+    .ttm-hk-text{flex:1;min-width:0}
+    .ttm-hk-title{font-size:12.5px;font-weight:600;color:#e6e8eb}
+    .ttm-hk-desc{font-size:11px;color:#98a1ac;margin-top:2px}
+    .ttm-hk-warn{font-size:11px;color:#d4b062;margin-top:3px}
+    .ttm-hk-key{min-width:96px;padding:5px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.16);background:#262b33;color:#e6e8eb;font:600 12px/1.2 Consolas,'JetBrains Mono',monospace;cursor:pointer;text-align:center;white-space:nowrap}
+    .ttm-hk-key:hover{border-color:#5b8def}
+    .ttm-hk-key.capturing{border-color:#5b8def;background:rgba(91,141,239,0.15);font-family:inherit;font-weight:500}
+    .ttm-hk-key.off{color:#98a1ac;font-weight:500}
+    .ttm-hk-reset{background:transparent;border:none;color:#98a1ac;cursor:pointer;font-size:14px;padding:2px 4px}
+    .ttm-hk-reset:hover{color:#e6e8eb}
+    .ttm-hk-hint{font-size:11px;color:#98a1ac;margin-top:4px;line-height:1.4}
+  `;
+  (document.head || document.documentElement).appendChild(st);
+}
+
+// Блок настроек горячих клавиш. Клик по сочетанию → нажать новое; Esc — отмена,
+// Backspace/Delete — отключить; ↺ — вернуть по умолчанию
+function ttmRenderHotkeySettings(container) {
+  if (!container) return;
+  ttmEnsureHotkeyStyle();
+
+  chrome.storage.local.get({ hotkeys: {} }, (d) => {
+    const stored = { ...(d.hotkeys || {}) };
+    const current = ttmHotkeysFromStorage(stored);
+
+    ttmGetQuickSearchShortcut((quickShortcut) => {
+      container.innerHTML = '';
+      const list = document.createElement('div');
+      list.className = 'ttm-hk-list';
+
+      TTM_HOTKEY_META.forEach(meta => {
+        const row = document.createElement('div');
+        row.className = 'ttm-hk-row';
+        const hk = meta.chrome ? null : current[meta.id];
+        const label = meta.chrome ? (quickShortcut || 'не назначено') : (hk ? ttmHotkeyLabel(hk) : 'отключено');
+
+        let warn = '';
+        if (!meta.chrome && hk) {
+          const lbl = ttmHotkeyLabel(hk);
+          const dup = TTM_HOTKEY_META.find(m => !m.chrome && m.id !== meta.id && current[m.id] && ttmHotkeyLabel(current[m.id]) === lbl);
+          if (dup) warn = `Совпадает с: ${dup.title}`;
+          else if (quickShortcut && quickShortcut.replace(/\s/g, '') === lbl) warn = 'Совпадает с быстрым поиском — сработает только поиск';
+        }
+
+        row.innerHTML = `
+          <div class="ttm-hk-text">
+            <div class="ttm-hk-title">${ttmEsc(meta.title)}</div>
+            <div class="ttm-hk-desc">${ttmEsc(meta.desc)}</div>
+            ${warn ? `<div class="ttm-hk-warn">⚠ ${ttmEsc(warn)}</div>` : ''}
+          </div>
+          <button type="button" class="ttm-hk-key${(meta.chrome ? !quickShortcut : !hk) ? ' off' : ''}" title="${meta.chrome ? 'Открыть настройки сочетаний Chrome' : 'Нажмите, затем нужное сочетание'}">${ttmEsc(label)}</button>
+          ${meta.chrome ? '' : '<button type="button" class="ttm-hk-reset" title="По умолчанию">↺</button>'}`;
+
+        const keyBtn = row.querySelector('.ttm-hk-key');
+        if (meta.chrome) {
+          keyBtn.addEventListener('click', ttmOpenShortcutsPage);
+        } else {
+          keyBtn.addEventListener('click', () => {
+            if (window.__ttmHotkeyCapturing) return;
+            window.__ttmHotkeyCapturing = true;
+            keyBtn.classList.add('capturing');
+            keyBtn.textContent = 'Нажмите сочетание…';
+            const done = (value) => {
+              window.removeEventListener('keydown', onKey, true);
+              window.__ttmHotkeyCapturing = false;
+              if (value !== undefined) {
+                stored[meta.id] = value;
+                chrome.storage.local.set({ hotkeys: stored }, () => ttmRenderHotkeySettings(container));
+              } else {
+                ttmRenderHotkeySettings(container);
+              }
+            };
+            const onKey = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              e.stopImmediatePropagation();
+              if (e.code === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey) { done(undefined); return; }
+              if ((e.code === 'Backspace' || e.code === 'Delete') && !e.ctrlKey && !e.altKey) { done(null); return; }
+              const next = ttmHotkeyFromEvent(e);
+              if (!next) return; // нажат только модификатор — ждём основную клавишу
+              const problem = ttmHotkeyProblem(next);
+              if (problem) {
+                keyBtn.textContent = ttmHotkeyLabel(next) + ' — нельзя';
+                keyBtn.title = problem;
+                return;
+              }
+              done(next);
+            };
+            window.addEventListener('keydown', onKey, true);
+          });
+          row.querySelector('.ttm-hk-reset').addEventListener('click', () => {
+            delete stored[meta.id];
+            chrome.storage.local.set({ hotkeys: stored }, () => ttmRenderHotkeySettings(container));
+          });
+        }
+        list.appendChild(row);
+      });
+
+      const hint = document.createElement('div');
+      hint.className = 'ttm-hk-hint';
+      hint.textContent = 'Нажмите на сочетание и введите новое. Esc — отмена, Backspace — отключить. Сочетания работают в любой раскладке. Быстрый поиск меняется в настройках Chrome — откроются по клику.';
+      container.appendChild(list);
+      container.appendChild(hint);
+    });
+  });
+}
+
+// ============ Быстрый поиск ТТ — общий компонент ============
+// Используется во встроенной панели на странице ТТМ (Alt+Q) и в запасном отдельном окне
+// quick.html (когда открытой вкладки ТТМ с расширением нет). Ищет по истории звонков,
+// избранному и журналу изменений.
+
+function ttmQsBuildIndex(data) {
+  const byTicket = new Map();
+  const get = (ticket) => {
+    const id = String(ticket || '').replace(/\D/g, '');
+    if (!id) return null;
+    if (!byTicket.has(id)) {
+      byTicket.set(id, { ticket: id, name: '', phones: [], client: '', status: '', issue: '', date: '', fav: false, record: null, ts: 0 });
+    }
+    return byTicket.get(id);
+  };
+
+  (data.callLog || []).forEach(r => {
+    const e = get(r.ticket);
+    if (!e) return;
+    if (!e.record || (r.updatedAt || 0) > (e.record.updatedAt || 0)) e.record = r;
+    e.name = e.name || r.name || '';
+    e.client = e.client || r.org || '';
+    e.issue = e.issue || r.issue || r['entry-comment'] || '';
+    e.date = e.date || [r.date, r.time].filter(Boolean).join(' ');
+    [r.callerphone, r.phone1, r.phone2, r.phone3].forEach(p => { if (p && !e.phones.includes(p)) e.phones.push(p); });
+    e.ts = Math.max(e.ts, r.updatedAt || 0);
+  });
+
+  (data.changeLog || []).forEach(ev => {
+    const e = get(ev.ticketId);
+    if (!e) return;
+    e.client = e.client || ev.client || '';
+    if (!e.status) e.status = ev.toStatus || '';
+    e.ts = Math.max(e.ts, ev.capturedAt || 0);
+  });
+
+  (data.favoriteTickets || []).forEach(id => {
+    const e = get(id);
+    if (e) e.fav = true;
+  });
+
+  return Array.from(byTicket.values());
+}
+
+function ttmQsScore(e, q, qDigits) {
+  let score = 0;
+  if (qDigits.length >= 3) {
+    if (e.ticket === qDigits) score += 100;
+    else if (e.ticket.startsWith(qDigits)) score += 60;
+    else if (e.ticket.includes(qDigits)) score += 40;
+    if (e.phones.some(p => ttmPhoneDigits(p).includes(ttmPhoneDigits(qDigits)))) score += 50;
+  }
+  const words = q.toLowerCase().split(/\s+/).filter(w => w && !/^\d+$/.test(w));
+  if (words.length) {
+    const hay = [e.name, e.client, e.issue, e.status].join(' ').toLowerCase();
+    if (words.every(w => hay.includes(w))) score += 30 + (e.name.toLowerCase().startsWith(words[0]) ? 10 : 0);
+    else return 0;
+  }
+  return score;
+}
+
+function ttmQsHighlight(text, q) {
+  const raw = String(text || '');
+  const words = q.split(/\s+/).filter(w => w.length >= 2).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  if (!words.length) return ttmEsc(raw);
+  // режем по совпадениям на сыром тексте и экранируем каждый кусок отдельно —
+  // иначе подсветка могла попасть внутрь &amp;/&lt; и сломать разметку
+  const re = new RegExp(`(${words.join('|')})`, 'gi');
+  return raw.split(re).map((part, i) => i % 2 ? `<mark>${ttmEsc(part)}</mark>` : ttmEsc(part)).join('');
+}
+
+const TTM_QS_CSS = `
+    .ttm-qs{--qs-bg:#1f2329;--qs-surface:#262b33;--qs-border:#363c46;--qs-text:#e6e8eb;--qs-muted:#98a1ac;--qs-accent:#5b8def;
+      display:flex;flex-direction:column;background:var(--qs-bg);color:var(--qs-text);
+      font:13px/1.4 'Segoe UI','Inter','Roboto',system-ui,sans-serif;text-align:left}
+    .ttm-qs *{box-sizing:border-box}
+    .ttm-qs-head{padding:12px 14px 10px;border-bottom:1px solid var(--qs-border)}
+    .ttm-qs-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+    .ttm-qs-title b{font-size:14px;font-weight:600}
+    .ttm-qs-kbd{font:11px/1 Consolas,monospace;color:var(--qs-muted);border:1px solid var(--qs-border);border-radius:4px;padding:3px 5px;cursor:pointer}
+    .ttm-qs-input{width:100%;background:var(--qs-surface);border:1px solid var(--qs-border);border-radius:6px;color:var(--qs-text);font-size:15px;padding:9px 11px;outline:none;font-family:inherit}
+    .ttm-qs-input:focus{border-color:var(--qs-accent)}
+    .ttm-qs-opts{display:flex;align-items:center;justify-content:space-between;margin-top:8px;color:var(--qs-muted);font-size:12px}
+    .ttm-qs-opts label{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+    .ttm-qs-opts input{accent-color:var(--qs-accent);margin:0}
+    .ttm-qs-newcall{background:transparent;border:1px solid var(--qs-border);color:var(--qs-text);border-radius:6px;padding:4px 9px;font:inherit;font-size:12px;cursor:pointer}
+    .ttm-qs-newcall:hover{border-color:var(--qs-accent)}
+    .ttm-qs-results{flex:1;overflow-y:auto;padding:6px;min-height:0}
+    .ttm-qs-section{font-size:11px;color:var(--qs-muted);padding:8px 8px 4px}
+    .ttm-qs-item{display:flex;align-items:center;gap:10px;padding:8px 9px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+    .ttm-qs-item:hover{background:var(--qs-surface)}
+    .ttm-qs-item.sel{background:rgba(91,141,239,0.14);border-color:rgba(91,141,239,0.35)}
+    .ttm-qs-tt{font-family:Consolas,'JetBrains Mono',monospace;font-weight:600;font-size:13px;min-width:74px}
+    .ttm-qs-main{flex:1;min-width:0}
+    .ttm-qs-l1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ttm-qs-l2{font-size:11.5px;color:var(--qs-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ttm-qs-tag{font-size:10.5px;color:#c9a24a;border:1px solid rgba(201,162,74,0.4);border-radius:4px;padding:1px 5px}
+    .ttm-qs mark{background:rgba(91,141,239,0.28);color:inherit;border-radius:2px}
+    .ttm-qs-empty{color:var(--qs-muted);text-align:center;padding:28px 10px}
+    .ttm-qs-foot{border-top:1px solid var(--qs-border);padding:7px 14px;color:var(--qs-muted);font-size:11.5px;display:flex;flex-wrap:wrap;gap:4px 14px}
+    .ttm-qs-foot b{color:var(--qs-text);font-weight:600}
+    .ttm-qs-results::-webkit-scrollbar{width:8px}.ttm-qs-results::-webkit-scrollbar-thumb{background:var(--qs-border);border-radius:4px}
+  `;
+
+// target — document (по умолчанию) или shadowRoot панели на чужом сайте
+// Номер заказа CMS: «xx-xxxxxx» (две цифры, дефис, цифры). Допускаем пробелы и длинное тире
+function ttmParseCms(q) {
+  const m = String(q || '').trim().match(/^(\d{2})\s*[-–—]\s*(\d{5,8})$/);
+  return m ? `${m[1]}-${m[2]}` : null;
+}
+
+function ttmEnsureQuickSearchStyle(target) {
+  const t = target || document;
+  if (t.getElementById ? t.getElementById('ttm-qs-style') : t.querySelector('#ttm-qs-style')) return;
+  const st = document.createElement('style');
+  st.id = 'ttm-qs-style';
+  st.textContent = TTM_QS_CSS;
+  (t === document ? (document.head || document.documentElement) : t).appendChild(st);
+}
+
+// root — пустой контейнер. handlers: onChoose(entry, { openCall, here }), onNewCall(), onClose()
+// Возвращает { focus(), destroy() }
+function ttmMountQuickSearch(root, handlers, styleTarget) {
+  ttmEnsureQuickSearchStyle(styleTarget);
+  root.classList.add('ttm-qs');
+  root.innerHTML = `
+    <div class="ttm-qs-head">
+      <div class="ttm-qs-title"><b>Поиск ТТ</b><span class="ttm-qs-kbd" title="Изменить сочетание">Alt+Q</span></div>
+      <input class="ttm-qs-input" type="text" autocomplete="off" spellcheck="false" placeholder="Номер ТТ, CMS (xx-xxxxxx), телефон, имя или организация">
+      <div class="ttm-qs-opts">
+        <label><input type="checkbox" class="ttm-qs-opencall" checked> Сразу открыть входящий звонок</label>
+        <button type="button" class="ttm-qs-newcall" title="Ctrl+Enter">Звонок без ТТ</button>
+      </div>
+    </div>
+    <div class="ttm-qs-results"></div>
+    <div class="ttm-qs-foot">
+      <span><b>Enter</b> открыть</span><span><b>Shift+Enter</b> в этой вкладке</span><span><b>↑↓</b> выбор</span><span><b>Ctrl+Enter</b> звонок без ТТ</span><span><b>Esc</b> закрыть</span>
+    </div>`;
+
+  if (handlers.noHere) {
+    // не на ТТМ «открыть в этой вкладке» не бывает — убираем подсказку
+    const hereHint = Array.from(root.querySelectorAll('.ttm-qs-foot span')).find(x => /Shift\+Enter/.test(x.textContent));
+    if (hereHint) hereHint.remove();
+  }
+  const input = root.querySelector('.ttm-qs-input');
+  const resultsEl = root.querySelector('.ttm-qs-results');
+  const openCallBox = root.querySelector('.ttm-qs-opencall');
+  const kbd = root.querySelector('.ttm-qs-kbd');
+  let index = [];
+  let shown = [];
+  let selected = 0;
+
+  const markSelected = () => {
+    shown.forEach((x, i) => x.el.classList.toggle('sel', i === selected));
+    const cur = shown[selected];
+    if (cur) cur.el.scrollIntoView({ block: 'nearest' });
+  };
+
+  const choose = (e, here) => {
+    if (!e) return;
+    if (e.cms) {
+      // CMS → «Создание ТТ» с поиском по номеру заказа (делает фон + вкладка ТТМ)
+      chrome.runtime.sendMessage({ action: 'openCmsSearch', cms: e.cms }).catch(() => {});
+      handlers.onClose();
+      return;
+    }
+    handlers.onChoose(e, { openCall: openCallBox.checked, here: !!here });
+  };
+
+  const render = () => {
+    const q = input.value.trim();
+    const qDigits = q.replace(/\D/g, '');
+    resultsEl.innerHTML = '';
+    shown = [];
+    let list;
+    if (!q) {
+      list = index.slice().sort((a, b) => (b.fav - a.fav) || (b.ts - a.ts)).slice(0, 25);
+    } else {
+      list = index.map(e => ({ e, s: ttmQsScore(e, q, qDigits) }))
+        .filter(x => x.s > 0)
+        .sort((a, b) => (b.s - a.s) || (b.e.ts - a.e.ts))
+        .slice(0, 30)
+        .map(x => x.e);
+    }
+    // Номер заказа CMS (xx-xxxxxx) — первым пунктом поиск заказа на «Создании ТТ»
+    const cms = ttmParseCms(q);
+    if (cms) list.unshift({ cms, ticket: cms, name: '', phones: [], client: '', status: '', issue: '', date: '', fav: false, record: null, direct: true });
+    // Полный номер ТТ, которого нет в истории — первым пунктом «открыть как есть»
+    if (/^\d{8}$/.test(qDigits) && qDigits === q.replace(/\s/g, '') && !list.some(e => e.ticket === qDigits)) {
+      list.unshift({ ticket: qDigits, name: '', phones: [], client: '', status: '', issue: '', date: '', fav: false, record: null, direct: true });
+    }
+    if (!list.length) {
+      resultsEl.innerHTML = `<div class="ttm-qs-empty">${q ? 'Ничего не найдено. Введите 8-значный номер ТТ, чтобы открыть его напрямую' : 'Истории пока нет. Введите номер ТТ'}</div>`;
+      return;
+    }
+    if (!q) {
+      const head = document.createElement('div');
+      head.className = 'ttm-qs-section';
+      head.textContent = 'Избранное и последние звонки';
+      resultsEl.appendChild(head);
+    }
+    if (selected >= list.length) selected = 0;
+    list.forEach((e, i) => {
+      const item = document.createElement('div');
+      item.className = 'ttm-qs-item' + (i === selected ? ' sel' : '');
+      const line1 = e.cms ? 'Найти заказ на «Создании ТТ»' : (e.direct ? 'Открыть тикет' : (e.name || e.client || e.status || 'Без имени'));
+      const line2 = e.cms ? 'Откроет «Создание ТТ», впишет номер заказа и нажмёт «Найти»' : e.direct ? 'нет в истории' : [e.phones[0] || '', e.client && e.client !== line1 ? e.client : '', e.issue || e.status || '', e.date || ''].filter(Boolean).join(' · ');
+      item.innerHTML = `
+        <span class="ttm-qs-tt">${e.cms ? `<span style="font-size:10px;color:#98a1ac;display:block;line-height:1">CMS</span>${ttmEsc(e.cms)}` : ttmQsHighlight(e.ticket, qDigits)}</span>
+        <div class="ttm-qs-main"><div class="ttm-qs-l1">${ttmQsHighlight(line1, q)}</div><div class="ttm-qs-l2">${ttmQsHighlight(line2, q)}</div></div>
+        ${e.fav ? '<span class="ttm-qs-tag">★</span>' : ''}`;
+      item.addEventListener('mouseenter', () => { selected = i; markSelected(); });
+      item.addEventListener('click', (ev) => choose(e, ev.shiftKey));
+      resultsEl.appendChild(item);
+      shown.push({ el: item, e });
+    });
+  };
+
+  input.addEventListener('input', () => { selected = 0; render(); });
+  input.addEventListener('keydown', (ev) => {
+    ev.stopPropagation(); // горячие клавиши страницы ТТМ не должны срабатывать при вводе
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); selected = Math.min(selected + 1, shown.length - 1); markSelected(); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); selected = Math.max(selected - 1, 0); markSelected(); }
+    else if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); handlers.onNewCall(); }
+    else if (ev.key === 'Enter') {
+      ev.preventDefault();
+      const cur = shown[selected];
+      if (cur) choose(cur.e, ev.shiftKey);
+      else if (!input.value.trim()) handlers.onNewCall();
+    } else if (ev.key === 'Escape') { ev.preventDefault(); handlers.onClose(); }
+  });
+  // Вставили номер с пробелами/дефисами — оставляем только цифры
+  // Вставили номер ТТ с пробелами («1234 5678») — убираем пробелы. Дефис НЕ трогаем: «12-345678» —
+  // это номер заказа CMS (раньше дефис стирался, и CMS превращался в номер ТТ)
+  input.addEventListener('paste', () => setTimeout(() => {
+    const v = input.value.trim();
+    if (ttmParseCms(v)) {
+      input.value = ttmParseCms(v);
+    } else if (/^[\d\s]{8,11}$/.test(v) && v.replace(/\D/g, '').length === 8) {
+      input.value = v.replace(/\D/g, '');
+    } else {
+      return;
+    }
+    selected = 0;
+    render();
+  }, 0));
+  root.querySelector('.ttm-qs-newcall').addEventListener('click', () => handlers.onNewCall());
+  openCallBox.addEventListener('change', () => chrome.storage.local.set({ quickOpenCall: openCallBox.checked }));
+  kbd.addEventListener('click', ttmOpenShortcutsPage);
+  ttmGetQuickSearchShortcut((sc) => { kbd.textContent = sc || 'не назначено'; });
+
+  chrome.storage.local.get({ callLog: [], changeLog: [], favoriteTickets: [], quickOpenCall: true }, (data) => {
+    openCallBox.checked = data.quickOpenCall !== false;
+    index = ttmQsBuildIndex(data);
+    render();
+  });
+  render();
+
+  return {
+    focus() { input.focus(); input.select(); },
+    destroy() { root.innerHTML = ''; }
+  };
+}
+
+// ============ Название организации по ИНН / ЛС (через Dataport) ============
+// Разбор поля «ИНН / ЛС / Логин / ПП / Идентификатор»: подписанные ИНН и ЛС берём как есть,
+// голые числа — по контрольной сумме ИНН (10/12 цифр), остальное длиной 6–15 цифр — как ЛС
+function ttmInnValid(inn) {
+  const d = String(inn || '').split('').map(Number);
+  const check = (len, w) => (w.reduce((s, x, i) => s + x * d[i], 0) % 11) % 10 === d[len];
+  if (d.length === 10) return check(9, [2, 4, 10, 3, 5, 9, 4, 6, 8]);
+  if (d.length === 12) return check(10, [7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) && check(11, [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]);
+  return false;
+}
+
+function ttmParseClientIds(text) {
+  const t = String(text || '');
+  const labeledInn = t.match(/инн\D{0,5}(\d{10}|\d{12})(?!\d)/i);
+  if (labeledInn) return { inn: labeledInn[1] };
+  const labeledLs = t.match(/(?:л\s*\/?\s*с|лс|лиц\S*\s*сч\S*)\D{0,5}(\d[\d\s-]{4,18}\d)/i);
+  const numbers = (t.match(/\d[\d\s-]*\d/g) || []).map(n => n.replace(/\D/g, '')).filter(n => n.length >= 6);
+  const lsNumber = labeledLs ? labeledLs[1].replace(/\D/g, '') : '';
+  // ИНН надёжнее (сразу название, без лишнего запроса); число, подписанное как ЛС, за ИНН не считаем
+  const inn = numbers.find(n => n !== lsNumber && ttmInnValid(n));
+  if (inn) return { inn };
+  if (lsNumber) return { account: lsNumber };
+  const account = numbers.find(n => n.length <= 15);
+  return account ? { account } : null;
+}
+
+// ============ Идентификаторы клиента тегами: ИНН / ЛС / Логин / ПП / Договор ============
+// В форме видно теги, а в само поле (то, что уходит в комментарий и историю) пишется строка
+// «ИНН 7707083893; ЛС 510012345678; Логин ivanov». Старые записи без подписей тоже разбираются
+const TTM_ID_TYPES = ['ИНН', 'ЛС', 'Логин', 'ПП', 'Договор'];
+
+function ttmIdTypeFromWord(w) {
+  const t = String(w || '').toLowerCase().replace(/[.:№#]/g, '');
+  if (t === 'инн') return 'ИНН';
+  if (t === 'лс' || t === 'л/с' || t === 'лицевой' || t === 'лицсчет' || t === 'лицсчёт') return 'ЛС';
+  if (t === 'логин' || t === 'login') return 'Логин';
+  if (t === 'пп') return 'ПП';
+  if (t === 'договор' || t === 'дог' || t === 'д-р') return 'Договор';
+  return null;
+}
+
+// Тип без подписи — по самому значению: цифры с верной контрольной суммой ИНН → ИНН,
+// прочие цифры → ЛС, с буквами → логин
+function ttmIdGuessType(value) {
+  const v = String(value || '').trim();
+  const digits = v.replace(/[\s-]/g, '');
+  if (/^\d+$/.test(digits)) return ttmInnValid(digits) ? 'ИНН' : 'ЛС';
+  return 'Логин';
+}
+
+function ttmParseIdTags(text) {
+  const tags = [];
+  const parts = String(text || '').split(/[;,\n]+/).map(x => x.trim()).filter(Boolean);
+  parts.forEach(part => {
+    // номер, продиктованный группами («5100 1234 5678»), — одно значение, а не три
+    const joined = part.replace(/\b(\d{2,4})\s+(?=\d{2,4}\b)/g, '$1');
+    // внутри части может быть «ИНН 123 ЛС 456» через пробел
+    const words = joined.split(/\s+/);
+    let pendingType = null;
+    words.forEach(w => {
+      const t = ttmIdTypeFromWord(w);
+      if (t) { pendingType = t; return; }
+      const clean = w.replace(/^[:№#]+/, '');
+      if (!clean) return;
+      tags.push({ type: pendingType || ttmIdGuessType(clean), value: clean });
+      pendingType = null;
+    });
+  });
+  return tags;
+}
+
+function ttmFormatIdTags(tags) {
+  return tags.map(t => `${t.type} ${t.value}`).join('; ');
+}
+
+// Что можно искать в Dataport: сначала все ИНН, потом все ЛС
+function ttmClientIdCandidates(text) {
+  const tags = ttmParseIdTags(text);
+  const out = [];
+  const seen = new Set();
+  tags.filter(t => t.type === 'ИНН').forEach(t => {
+    const d = t.value.replace(/\D/g, '');
+    if ((d.length === 10 || d.length === 12) && !seen.has('i' + d)) { seen.add('i' + d); out.push({ inn: d }); }
+  });
+  tags.filter(t => t.type === 'ЛС').forEach(t => {
+    const d = t.value.replace(/\D/g, '');
+    if (d.length >= 5 && !seen.has('a' + d)) { seen.add('a' + d); out.push({ account: d }); }
+  });
+  return out;
+}
+
+// Поле-теги поверх обычного input (сам input прячется, но остаётся источником значения —
+// черновик, история, шаблон комментария работают как раньше). Ввод: значение → Enter, запятая,
+// точка с запятой или пробел. Можно сначала сказать тип: «лс 123…», «логин ivanov», или нажать
+// кнопку типа. Клик по типу на теге — сменить тип; ✕ — убрать; Backspace в пустом вводе — убрать последний
+function ttmMountIdTags(inputEl) {
+  if (!inputEl || inputEl.dataset.ttmTags) return;
+  inputEl.dataset.ttmTags = '1';
+  ttmEnsureIdTagsStyle();
+
+  const box = document.createElement('div');
+  box.className = 'ttm-tags';
+  box.innerHTML = `
+    <div class="ttm-tags-types">${TTM_ID_TYPES.map(t => `<button type="button" class="ttm-tags-typebtn" data-type="${t}">${t}</button>`).join('')}</div>
+    <div class="ttm-tags-field">
+      <span class="ttm-tags-list"></span>
+      <span class="ttm-tags-pending"></span>
+      <input type="text" class="ttm-tags-input" placeholder="ИНН, ЛС, логин… Enter — добавить">
+    </div>`;
+  inputEl.style.display = 'none';
+  inputEl.parentNode.insertBefore(box, inputEl.nextSibling);
+
+  const listEl = box.querySelector('.ttm-tags-list');
+  const typed = box.querySelector('.ttm-tags-input');
+  const pendingEl = box.querySelector('.ttm-tags-pending');
+  let tags = ttmParseIdTags(inputEl.value);
+  let pendingType = null;
+
+  const setPending = (t) => {
+    pendingType = t;
+    pendingEl.textContent = t ? t + ':' : '';
+    pendingEl.style.display = t ? '' : 'none';
+    box.querySelectorAll('.ttm-tags-typebtn').forEach(b => b.classList.toggle('on', b.dataset.type === t));
+  };
+
+  const write = () => {
+    inputEl.value = ttmFormatIdTags(tags);
+    inputEl.dispatchEvent(new Event('input', { bubbles: true })); // черновик, предпросмотр, поиск организации
+  };
+
+  const render = () => {
+    listEl.innerHTML = '';
+    tags.forEach((t, i) => {
+      const chip = document.createElement('span');
+      chip.className = 'ttm-tag ttm-tag-' + TTM_ID_TYPES.indexOf(t.type);
+      chip.innerHTML = `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(t.type)}</button><span class="ttm-tag-val">${ttmEsc(t.value)}</span><button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
+      chip.querySelector('.ttm-tag-type').addEventListener('click', () => {
+        t.type = TTM_ID_TYPES[(TTM_ID_TYPES.indexOf(t.type) + 1) % TTM_ID_TYPES.length];
+        render(); write();
+      });
+      chip.querySelector('.ttm-tag-x').addEventListener('click', () => {
+        tags.splice(i, 1);
+        render(); write(); typed.focus();
+      });
+      listEl.appendChild(chip);
+    });
+  };
+
+  // Добавить то, что набрано (может быть несколько значений сразу: «ИНН 770… ЛС 510…»)
+  const commit = () => {
+    const raw = typed.value.trim();
+    if (!raw) return false;
+    let added = ttmParseIdTags(raw);
+    if (pendingType && added.length) added[0] = { ...added[0], type: pendingType };
+    if (!added.length) return false;
+    added = added.filter(a => !tags.some(t => t.value === a.value && t.type === a.type));
+    tags = tags.concat(added);
+    typed.value = '';
+    setPending(null);
+    render(); write();
+    return true;
+  };
+
+  typed.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // горячие клавиши страницы не нужны, пока печатаем
+    if (e.key === 'Enter' || e.key === ',' || e.key === ';') {
+      if (typed.value.trim()) { e.preventDefault(); commit(); }
+      else if (e.key !== 'Enter') e.preventDefault();
+    } else if (e.key === ' ') {
+      const word = typed.value.trim();
+      const t = ttmIdTypeFromWord(word);
+      if (t) { e.preventDefault(); typed.value = ''; setPending(t); }        // «лс» + пробел → тип
+      else if (word && !/\s/.test(typed.value)) { e.preventDefault(); commit(); } // значение + пробел → тег
+    } else if (e.key === 'Backspace' && !typed.value) {
+      if (pendingType) setPending(null);
+      else if (tags.length) { tags.pop(); render(); write(); }
+    }
+  });
+  typed.addEventListener('blur', () => { commit(); });
+  typed.addEventListener('paste', () => setTimeout(commit, 0));
+  box.querySelector('.ttm-tags-field').addEventListener('mousedown', (e) => {
+    if (e.target === e.currentTarget || e.target === listEl) { e.preventDefault(); typed.focus(); }
+  });
+  box.querySelectorAll('.ttm-tags-typebtn').forEach(b => b.addEventListener('mousedown', (e) => {
+    e.preventDefault(); // фокус остаётся в поле ввода
+    setPending(pendingType === b.dataset.type ? null : b.dataset.type);
+    typed.focus();
+  }));
+
+  // Значение поменяли программно (загрузка из истории, черновик из другой вкладки, «Сброс») —
+  // перечитываем теги. Вызывается из callsSetValues / setFormValues
+  inputEl._ttmTagsSync = () => {
+    tags = ttmParseIdTags(inputEl.value);
+    typed.value = '';
+    setPending(null);
+    render();
+  };
+
+  setPending(null);
+  render();
+}
+
+function ttmSyncIdTags(inputEl) {
+  if (inputEl && inputEl._ttmTagsSync) inputEl._ttmTagsSync();
+}
+
+function ttmEnsureIdTagsStyle() {
+  if (document.getElementById('ttm-tags-style')) return;
+  const st = document.createElement('style');
+  st.id = 'ttm-tags-style';
+  st.textContent = `
+    .ttm-tags{display:flex;flex-direction:column;gap:5px}
+    .ttm-tags-types{display:flex;gap:4px;flex-wrap:wrap}
+    .ttm-tags-typebtn{background:transparent;border:1px solid rgba(255,255,255,0.14);color:#aab3bd;border-radius:5px;padding:1px 8px;font:500 11px/1.6 inherit;cursor:pointer}
+    .ttm-tags-typebtn:hover{border-color:#5b8def;color:#e6e8eb}
+    .ttm-tags-typebtn.on{background:rgba(91,141,239,0.18);border-color:#5b8def;color:#e6e8eb}
+    .ttm-tags-field{display:flex;flex-wrap:wrap;align-items:center;gap:5px;min-height:34px;padding:4px 6px;border-radius:8px;border:1px solid rgba(255,255,255,0.12);background:rgba(24,27,32,0.85);cursor:text}
+    .ttm-tags-field:focus-within{border-color:#5b8def}
+    .ttm-tags-list{display:contents}
+    .ttm-tag{display:inline-flex;align-items:center;border-radius:6px;background:#2d333c;border:1px solid rgba(255,255,255,0.1);font-size:12px;color:#e6e8eb;overflow:hidden;max-width:100%}
+    .ttm-tag-type{border:none;background:rgba(91,141,239,0.22);color:#c5d5f8;font:600 10.5px/1 inherit;padding:5px 6px;cursor:pointer}
+    .ttm-tag-1 .ttm-tag-type{background:rgba(90,169,119,0.22);color:#b8e0c6}
+    .ttm-tag-2 .ttm-tag-type{background:rgba(201,162,74,0.22);color:#e6d3a3}
+    .ttm-tag-3 .ttm-tag-type{background:rgba(183,122,152,0.22);color:#e3c3d3}
+    .ttm-tag-4 .ttm-tag-type{background:rgba(152,161,172,0.22);color:#d0d5db}
+    .ttm-tag-val{padding:3px 6px;font-family:Consolas,'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ttm-tag-x{border:none;background:transparent;color:#98a1ac;cursor:pointer;padding:3px 6px 3px 2px;font-size:11px}
+    .ttm-tag-x:hover{color:#d46b6b}
+    .ttm-tags-pending{font-size:11.5px;font-weight:600;color:#9db8f5}
+    .ttm-tags-input{flex:1;min-width:120px;border:none !important;outline:none;background:transparent !important;color:#e6e8eb;font-size:13px;padding:3px 2px !important;box-shadow:none !important}
+  `;
+  (document.head || document.documentElement).appendChild(st);
+}
+
+// idEl — поле ИНН/ЛС, orgEl — «Название организации», hintEl — строка подсказки под полем.
+// Организация подставляется сама, если поле пустое (или там то, что подставили мы же);
+// иначе — предложение «подставить». isEnabled() — выключатель из настроек
+function ttmWireOrgLookup({ idEl, orgEl, hintEl, isEnabled }) {
+  if (!idEl || !orgEl || !hintEl || idEl.dataset.ttmOrgLookup) return;
+  idEl.dataset.ttmOrgLookup = '1';
+  let timer = null;
+  let lastKey = '';
+  let autoFilled = '';
+  let seq = 0;
+  let waitingAuth = false;
+  let lastName = '';
+
+  const setHint = (text, cls, action) => {
+    hintEl.textContent = text;
+    hintEl.className = 'ttm-org-hint' + (cls ? ' ' + cls : '');
+    if (action) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ttm-org-hint-btn';
+      b.textContent = action.label;
+      b.addEventListener('click', (e) => { e.preventDefault(); action.run(); });
+      hintEl.appendChild(document.createTextNode(' '));
+      hintEl.appendChild(b);
+    }
+  };
+  const fillOrg = (name) => {
+    orgEl.value = name;
+    autoFilled = name;
+    orgEl.dispatchEvent(new Event('input', { bubbles: true })); // черновик + предпросмотр
+  };
+
+  // Перебираем ВСЕ ИНН, потом все ЛС из поля, пока Dataport не найдёт организацию. Раньше брался
+  // только один идентификатор: назвали ИНН, потом ЛС — и если по первому пусто, второй не искался
+  const lookupOne = (ids) => chrome.runtime.sendMessage({ action: 'lookupOrg', query: ids }).catch(() => null);
+  const idLabel = (ids) => ids.inn ? `ИНН ${ids.inn}` : `ЛС ${ids.account}`;
+
+  const run = async (force) => {
+    if (isEnabled && !isEnabled()) { setHint('', ''); return; }
+    const list = ttmClientIdCandidates(idEl.value);
+    if (!list.length) { lastKey = ''; setHint('', ''); return; }
+    const key = list.map(idLabel).join('|');
+    if (key === lastKey && !force) {
+      // те же ИНН/ЛС, а организацию стёрли — подставим уже найденное без нового запроса
+      if (lastName && !orgEl.value.trim()) fillOrg(lastName);
+      return;
+    }
+    lastName = '';
+    lastKey = key;
+    const my = ++seq;
+
+    for (const ids of list) {
+      setHint(`Ищу организацию в Dataport по ${idLabel(ids)}…`, 'busy');
+      const r = await lookupOne(ids);
+      if (my !== seq) return; // пока ждали, поле уже поменяли
+      if (!r) continue;
+      if (r.status === 'ok') {
+        lastName = r.name;
+        const label = `Dataport (${idLabel(ids)}): ${r.name}${r.inn && !ids.inn ? `, ИНН ${r.inn}` : ''}`;
+        const cur = orgEl.value.trim();
+        if (!cur || cur === autoFilled || cur === r.name) {
+          if (cur !== r.name) fillOrg(r.name);
+          setHint('✓ ' + label, 'ok');
+        } else {
+          setHint(label, 'ok', { label: 'Подставить', run: () => { fillOrg(r.name); setHint('✓ ' + label, 'ok'); } });
+        }
+        return;
+      }
+      if (r.status === 'noauth') {
+        lastKey = ''; // после входа в Dataport повторим тот же запрос
+        waitingAuth = true;
+        setHint('Чтобы подставлять организацию, войдите в Dataport — расширение подхватит доступ.', 'warn', {
+          label: 'Открыть Dataport',
+          run: () => { window.open('https://dataport.rt.ru/', '_blank'); lastKey = ''; }
+        });
+        return;
+      }
+      if (r.status === 'error') {
+        lastKey = '';
+        setHint(`Dataport недоступен: ${r.message || 'ошибка'}`, 'warn', { label: 'Повторить', run: () => run(true) });
+        return;
+      }
+      // notfound — пробуем следующий идентификатор
+    }
+    setHint(`Dataport: ничего не найдено по ${list.map(idLabel).join(', ')}`, 'muted');
+  };
+
+  idEl.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run(false), 700); });
+  idEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(timer); run(true); } });
+  idEl.addEventListener('paste', () => { clearTimeout(timer); timer = setTimeout(() => run(false), 50); });
+  // Вошли в Dataport (в соседней вкладке) — сразу повторяем поиск, если ждали доступ
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.dataportToken && changes.dataportToken.newValue && waitingAuth) {
+      waitingAuth = false;
+      run(true);
+    }
+  });
+  // Поле очистили/сменили запись программно (загрузка из истории, «Сброс»)
+  orgEl.addEventListener('input', () => { if (orgEl.value !== autoFilled) autoFilled = ''; });
+
+  if (!document.getElementById('ttm-org-hint-style')) {
+    const st = document.createElement('style');
+    st.id = 'ttm-org-hint-style';
+    st.textContent = `
+      .ttm-org-hint{font-size:11px;min-height:14px;margin-top:3px;line-height:1.4;color:#98a1ac}
+      .ttm-org-hint.ok{color:#7cbf95;font-weight:600}
+      .ttm-org-hint.warn{color:#d4b062}
+      .ttm-org-hint.busy{color:#98a1ac}
+      .ttm-org-hint-btn{background:transparent;border:1px solid rgba(255,255,255,0.2);color:#e6e8eb;border-radius:5px;padding:1px 7px;font:inherit;font-weight:500;cursor:pointer;margin-left:2px}
+      .ttm-org-hint-btn:hover{border-color:#5b8def}`;
+    (document.head || document.documentElement).appendChild(st);
+  }
+}
+
+// ============ Панель поиска поверх любой страницы ============
+// Рисуется внутри Shadow DOM: стили сайта не ломают панель, а её стили — сайт.
+// Повторный вызов закрывает панель. handlers — как у ttmMountQuickSearch (onClose не нужен)
+function ttmToggleQuickSearchOverlay(handlers) {
+  const existing = document.getElementById('ttm-qs-host');
+  if (existing) { existing.remove(); return false; }
+
+  const host = document.createElement('div');
+  host.id = 'ttm-qs-host';
+  host.style.cssText = 'all:initial;position:fixed;inset:0;z-index:2147483647;';
+  const shadow = host.attachShadow({ mode: 'open' });
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.28);display:flex;justify-content:center;align-items:flex-start;padding-top:10vh;';
+  const box = document.createElement('div');
+  box.style.cssText = 'width:540px;max-width:calc(100vw - 32px);height:min(560px,76vh);border-radius:10px;overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,0.45),0 0 0 1px rgba(255,255,255,0.08);display:flex;';
+  const root = document.createElement('div');
+  root.style.cssText = 'flex:1;min-width:0;';
+  box.appendChild(root);
+  wrap.appendChild(box);
+  shadow.appendChild(wrap);
+  (document.body || document.documentElement).appendChild(host);
+
+  const close = () => host.remove();
+  wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) close(); });
+  const qs = ttmMountQuickSearch(root, {
+    onChoose: (entry, opts) => { close(); handlers.onChoose(entry, opts); },
+    onNewCall: () => { close(); handlers.onNewCall(); },
+    onClose: close,
+    noHere: !!handlers.noHere
+  }, shadow);
+  setTimeout(() => qs.focus(), 0);
+  return true;
+}
+
+// ============ Что нового ============
+// Список изменений по версиям — показывается после обновления (уведомление + окно на ТТМ)
+// и на странице whatsnew.html. Новые версии — СВЕРХУ
+const TTM_CHANGELOG = [
+  { v: '2.12.0', date: '27.11.2026', items: [
+    '«Причина обращения» на регистрации ТТ заполняется сама из панели «Звонки»: Интернет → «Интернет» / «Выделенный доступ в интернет (корпоративные клиенты)», IP VPN и L2 VPN → «VPN» / нужный вид. «Тип обращения» — по «Сути проблемы»',
+    'Трогаются только пустые поля и только один раз: если поменял или очистил сам — расширение не вмешивается. Если в панели звонок по другому ТТ — тоже ничего не делает. Отключается в настройках («Причина обращения из звонка»)',
+    'Вместо категории «ВПН» — две: «IP VPN» и «L2 VPN»',
+    'Кнопки «Суть проблемы» для Интернета и VPN названы как в ТТМ (Недоступность услуги, Уменьшение скорости, Ухудшение QoS, Периодические прерывания…). Свободный текст тоже понимается: «нет линка» → Недоступность услуги, «скорость упала» → Уменьшение скорости и т.п.'
+  ] },
+  { v: '2.11.2', date: '27.11.2026', items: [
+    'Панель «Звонки» компактнее: уже (430 вместо 510 px), меньше кнопки, поля и отступы — та же форма занимает примерно на четверть меньше по высоте. Кнопка «Вставить в ТТМ» у контакта стала маленькой «→ ТТМ» в той же строке',
+    'Крупный вид можно вернуть: настройки → «Компактная панель звонков»'
+  ] },
+  { v: '2.11.1', date: '27.11.2026', items: [
+    'Заполнение стало заметно быстрее: группа → куратор → канал примерно в 2 раза, макрос формы тикета (технология, интерфейс, скорость, CE/PE) — в 2–2,5 раза. Порядок и проверка каждого значения остались',
+    'Если нужный пункт уже виден в открывшемся списке, расширение выбирает его сразу, без поиска; не ждёт, пока закроется прошлый список, и не путает «волну» от клика и тикающие таймеры с загрузкой страницы'
+  ] },
+  { v: '2.11.0', date: '27.11.2026', items: [
+    'Форма звонка — два вида на выбор: «Форма» (всё на одном экране) и «Шаги» (1 Кто звонит → 2 Проблема → 3 Контакты). Переключается кнопкой «Шаги / Форма» в шапке панели или в настройках; введённое при переключении не теряется',
+    'В шагах: Enter — следующий шаг, сверху строка «Интернет · Имя · Организация» с кнопкой «Изменить». «Вход» по-прежнему заполняется на одном экране',
+    '«Номер обратившегося» теперь есть у всех типов и сам переносится в первый контакт. Если номер уже звонил — видно, кто это и по какому ТТ: «Подставить данные» или «Это «Вход» по ТТ …»',
+    '«Суть проблемы» — частые причины кнопками (список собирается из твоих же прошлых звонков), «Время возникновения» — «Только что», «Сегодня утром», «Со вчера»',
+    'Перезагрузка, ЭП, мини-АТС, проверка ТА, ВАТС — кнопки Да / Нет / ? рядом с полем (текст можно по-прежнему вписать руками)',
+    'Перед кнопками видно, сколько заполнено и чего не хватает — клик по названию ставит курсор в это поле. В шапке — таймер звонка'
+  ] },
+  { v: '2.10.2', date: '27.11.2026', items: [
+    'Макрос «🌐 Форма тикета: технология, интерфейс, скорость, CE/PE» заполняет поля строго по порядку: ждёт, пока форма пересчитает зависимые поля, проверяет каждое значение и в конце перепроверяет всё ещё раз — сброшенное при пересчёте заполняет заново',
+    'Прочерк в «Скорость», CE и PE вписывается как при ручном вводе (фокус → ввод → уход из поля), повторный запуск поверх идущего игнорируется'
+  ] },
+  { v: '2.10.1', date: '27.11.2026', items: [
+    'Исправлено: «Вход» → «Запрос клиента» создавал задание, но не вписывал текст. Теперь расширение ждёт карточку до 15 с (раньше 5), находит её по самой карточке «Запрос клиента», а не по «новому полю» (его сбивали поля панели «Звонки»)',
+    'Если ТТМ перерисовал карточку и стёр вписанный текст — расширение замечает это и вписывает заново. То же для макроса «Обращение клиента» в меню F2'
+  ] },
+  { v: '2.10.0', date: '26.11.2026', items: [
+    'Файл можно бросить на любое место блока задания, а не только на скрепку: блок подсвечивается, файл прикрепляется сам, вместе с нажатием «Загрузить»',
+    'После обновления показывается, что поменялось: уведомление Chrome и это окно на странице ТТМ. Полный список — в меню расширения → «Что нового»'
+  ] },
+  { v: '2.9.2', date: '26.11.2026', items: [
+    'Исправлена ложная ошибка «выбрал «call_made…», но значение не встало» при закрытии: значки в списках ТТМ больше не мешают сравнению',
+    'Проверка, что значение встало в поле, стала гибче и ждёт дольше — на случай, если ТТМ подлагивает'
+  ] },
+  { v: '2.9.1', date: '26.11.2026', items: [
+    'При вставке номера CMS (12-345678) в поиск Alt+Q дефис больше не стирается'
+  ] },
+  { v: '2.9.0', date: '26.11.2026', items: [
+    'ИНН / ЛС / Логин / ПП / Договор — тегами: тип определяется сам или словом («лс 5100…»), клик по типу меняет его',
+    'Поиск организации перебирает все ИНН, потом все ЛС, пока Dataport не найдёт'
+  ] },
+  { v: '2.8.0', date: '26.11.2026', items: [
+    'Поиск по CMS (xx-xxxxxx): открывает «Создание ТТ», вписывает номер заказа и жмёт «Найти»'
+  ] },
+  { v: '2.7.0', date: '26.11.2026', items: [
+    'Поиск Alt+Q открывается поверх любого сайта, не только ТТМ',
+    'Звонок по номеру ТТ из поиска сразу открывается как «Вход» с именем и номером из прошлого звонка'
+  ] },
+  { v: '2.6.2', date: '26.11.2026', items: [
+    '«📵 Клиент не отвечает»: сначала результат «Клиент не отвечает на звонки/электронные письма», потом приостановка 1 час'
+  ] },
+  { v: '2.6.1', date: '26.11.2026', items: [
+    '«ВЫПОЛНИТЬ» и «ДА» нажимаются без спешки: расширение ждёт, пока ТТМ дорисует форму, и проверяет, что действие принято'
+  ] },
+  { v: '2.6.0', date: '26.11.2026', items: [
+    'Группа → куратор → канал → комментарий заполняются строго по порядку с проверкой; если куратора нет в группе — предупреждение'
+  ] },
+  { v: '2.5.0', date: '26.11.2026', items: [
+    '«Вход» записывается в «Запрос клиента»: «ВХ имя номер - комментарий»'
+  ] },
+  { v: '2.4.0', date: '26.11.2026', items: [
+    'Название организации по ИНН или ЛС из Dataport'
+  ] },
+  { v: '2.3.1', date: '26.11.2026', items: [
+    'Закрытие по почте: после вставки письма сам нажимает «Загрузить»',
+    'Поиск ТТ открывается панелью прямо на странице'
+  ] },
+  { v: '2.2.1', date: '26.11.2026', items: [
+    'Горячие клавиши переназначаются в настройках; быстрый поиск — Alt+Q',
+    '«Организация» вернулась во все категории, у «Входа» вместо неё — номер'
+  ] },
+  { v: '2.1.0', date: '26.11.2026', items: [
+    'Быстрый поиск ТТ и входящий звонок, закрытие по почте с файлом, спокойная тема',
+    'Исправлена фоновая проверка после «сна» расширения и потеря событий при одновременной записи'
+  ] }
+];
+
+function ttmVersionCmp(a, b) {
+  const pa = String(a || '0').split('.').map(Number), pb = String(b || '0').split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+// Изменения после версии from (не включая её) до to включительно
+function ttmChangesSince(from, to) {
+  return TTM_CHANGELOG.filter(e => (!from || ttmVersionCmp(e.v, from) > 0) && (!to || ttmVersionCmp(e.v, to) <= 0));
+}
+
+function ttmChangelogHtml(entries) {
+  return entries.map(e => `
+    <div class="ttm-wn-ver"><b>v${ttmEsc(e.v)}</b>${e.date ? ` <span>${ttmEsc(e.date)}</span>` : ''}</div>
+    <ul class="ttm-wn-list">${e.items.map(i => `<li>${ttmEsc(i)}</li>`).join('')}</ul>`).join('');
+}
+
+const TTM_WN_CSS = `
+  .ttm-wn-ver{margin:12px 0 4px;font-size:13px;color:#e6e8eb}
+  .ttm-wn-ver span{color:#98a1ac;font-size:11.5px;margin-left:6px}
+  .ttm-wn-list{margin:0;padding-left:18px;color:#c9cfd6;font-size:12.5px;line-height:1.5}
+  .ttm-wn-list li{margin:3px 0}
+`;

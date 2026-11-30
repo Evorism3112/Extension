@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Звонки — Мониторинг ТТМ</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --c-accent: #5aa977;
+    --c-accent-2: #5aa977;
+    --c-accent-rgb:90,169,119;
+  }
+  body[data-template="phone"] {
+    --c-accent: #5b8def;
+    --c-accent-2: #4a7bd8;
+    --c-accent-rgb:91,141,239;
+  }
+  body[data-template="entry"] {
+    --c-accent: #c9a24a;
+    --c-accent-2: #c08a3e;
+    --c-accent-rgb:201,162,74;
+  }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: #1b1e23;
+    color: #f1f5f9;
+    font-family: 'Inter', 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    transition: background 0.3s ease;
+  }
+  .wrap {
+    max-width: 940px;
+    margin: 0 auto;
+    padding: 24px 20px 36px;
+  }
+  .top-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  h1 {
+    font-size: 20px;
+    font-weight: 800;
+    color: #f8fafc;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    letter-spacing: -0.02em;
+  }
+  .title-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(var(--c-accent-rgb), 0.28);
+    border: 1px solid rgba(var(--c-accent-rgb), 0.45);
+    box-shadow:none;
+    font-size: 16px;
+  }
+  .tpl-pill {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(var(--c-accent-rgb), 0.16);
+    color: var(--c-accent);
+    border: 1px solid rgba(var(--c-accent-rgb), 0.4);
+  }
+  .panel {
+    position: relative;
+    background: rgba(20, 25, 42, 0.9);
+    
+    border-radius: 16px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.085);
+    box-shadow:0 16px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    overflow: hidden;
+  }
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 2px;
+    background: var(--c-accent);
+    opacity: 0.85;
+  }
+  .panel-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: rgba(148, 163, 184, 0.85);
+    margin-bottom: 14px;
+  }
+  .ticket-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .ticket-row input {
+    flex: 1;
+    font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--c-accent);
+    }
+  .cat-box {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.075);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .cat-group-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: rgba(148, 163, 184, 0.8);
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot-int { width: 7px; height: 7px; border-radius: 50%; background: #5aa977; box-shadow:none; }
+  .dot-phn { width: 7px; height: 7px; border-radius: 50%; background: #5b8def; box-shadow:none; }
+  .cat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .cat-chip {
+    background: rgba(38,43,51, 0.78);
+    color: #cbd5e1;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 9px;
+    padding: 6px 11px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .cat-chip:hover { background: rgba(255, 255, 255, 0.1); color: #fff;  }
+  .cat-chip.active {
+    background: #5aa977;
+    color: #ffffff;
+    border-color: transparent;
+    font-weight: 700;
+    box-shadow:none;
+  }
+  .cat-chip.is-phone { border-color: rgba(91,141,239, 0.3); color: #c5d5f8; }
+  .cat-chip.is-phone.active {
+    background: #5b8def;
+    color: #fff;
+    box-shadow:none;
+  }
+  .cat-chip.is-entry { border-color: rgba(201,162,74, 0.3); color: #e3cf9a; }
+  .cat-chip.is-entry.active {
+    background: #c9a24a;
+    color: #ffffff;
+    box-shadow:none;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 11px 14px;
+  }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field.full { grid-column: 1 / -1; }
+  .tpl-card {
+    grid-column: 1 / -1;
+    border-radius: 12px;
+    padding: 12px 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+    margin-top: 4px;
+  }
+  .tpl-card-internet {
+    background: rgba(90,169,119, 0.08);
+    border: 1px solid rgba(90,169,119, 0.25);
+    border-left: 3px solid #5aa977;
+  }
+  .tpl-card-phone {
+    background: rgba(91,141,239, 0.08);
+    border: 1px solid rgba(91,141,239, 0.25);
+    border-left: 3px solid #5b8def;
+  }
+  .tpl-card-head {
+    grid-column: 1 / -1;
+    font-size: 10.5px;
+    font-weight: 700;
+    }
+  label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: rgba(203, 213, 225, 0.72);
+    }
+  input, textarea, select {
+    background: rgba(24,27,32, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 9px;
+    padding: 8px 11px;
+    color: #f8fafc;
+    font-size: 13px;
+    font-family: inherit;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  }
+  input:hover, textarea:hover, select:hover { border-color: rgba(255, 255, 255, 0.22); }
+  input:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--c-accent);
+    box-shadow:0 0 0 3px rgba(var(--c-accent-rgb), 0.2);
+    background: rgba(28,31,37, 0.96);
+  }
+  textarea { resize: vertical; min-height: 40px; }
+  .btn-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+    flex-wrap: wrap;
+  }
+  button {
+    background: rgba(255, 255, 255, 0.06);
+    color: #f1f5f9;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 9px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    font-family: inherit;
+  }
+  button:hover { background: rgba(255, 255, 255, 0.13);  }
+  button:active { transform: scale(0.97); }
+  .btn-primary {
+    background: #5aa977;
+    border-color: transparent;
+    color: #fff;
+    box-shadow:none;
+  }
+  .btn-primary:hover { background: #7cbf95; box-shadow:none; }
+  .btn-danger { border-color: rgba(212,107,107, 0.4); color: #e0a0a0; }
+  .btn-danger:hover { background: #c95656; color: #fff; border-color: #c95656; }
+  .status-msg {
+    font-size: 12px;
+    font-weight: 600;
+    margin-top: 10px;
+    min-height: 16px;
+  }
+  .status-msg.ok { color: #7cbf95; }
+  .status-msg.err { color: #d46b6b; }
+
+  .search-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .search-row input { flex: 1; }
+
+  .history-list {
+    max-height: 420px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .history-list::-webkit-scrollbar { width: 6px; }
+  .history-list::-webkit-scrollbar-track { background: transparent; }
+  .history-list::-webkit-scrollbar-thumb { background: rgba(var(--c-accent-rgb), 0.35); border-radius: 999px; }
+  .history-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 11px;
+    padding: 9px 12px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .history-item:hover { background: rgba(var(--c-accent-rgb), 0.09); border-color: rgba(var(--c-accent-rgb), 0.5);  }
+  .history-ticket {
+    font-weight: 700;
+    font-family: 'JetBrains Mono', 'Courier New', monospace;
+    color: var(--c-accent);
+    background: rgba(var(--c-accent-rgb), 0.12);
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+  .history-name { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .history-issue { font-size: 11.5px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+  .history-date { font-size: 11px; color: #64748b; white-space: nowrap; }
+  .history-open { color: #5b8def; font-size: 15px; padding: 3px 7px; border-radius: 6px; }
+  .history-open:hover { background: rgba(91,141,239, 0.16); }
+  .history-del { color: #e0a0a0; font-size: 15px; padding: 3px 7px; border-radius: 6px; cursor: pointer; }
+  .history-del:hover { background: rgba(201,86,86, 0.18); }
+  .empty-hist { color: rgba(148, 163, 184, 0.6); font-size: 13px; padding: 24px; text-align: center; }
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat-card {
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 14px 10px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--stat-c, #5aa977); }
+  .stat-val { font-size: 26px; font-weight: 800; color: var(--stat-c, #f8fafc); line-height: 1.15; }
+  .stat-lbl { font-size: 11.5px; color: #94a3b8; margin-top: 5px; }
+  .preview-card {
+    margin-top: 14px;
+    background: rgba(24,27,32, 0.72);
+    border: 1px solid rgba(var(--c-accent-rgb), 0.28);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .preview-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    cursor: pointer;
+    user-select: none;
+    background: rgba(var(--c-accent-rgb), 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #cbd5e1;
+  }
+  .preview-meta { font-size: 10.5px; color: #94a3b8; margin-left: auto; }
+  .preview-pre {
+    margin: 0;
+    padding: 10px 12px;
+    max-height: 180px;
+    overflow-y: auto;
+    font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.48;
+    color: #cbd5e1;
+    white-space: pre-wrap;
+  }
+</style>
+</head>
+<body data-template="internet">
+<div class="wrap">
+  <div class="top-header">
+    <h1><span class="title-badge">📞</span> Звонки · Мониторинг ТТМ</h1>
+    <span class="tpl-pill" id="tpl-pill">🌐 Шаблон: Интернет</span>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">Карточка звонка</div>
+
+    <div class="ticket-row">
+      <div class="field full">
+        <label>Номер ТТ</label>
+        <input type="text" id="f-ticket" placeholder="8-значный номер тикета">
+      </div>
+    </div>
+
+    <div class="cat-box">
+      <select id="f-info" style="display:none;">
+        <option value="">— не выбрано —</option>
+        <option value="Интернет">Интернет</option>
+        <option value="Телевизор">Телевизор</option>
+        <option value="IP VPN">IP VPN</option>
+        <option value="L2 VPN">L2 VPN</option>
+        <option value="ВПН">ВПН</option>
+        <option value="Видеонаблюдение">Видеонаблюдение</option>
+        <option value="Wi-Fi">Wi-Fi</option>
+        <option value="Другое">Другое</option>
+        <option value="Телефон">Телефон</option>
+        <option value="Вход">Вход</option>
+      </select>
+      <div>
+        <div class="cat-group-label"><span class="dot-int"></span>Единый шаблон «Интернет»</div>
+        <div class="cat-chips">
+          <button type="button" class="cat-chip" data-cat="Интернет">🌐 Интернет</button>
+          <button type="button" class="cat-chip" data-cat="Телевизор">📺 Телевизор</button>
+          <button type="button" class="cat-chip" data-cat="IP VPN">🔐 IP VPN</button>
+          <button type="button" class="cat-chip" data-cat="L2 VPN">🔗 L2 VPN</button>
+          <button type="button" class="cat-chip" data-cat="Видеонаблюдение">📹 Видеонаблюдение</button>
+          <button type="button" class="cat-chip" data-cat="Wi-Fi">📶 Wi-Fi</button>
+          <button type="button" class="cat-chip" data-cat="Другое">⚙️ Другое</button>
+        </div>
+      </div>
+      <div>
+        <div class="cat-group-label"><span class="dot-phn"></span>Отдельно</div>
+        <div class="cat-chips">
+          <button type="button" class="cat-chip is-phone" data-cat="Телефон">☎️ Телефон</button>
+          <button type="button" class="cat-chip is-entry" data-cat="Вход">📥 Вход</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="field">
+        <label>1. Имя обратившегося</label>
+        <input type="text" id="f-name">
+      </div>
+      <div class="field hide-entry">
+        <label>Название организации</label>
+        <input type="text" id="f-org">
+      </div>
+      <div class="field cat-entry" style="display:none;">
+        <label>Номер обратившегося</label>
+        <input type="text" id="f-callerphone" placeholder="+7 ..." inputmode="tel">
+      </div>
+      <div class="field full cat-entry" style="display:none;">
+        <label>Комментарий</label>
+        <input type="text" id="f-entry-comment">
+      </div>
+      <div class="field hide-entry">
+        <label>ИНН / ЛС / Логин / ПП / Договор</label>
+        <input type="text" id="f-identifier">
+        <div id="f-org-hint" class="ttm-org-hint"></div>
+      </div>
+      <div class="field hide-entry">
+        <label>Адрес предоставления услуги</label>
+        <input type="text" id="f-address">
+      </div>
+      <div class="field hide-entry">
+        <label>Суть проблемы</label>
+        <input type="text" id="f-issue" list="dl-issue">
+        <datalist id="dl-issue"></datalist>
+      </div>
+      <div class="field hide-entry">
+        <label>Время возникновения проблемы</label>
+        <input type="text" id="f-issuetime">
+      </div>
+      <div class="field full hide-entry">
+        <label>Контактные номера <span id="f-add-contact" style="cursor:pointer;color:var(--c-accent);font-weight:bold;margin-left:6px;">＋</span></label>
+        <div id="f-contact-1" style="display:flex;gap:6px;margin-bottom:6px;">
+          <input type="text" id="f-phone1" placeholder="Номер" style="flex:2;">
+          <input type="text" id="f-name1" placeholder="Имя" style="flex:2;">
+          <input type="text" id="f-ext1" placeholder="Доб." style="flex:1;">
+        </div>
+        <div id="f-contact-2" style="display:none;gap:6px;margin-bottom:6px;">
+          <input type="text" id="f-phone2" placeholder="Номер" style="flex:2;">
+          <input type="text" id="f-name2" placeholder="Имя" style="flex:2;">
+          <input type="text" id="f-ext2" placeholder="Доб." style="flex:1;">
+        </div>
+        <div id="f-contact-3" style="display:none;gap:6px;margin-bottom:6px;">
+          <input type="text" id="f-phone3" placeholder="Номер" style="flex:2;">
+          <input type="text" id="f-name3" placeholder="Имя" style="flex:2;">
+          <input type="text" id="f-ext3" placeholder="Доб." style="flex:1;">
+        </div>
+      </div>
+      <div class="field hide-entry">
+        <label>График работы объекта</label>
+        <input type="text" id="f-schedule">
+      </div>
+      <div class="field hide-entry">
+        <label>Электропитание на объекте (ЭП)</label>
+        <input type="text" id="f-power">
+      </div>
+
+      <div class="tpl-card tpl-card-internet cat-internet">
+        <div class="tpl-card-head" style="color:#9fd1b0;">🌐 Единый шаблон: Интернет / Телевизор / ВПН и др.</div>
+        <div class="field full">
+          <label>Перезагрузка оборудования</label>
+          <input type="text" id="f-reboot">
+        </div>
+      </div>
+
+      <div class="tpl-card tpl-card-phone cat-phone">
+        <div class="tpl-card-head" style="color:#9db8f5;">☎️ Шаблон: Телефония</div>
+        <div class="field">
+          <label>Проблемный номер</label>
+          <input type="text" id="f-phoneproblem">
+        </div>
+        <div class="field">
+          <label>Наличие Мини АТС и её проверка/перезагрузка</label>
+          <input type="text" id="f-pbxcheck">
+        </div>
+        <div class="field">
+          <label>Проводилась ли проверка ТА (телефонного аппарата)</label>
+          <input type="text" id="f-tacheck">
+        </div>
+        <div class="field">
+          <label>Принадлежность номера к ВАТС</label>
+          <input type="text" id="f-vats">
+        </div>
+      </div>
+    </div>
+
+    <div class="preview-card" id="preview-card">
+      <div class="preview-head" id="preview-toggle">
+        <span><span id="preview-arrow">▾</span> 👁️ Предпросмотр комментария</span>
+        <span class="preview-meta" id="preview-meta"></span>
+      </div>
+      <pre class="preview-pre" id="preview-text"></pre>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-primary" id="btn-save">💾 Сохранить</button>
+      <button id="btn-copy">📋 Скопировать</button>
+      <button id="btn-find">🔍 Найти по номеру ТТ</button>
+      <button id="btn-open-ticket">↗ Открыть тикет</button>
+      <button id="btn-clear">✕ Очистить форму</button>
+    </div>
+    <div class="status-msg" id="status-msg"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title" style="display:flex;justify-content:space-between;align-items:center;">
+      <span>История звонков</span>
+      <button type="button" id="export-csv" style="padding:5px 11px;font-size:11.5px;">📊 Выгрузить в Excel</button>
+    </div>
+    <div class="search-row">
+      <input type="text" id="hist-search" placeholder="Поиск по номеру ТТ, имени или теме...">
+    </div>
+    <div class="history-list" id="history-list"></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">📊 Статистика</div>
+    <div id="stats-content"></div>
+  </div>
+</div>
+
+<script src="shared.js"></script>
+<script src="calls.js"></script>
+</body>
+</html>

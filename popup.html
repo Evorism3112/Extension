@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Мониторинг ТТМ</title>
+  <style>
+    * { box-sizing: border-box; }
+    
+    body { 
+      width: 450px; 
+      min-height: 300px;
+      font-family: 'Roboto', 'Segoe UI', Arial, sans-serif; 
+      margin: 0; 
+      background: #303030; 
+      color: #fff; 
+      padding: 12px; 
+      user-select: none; 
+    }
+    
+    .header { 
+      display: flex; 
+      justify-content: space-between; 
+      align-items: center; 
+      border-bottom: 1px solid #3a3a3a; 
+      padding-bottom: 8px; 
+      margin-bottom: 10px; 
+    }
+    
+    h1 { 
+      margin: 0; 
+      font-size: 14px; 
+      font-weight: 600;
+      color: #5b8def; 
+    }
+    
+    .status-indicator {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: #5b8def;
+      border-radius: 50%;
+      margin-right: 6px;
+      animation: pulse 1.5s infinite;
+    }
+    
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+    
+    .btn-clear { 
+      background: #d46060; 
+      color: #fff; 
+      border: none; 
+      padding: 4px 8px; 
+      border-radius: 4px; 
+      font-size: 11px; 
+      cursor: pointer; 
+      font-weight: bold;
+      transition: all 0.2s;
+    }
+    
+    .btn-clear:hover { 
+      background: #ff6b6b;
+    }
+    
+    .list-container { 
+      max-height: 450px; 
+      overflow-y: auto; 
+      display: flex; 
+      flex-direction: column; 
+      gap: 12px; 
+    }
+    
+    .list-container::-webkit-scrollbar {
+      width: 6px;
+    }
+    
+    .list-container::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    
+    .list-container::-webkit-scrollbar-thumb {
+      background: #3a3a3a;
+      border-radius: 3px;
+    }
+    
+    .ttm-ticket-group { 
+      background: #212121; 
+      border-left: 4px solid #5b8def; 
+      border-radius: 0 6px 6px 0; 
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .ttm-group-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.04);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      transition: background 0.15s ease;
+    }
+
+    .ttm-group-header:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .ttm-group-count {
+      font-size: 10px;
+      color: rgba(255, 255, 255, 0.55);
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 8px;
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+
+    .ttm-group-star {
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      opacity: 0.6;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .ttm-group-star:hover {
+      opacity: 1;
+      
+    }
+
+    .ttm-group-star.active {
+      opacity: 1;
+      color: #ffbe08;
+    }
+
+    .ttm-group-mute {
+      cursor: pointer;
+      font-size: 15px;
+      line-height: 1;
+      opacity: 0.5;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .ttm-group-mute:hover {
+      opacity: 1;
+      
+    }
+
+    .ttm-group-mute.active {
+      opacity: 1;
+    }
+
+    .ttm-badge-vip {
+      background: rgba(255, 190, 8, 0.18);
+      color: #ffbe08;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+
+    .ttm-badge-critical {
+      background: rgba(255, 69, 69, 0.18);
+      color: #d46060;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+
+    .ttm-badge-ola {
+      background: rgba(255, 69, 69, 0.25);
+      color: #ff6b6b;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+      white-space: nowrap;
+      border: 1px solid rgba(255, 69, 69, 0.4);
+    }
+
+    .ttm-badge-org {
+      background: rgba(255, 105, 180, 0.15);
+      color: #ff69b4;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 10px;
+      white-space: nowrap;
+    }
+
+    .ttm-badge-stale {
+      background: rgba(255, 190, 8, 0.18);
+      color: #ffbe08;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 10px;
+      white-space: nowrap;
+      border: 1px solid rgba(255, 190, 8, 0.4);
+    }
+
+    .ttm-group-select {
+      cursor: pointer;
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      accent-color: #5b8def;
+    }
+
+    .ttm-bulk-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      background: #2a2a2a;
+      border: 1px solid #5b8def;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    .ttm-bulk-count {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.75);
+      white-space: nowrap;
+      margin-right: 2px;
+    }
+
+    .ttm-bulk-btn {
+      background: #3a3a3a;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .ttm-bulk-btn:hover {
+      background: #5b8def;
+      border-color: #5b8def;
+    }
+
+    .ttm-bulk-cancel {
+      margin-left: auto;
+      background: transparent;
+      border: none;
+      font-size: 16px;
+      padding: 2px 6px;
+      opacity: 0.6;
+    }
+
+    .ttm-bulk-cancel:hover {
+      opacity: 1;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .ttm-group-timeline {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ttm-timeline-item {
+      display: flex;
+      gap: 8px;
+      padding: 8px 10px 8px 8px;
+      transition: background 0.15s ease;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .ttm-timeline-item:hover {
+      background: rgba(160, 77, 255, 0.1);
+    }
+
+    .ttm-timeline-item:not(:last-child) {
+      border-bottom: 1px dashed rgba(255, 255, 255, 0.09);
+    }
+
+    .ttm-timeline-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-top: 5px;
+      flex-shrink: 0;
+      box-shadow:0 0 0 3px rgba(255,255,255,0.08);
+    }
+
+    .ttm-timeline-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .ttm-timeline-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ttm-read-dot {
+      display: inline-block;
+      margin-right: 6px;
+      opacity: 0.7;
+    }
+
+    .ttm-timeline-item.ttm-read {
+      opacity: 0.5;
+    }
+
+    .ttm-timeline-item.ttm-read:hover {
+      opacity: 0.85;
+    }
+    
+    .task-link { 
+      font-weight: bold; 
+      font-family: 'Courier New', monospace; 
+      font-size: 12px; 
+      color: #5b8def; 
+      text-decoration: none; 
+      cursor: pointer;
+      flex: 1;
+      word-break: break-all;
+      transition: color 0.2s;
+    }
+    
+    .task-link:hover { 
+      color: #bd82ff;
+      text-decoration: underline; 
+    }
+    
+    .task-time { 
+      font-size: 10px; 
+      color: #666; 
+      font-weight: bold; 
+      font-family: 'Courier New', monospace;
+      white-space: nowrap;
+      margin-left: auto;
+      padding: 2px 4px;
+    }
+    
+    .ttm-change-text { 
+      font-size: 13px; 
+      font-weight: 400; 
+      color: rgba(255, 255, 255, 0.85);
+      line-height: 1.4;
+      word-break: break-word;
+      flex: 1;
+    }
+
+    .ttm-change-category {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid;
+      white-space: nowrap;
+      letter-spacing: 0.3px;
+    }
+
+    .task-card.ttm-unread {
+      box-shadow:none;
+    }
+
+    .task-card.ttm-read {
+      opacity: 0.55;
+    }
+
+    .task-card.ttm-read:hover {
+      opacity: 0.85;
+    }
+
+    .btn-copy {
+      background: #3a3a3a;
+      color: #5b8def;
+      border: 1px solid #5b8def;
+      padding: 2px 6px;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: bold;
+      transition: all 0.2s;
+    }
+    
+    .btn-copy:hover {
+      background: #5b8def;
+      color: #303030;
+    }
+
+    .btn-details {
+      background: #5b8def;
+      color: #303030;
+      border: none;
+      padding: 2px 6px;
+      border-radius: 3px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: bold;
+      transition: all 0.2s;
+    }
+    
+    .btn-details:hover {
+      background: #bd82ff;
+      
+    }
+    
+    .empty { 
+      text-align: center; 
+      color: #555; 
+      padding: 50px 10px; 
+      font-size: 12px; 
+    }
+    
+    /* ============ МОДАЛЬНОЕ ОКНО ============ */
+    
+    .modal {
+      display: none;
+      position: fixed;
+      z-index: 1000;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      background-color: rgba(0, 0, 0, 0.7);
+    }
+    
+    .modal.active {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .modal-content {
+      background: #303030;
+      padding: 20px;
+      border-radius: 8px;
+      border: 2px solid #5b8def;
+      max-width: 500px;
+      width: 90%;
+      max-height: 80vh;
+      overflow-y: auto;
+      box-shadow:none;
+    }
+    
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #3a3a3a;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+    
+    .modal-header h2 {
+      margin: 0;
+      color: #5b8def;
+      font-size: 16px;
+    }
+    
+    .modal-close {
+      background: #d46060;
+      border: none;
+      color: white;
+      font-size: 20px;
+      cursor: pointer;
+      padding: 0;
+      width: 30px;
+      height: 30px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+    
+    .modal-close:hover {
+      background: #ff6b6b;
+      transform: rotate(90deg);
+    }
+    
+    .detail-row {
+      display: flex;
+      flex-direction: column;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #3a3a3a;
+    }
+    
+    .detail-row:last-child {
+      border-bottom: none;
+    }
+    
+    .detail-label {
+      font-size: 11px;
+      color: #999;
+      font-weight: bold;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+      letter-spacing: 0.5px;
+    }
+    
+    .detail-value {
+      font-size: 13px;
+      color: #5b8def;
+      font-weight: 500;
+      word-break: break-word;
+    }
+    
+    .detail-value.muted {
+      color: #666;
+    }
+    
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 16px;
+      border-top: 2px solid #3a3a3a;
+      padding-top: 16px;
+    }
+    
+    .btn-action {
+      flex: 1;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-size: 12px;
+    }
+    
+    .btn-open {
+      background: #5b8def;
+      color: #303030;
+    }
+    
+    .btn-open:hover {
+      background: #bd82ff;
+    }
+    
+    .btn-copy-all {
+      background: #3a3a3a;
+      color: #5b8def;
+      border: 1px solid #5b8def;
+    }
+    
+    .btn-copy-all:hover {
+      background: #5b8def;
+      color: #303030;
+    }
+    .btn-settings {
+      background: #3a3a3a;
+      color: #5b8def;
+      border: 1px solid #5b8def;
+      width: 26px;
+      height: 26px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 13px;
+      margin-right: 6px;
+      transition: all 0.2s;
+    }
+
+    .btn-settings:hover {
+      background: #5b8def;
+      color: #303030;
+    }
+
+    .btn-settings.active {
+      background: #5b8def;
+      color: #303030;
+    }
+
+    .settings-panel {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      background: #212121;
+      border: 1px solid #3a3a3a;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .settings-panel.active {
+      display: flex;
+    }
+
+    .settings-field label {
+      display: block;
+      font-size: 11px;
+      color: #999;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .settings-field input {
+      width: 100%;
+      background: #303030;
+      border: 1px solid #3a3a3a;
+      color: #fff;
+      padding: 7px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: 'Roboto', 'Segoe UI', Arial, sans-serif;
+    }
+
+    .settings-field input:focus {
+      outline: none;
+      border-color: #5b8def;
+    }
+
+    .settings-hint {
+      font-size: 10px;
+      color: #666;
+      line-height: 1.4;
+      margin-top: 3px;
+    }
+
+    .btn-save-settings {
+      background: #5b8def;
+      color: #303030;
+      border: none;
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 12px;
+      transition: all 0.2s;
+    }
+
+    .btn-save-settings:hover {
+      background: #bd82ff;
+    }
+
+    .settings-status {
+      font-size: 11px;
+      color: #5b8def;
+      min-height: 14px;
+    }
+    .settings-field select {
+      width: 100%;
+      background: #303030;
+      border: 1px solid #3a3a3a;
+      color: #fff;
+      padding: 7px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-family: 'Roboto', 'Segoe UI', Arial, sans-serif;
+    }
+
+    .settings-field select option {
+      background: #212121;
+      color: #fff;
+    }
+
+    .settings-field select optgroup {
+      background: #212121;
+      color: rgba(255,255,255,0.6);
+      font-style: normal;
+    }
+
+    .settings-checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #ccc;
+    }
+
+    .settings-checkbox-row input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: #5b8def;
+    }
+
+    .settings-hours-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .settings-hours-row input {
+      width: 60px;
+      background: #303030;
+      border: 1px solid #3a3a3a;
+      color: #fff;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+
+    .settings-divider {
+      border-top: 1px solid #3a3a3a;
+      margin: 2px 0;
+    }
+
+    .curator-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .curator-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #303030;
+      border: 1px solid #5b8def;
+      color: #5b8def;
+      border-radius: 14px;
+      padding: 4px 10px;
+      font-size: 11px;
+      max-width: 100%;
+    }
+
+    .curator-chip .chip-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .curator-chip .chip-warn {
+      color: #ffbe08;
+    }
+
+    .curator-chip .remove-chip {
+      cursor: pointer;
+      color: #d46060;
+      font-weight: bold;
+      flex-shrink: 0;
+    }
+
+    .curator-search-wrap {
+      position: relative;
+    }
+
+    .curator-search-results {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 100%;
+      z-index: 10;
+      background: #303030;
+      border: 1px solid #3a3a3a;
+      border-radius: 4px;
+      max-height: 170px;
+      overflow-y: auto;
+      display: none;
+      margin-top: 2px;
+    }
+
+    .curator-search-results.active {
+      display: block;
+    }
+
+    .curator-search-item {
+      padding: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      border-bottom: 1px solid #3a3a3a;
+    }
+
+    .curator-search-item:last-child {
+      border-bottom: none;
+    }
+
+    .curator-search-item:hover {
+      background: #3a3a3a;
+    }
+
+    .curator-search-item.inactive {
+      opacity: 0.55;
+    }
+
+    .csi-name {
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .csi-login {
+      color: rgba(255,255,255,0.55);
+      font-size: 10px;
+      margin-top: 1px;
+    }
+
+    .curator-search-empty {
+      padding: 8px;
+      font-size: 11px;
+      color: #666;
+    }
+
+    .manual-add-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .auto-check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 2px 12px 2px;
+      font-size: 12px;
+      color: #ccc;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 34px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .switch-slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #3a3a3a;
+      border: 1px solid #5b8def;
+      border-radius: 18px;
+      transition: 0.2s;
+    }
+
+    .switch-slider:before {
+      position: absolute;
+      content: "";
+      height: 12px;
+      width: 12px;
+      left: 2px;
+      bottom: 2px;
+      background-color: #5b8def;
+      border-radius: 50%;
+      transition: 0.2s;
+    }
+
+    .switch input:checked + .switch-slider:before {
+      transform: translateX(16px);
+    }
+
+    .switch input:not(:checked) + .switch-slider {
+      border-color: #666;
+    }
+
+    .switch input:not(:checked) + .switch-slider:before {
+      background-color: #666;
+    }
+
+    .status-indicator.paused {
+      background: #666 !important;
+      animation: none !important;
+    }
+
+    .manual-add-row input {
+      flex: 1;
+      min-width: 0;
+      background: #303030;
+      border: 1px solid #3a3a3a;
+      color: #fff;
+      padding: 7px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+    }
+
+    .btn-add-manual {
+      background: #3a3a3a;
+      color: #5b8def;
+      border: 1px solid #5b8def;
+      padding: 6px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+
+    .btn-add-manual:hover {
+      background: #5b8def;
+      color: #303030;
+    }
+
+    .btn-force-check {
+      background: #3a3a3a;
+      color: #5b8def;
+      border: 1px solid #5b8def;
+      padding: 8px 12px;
+      border-radius: 4px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 12px;
+      transition: all 0.2s;
+    }
+
+    .btn-force-check:hover {
+      background: #5b8def;
+      color: #303030;
+    }
+
+    .btn-force-check:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    /* ===== Спокойная тема ===== */
+    body {
+      background: #1b1e23 !important;
+      font-family: 'Inter', 'Segoe UI', 'Roboto', system-ui, -apple-system, sans-serif !important;
+      color: #f1f5f9 !important;
+    }
+    .header {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+      padding-bottom: 10px !important;
+      margin-bottom: 12px !important;
+    }
+    h1 {
+      color: #f8fafc !important;
+      font-weight: 700 !important;
+      letter-spacing: -0.01em;
+    }
+    .status-indicator {
+      background: #5b8def !important;
+      box-shadow:0 0 0 3px rgba(255,255,255,0.08);
+    }
+    .btn-settings {
+      background: rgba(255, 255, 255, 0.05) !important;
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+      border-radius: 8px !important;
+      color: #e2e8f0 !important;
+      transition: all 0.16s ease !important;
+    }
+    .btn-settings:hover, .btn-settings.active {
+      background: rgba(91,141,239, 0.24) !important;
+      border-color: rgba(142,174,243, 0.55) !important;
+      color: #fff !important;
+      box-shadow:none;
+    }
+    .btn-clear {
+      background: #c95656 !important;
+      border-radius: 8px !important;
+      box-shadow:none;
+    }
+    .ttm-ticket-group {
+      background: rgba(38,43,51, 0.85) !important;
+      border: 1px solid rgba(255, 255, 255, 0.08) !important;
+      border-left: 3px solid #5b8def !important;
+      border-radius: 12px !important;
+      box-shadow:0 4px 16px rgba(0, 0, 0, 0.28);
+    }
+    .task-link { color: #8eaef3 !important; }
+    .task-link:hover { color: #d6e2fb !important; }
+    .settings-panel, .modal-content {
+      background: rgba(18, 22, 36, 0.96) !important;
+      border: 1px solid rgba(91,141,239, 0.35) !important;
+      border-radius: 14px !important;
+    }
+    input[type="text"], textarea, select {
+      background: rgba(24,27,32, 0.85) !important;
+      border: 1px solid rgba(255, 255, 255, 0.12) !important;
+      border-radius: 8px !important;
+      color: #f8fafc !important;
+    }
+    input[type="text"]:focus, textarea:focus, select:focus {
+      border-color: #5b8def !important;
+      box-shadow:0 0 0 3px rgba(255,255,255,0.08) !important;
+      outline: none;
+    }
+    .btn-force-check, .btn-add-manual {
+      background: #4a7bd8 !important;
+      color: #fff !important;
+      border: none !important;
+      border-radius: 9px !important;
+      box-shadow:none;
+    }
+    .btn-force-check:hover, .btn-add-manual:hover {
+      background: #5b8def !important;
+      color: #fff !important;
+    }
+    .list-container::-webkit-scrollbar-thumb {
+      background: rgba(91,141,239, 0.35) !important;
+      border-radius: 999px !important;
+    }
+    .ff-group-title {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      margin: 8px 0 5px;
+    }
+    .ff-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 8px;
+      margin-bottom: 5px;
+      border-radius: 9px;
+      background: rgba(24,27,32, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease;
+    }
+    .ff-row:hover {
+      border-color: rgba(91,141,239, 0.38);
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .ff-text { flex: 1; min-width: 0; }
+    .ff-title { font-size: 12px; font-weight: 600; color: #f1f5f9; }
+    .ff-desc { font-size: 10px; color: #94a3b8; margin-top: 2px; line-height: 1.3; }
+    .ff-switch { position: relative; display: inline-block; width: 34px; height: 19px; flex-shrink: 0; }
+    .ff-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .ff-slider {
+      position: absolute; inset: 0; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      transition: all 0.2s ease;
+    }
+    .ff-slider::before {
+      content: ''; position: absolute; left: 2px; top: 2px; width: 13px; height: 13px;
+      border-radius: 50%; background: #e2e8f0; transition: transform 0.2s ease;
+    }
+    .ff-switch input:checked + .ff-slider {
+      background: #5aa977;
+      border-color: transparent;
+      box-shadow:none;
+    }
+    .ff-switch input:checked + .ff-slider::before { transform: translateX(15px); background: #fff; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>
+      <span class="status-indicator" id="statusIndicator"></span>Уведомления ТТМ
+    </h1>
+    <div style="display:flex; align-items:center;">
+      <button class="btn-settings" id="openStandaloneWindow" title="Открыть в отдельном окне">⧉</button>
+      <button class="btn-settings" id="open-calls" title="Звонки">📞</button>
+      <button class="btn-settings active" id="hideread-filter" title="Показать историю (включая прочитанное)">🙈</button>
+      <button class="btn-settings" id="mark-all-read" title="Отметить всё прочитанным">✓</button>
+      <button class="btn-settings" id="whats-new" title="Что нового">🆕</button>
+      <button class="btn-settings" id="toggle-settings" title="Настройки">⚙</button>
+      <button class="btn-clear" id="clear-all" title="Очистить журнал изменений">Сброс</button>
+    </div>
+  </div>
+
+  <div class="auto-check-row">
+    <label class="switch">
+      <input type="checkbox" id="autoCheckToggle" checked>
+      <span class="switch-slider"></span>
+    </label>
+    <span id="autoCheckLabel">Автопроверка включена</span>
+  </div>
+
+  <div class="settings-panel" id="settingsPanel">
+    <div class="settings-field" id="soundSettingsSection">
+      <label>🔊 Звук оповещений и тест</label>
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;">
+        <span style="font-size:11px;color:#cbd5e1;">Громкость:</span>
+        <input type="range" id="soundVolumeRange" min="5" max="100" step="5" value="30" style="flex:1;accent-color:#5b8def;cursor:pointer;">
+        <span id="soundVolumeLabel" style="font-size:11px;font-weight:700;color:#8eaef3;min-width:34px;text-align:right;">30%</span>
+      </div>
+      <select id="soundStyleSelect" style="margin-bottom:6px;">
+        <option value="classic">Классический (бип)</option>
+        <option value="soft">Мягкий (аккорд)</option>
+        <option value="chime">Колокольчик (звонкий)</option>
+      </select>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="btn-add-manual" id="testSoundNormal" style="flex:1;">🔔 Тест обычного</button>
+        <button type="button" class="btn-add-manual" id="testSoundVip" style="flex:1;background:#b07a35 !important;">🚨 Тест VIP</button>
+      </div>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-field" id="autoCuratorSection">
+      <label>👤 Куратор и подразделение (автозаполнение в ТТМ)</label>
+      <div class="manual-add-row" style="margin-top:4px;">
+        <input type="text" id="autoCuratorNameInput" placeholder="Куратор (например: Панченко)">
+        <input type="text" id="autoCuratorUnitInput" placeholder="Подразделение (НТП КЕУЗК)">
+      </div>
+      <div class="settings-hint">Подставляются кнопками «Заполнить Звонок», «Заполнить почта» и «Вставить в ТТМ».</div>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-field" id="departureTemplateSection">
+      <label>🚐 Шаблон «ВЫЕЗД» (обратная связь для ЗЛТП)</label>
+      <div class="manual-add-row" style="margin-top:4px;">
+        <input type="text" id="departurePhoneInput" placeholder="Телефон (+7-800-181-18-44)">
+        <input type="text" id="departureExtInput" placeholder="Добавочный (0000)" style="max-width:110px;">
+      </div>
+      <input type="text" id="departureCuratorInput" placeholder="Куратор в подписи (если пусто — берётся из ТТ)" style="margin-top:6px;">
+      <div class="settings-hint">Подставляются в шаблон меню макросов → «Сообщения коллегам» → «ВЫЕЗД (бланк для ЗЛТП)».</div>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-field" id="featureFlagsSection">
+      <label>🎛️ Функции и автоматизация (вкл / выкл)</label>
+      <div class="ff-group-title">📎 Перетаскивание файлов</div>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Перетаскивание → «Выбрать из письма»</div>
+          <div class="ff-desc">Автоклик по «Добавить контакт» и переключение на вкладку письма</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="dragContactEmail" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Перетаскивание файла на задание</div>
+          <div class="ff-desc">Бросьте файл на блок задания — прикрепится сам, вместе с «Загрузить»</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="dragAttachFile" checked><span class="ff-slider"></span></span>
+      </label>
+
+      <div class="ff-group-title">⚡ Автоматизация и клавиши</div>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Авто-избранное при регистрации</div>
+          <div class="ff-desc">Добавлять тикет в избранное после нажатия «Зарегистрировать»</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="autoFavoriteRegister" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Меню макросов по горячей клавише</div>
+          <div class="ff-desc">Сочетание — в разделе «Горячие клавиши» ниже (по умолчанию F2)</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="macroF2" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Горячая клавиша панели «Звонки»</div>
+          <div class="ff-desc">Сочетание — в разделе «Горячие клавиши» ниже (по умолчанию Ctrl+Q)</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="hotkeyCtrlQ" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Подсказка МРФ по адресу</div>
+          <div class="ff-desc">Определять регион и МРФ при вводе адреса в форме звонка</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="regionLookup" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Организация по ИНН / ЛС</div>
+          <div class="ff-desc">Подставлять название из Dataport (нужен вход на dataport.rt.ru)</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="orgLookup" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Пошаговая форма звонка</div>
+          <div class="ff-desc">Три коротких шага вместо одной длинной формы (кнопка «Шаги / Форма» в шапке панели)</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="callsWizard"><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Компактная панель звонков</div>
+          <div class="ff-desc">Меньше кнопки, поля и отступы. Выключи, чтобы вернуть крупный вид</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="callsCompact" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Причина обращения из звонка</div>
+          <div class="ff-desc">На регистрации ТТ сама ставит Тип услуги, Вид услуги и Тип обращения — только в пустые поля</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="regIssueAuto" checked><span class="ff-slider"></span></span>
+      </label>
+
+      <div class="ff-group-title">⌨️ Горячие клавиши</div>
+      <div id="hotkeysSettings" style="margin-bottom:12px;"></div>
+
+      <div class="ff-group-title">🔔 Интерфейс и оповещения</div>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Звуковые оповещения</div>
+          <div class="ff-desc">Звуковой сигнал при новых событиях и просрочках</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="soundAlerts" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Всплывающие уведомления</div>
+          <div class="ff-desc">Системные пуш-уведомления браузера поверх окон</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="browserNotifications" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Закрывать панели кликом мимо</div>
+          <div class="ff-desc">Сворачивать панели уведомлений и звонков при клике по ТТМ</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="closeOnOutsideClick" checked><span class="ff-slider"></span></span>
+      </label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Кнопки в тулбаре ТТМ</div>
+          <div class="ff-desc">Показывать колокольчик, звонок, звёздочку и mute в шапке ТТМ</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" class="ff-toggle" data-ff-key="toolbarButtons" checked><span class="ff-slider"></span></span>
+      </label>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-field">
+      <label>⭐ Избранные тикеты</label>
+      <div class="curator-chips" id="favoriteTicketsChips"></div>
+      <div class="manual-add-row">
+        <input type="text" id="favoriteTicketInput" placeholder="8-значный номер тикета">
+        <button class="btn-add-manual" id="addFavoriteTicket">+ Добавить</button>
+      </div>
+      <div class="settings-hint">Единственный способ сказать расширению, что отслеживать — куратор больше не имеет значения. Добавляй номер тикета сюда, или звёздочкой прямо на странице тикета в ТТМ, или звёздочкой в самой ленте уведомлений.</div>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-field">
+      <label>Автоудаление из избранного при переходе в тип</label>
+      <div class="curator-chips" id="autoUnfavoriteChips"></div>
+      <div class="manual-add-row">
+        <input type="text" id="autoUnfavoriteInput" placeholder="Например: Ожидание оценки LP">
+        <button class="btn-add-manual" id="addAutoUnfavorite">+ Добавить</button>
+      </div>
+      <div class="settings-hint">Если тикет переходит именно в такой тип — звёздочка сама снимается, дальше можно не следить. По умолчанию — "Ожидание оценки LP".</div>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-field">
+      <label>Моё имя</label>
+      <div class="curator-chips" id="curatorChips"></div>
+      <div class="curator-search-wrap">
+        <input type="text" id="curatorSearchInput" placeholder="Введите ФИО, логин или почту (от 3 символов)...">
+        <div class="curator-search-results" id="curatorSearchResults"></div>
+      </div>
+      <div class="settings-hint">Не влияет на то, что отслеживается — только помогает понять, что изменение сделал ты сам (тогда без звука и уведомления).</div>
+      <div class="manual-add-row">
+        <input type="text" id="manualNameInput" placeholder="ФИО вручную">
+        <input type="text" id="manualUuidInput" placeholder="UUID вручную (необязательно)">
+        <button class="btn-add-manual" id="addManualCurator">+ Добавить</button>
+      </div>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-field">
+      <label>Скрывать статусы/типы</label>
+      <div class="curator-chips" id="hiddenStatusChips"></div>
+      <div class="curator-search-wrap">
+        <input type="text" id="statusPickerInput" placeholder="Начните вводить или кликните, чтобы увидеть список...">
+        <div class="curator-search-results" id="statusPickerResults"></div>
+      </div>
+      <div class="manual-add-row">
+        <input type="text" id="manualStatusInput" placeholder="Или впишите статус/тип вручную">
+        <button class="btn-add-manual" id="addManualStatus">+ Добавить</button>
+      </div>
+      <div class="settings-hint">Задачи с такими статусами/типами не показываются и не уведомляют. Подсказки собираются из того, что сейчас видно в мониторинге.</div>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-checkbox-row">
+      <input type="checkbox" id="ignoreEscalationCheckbox">
+      <label for="ignoreEscalationCheckbox" style="text-transform:none; font-weight:normal;">Игнорировать усиление просрочки</label>
+    </div>
+    <div class="settings-hint">Записи "⏰ ПРОСРОЧКА" не будут появляться в журнале и не будут уведомлять — остальные категории (новые, переходы) работают как обычно.</div>
+    <div class="settings-divider"></div>
+    <div class="settings-field">
+      <div class="settings-checkbox-row" style="padding:0;">
+        <input type="checkbox" id="batchNotificationsCheckbox">
+        <label for="batchNotificationsCheckbox" style="text-transform:none; font-weight:normal;">Пакетный режим уведомлений</label>
+      </div>
+      <div class="settings-hint" style="margin-top:6px;">Вместо уведомления на каждое изменение — один дайджест раз в выбранный интервал. Журнал в ленте обновляется как обычно, в реальном времени — задерживается только звук/всплывающее уведомление.</div>
+      <select id="batchIntervalSelect" style="margin-top:8px;">
+        <option value="5">Раз в 5 минут</option>
+        <option value="10">Раз в 10 минут</option>
+        <option value="15">Раз в 15 минут</option>
+        <option value="30">Раз в 30 минут</option>
+        <option value="60">Раз в час</option>
+      </select>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-field">
+      <label>Игнорировать переход в тип</label>
+      <div class="curator-chips" id="ignoreTransitionChips"></div>
+      <div class="manual-add-row">
+        <input type="text" id="ignoreTransitionInput" placeholder="Например: Ожидание">
+        <button class="btn-add-manual" id="addIgnoreTransition">+ Добавить</button>
+      </div>
+      <div class="settings-hint">Задача продолжает отслеживаться как обычно, но переход именно В эти типы не логируется и не уведомляет (в отличие от "Скрывать статусы/типы" выше — та настройка убирает задачу из мониторинга целиком, эта — только конкретную запись о переходе).</div>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-field">
+      <label>Интервал фоновой проверки</label>
+      <select id="checkIntervalSelect">
+        <option value="1">Каждую минуту</option>
+        <option value="5">Каждые 5 минут</option>
+        <option value="10">Каждые 10 минут</option>
+        <option value="30">Каждые 30 минут</option>
+      </select>
+    </div>
+    <div class="settings-divider"></div>
+    <div class="settings-checkbox-row">
+      <input type="checkbox" id="quietHoursEnabled">
+      <label for="quietHoursEnabled" style="text-transform:none; font-weight:normal;">Тихие часы (без звука)</label>
+    </div>
+    <div class="settings-hours-row">
+      <span style="font-size:11px; color:#999;">с</span>
+      <input type="number" id="quietHoursStart" min="0" max="23">
+      <span style="font-size:11px; color:#999;">до</span>
+      <input type="number" id="quietHoursEnd" min="0" max="23">
+      <span style="font-size:11px; color:#999;">часов</span>
+    </div>
+    <button class="btn-save-settings" id="saveSettings">Сохранить</button>
+    <div class="settings-status" id="settingsStatus"></div>
+    <div class="settings-divider"></div>
+    <div class="settings-field">
+      <label>💬 Свои шаблоны сообщений (меню макросов → «Сообщения коллегам»)</label>
+      <div id="customTemplatesList" style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;"></div>
+      <input type="text" id="newTemplateName" placeholder="Название пункта меню (например: 🔧 Заявка в ПТО)" autocomplete="off">
+      <textarea id="newTemplateText" placeholder="Текст, который вставится в комментарий" style="width:100%; box-sizing:border-box; min-height:50px; margin-top:6px; background:#1a1a1a; color:#eee; border:1px solid #444; border-radius:6px; padding:6px 8px; font-family:inherit; font-size:13px;"></textarea>
+      <button class="btn-add-manual" id="addTemplateBtn" style="width:100%; margin-top:6px;">+ Добавить шаблон</button>
+      <div class="settings-hint">Каждый шаблон появляется отдельным пунктом в меню макросов → «Сообщения коллегам», рядом с готовыми «Выезд», «ДЭФИР», «ВЫЕЗД (ЗЛТП)» и «МО авария». Выбор пункта просто вставляет текст в открытое поле комментария — отправка остаётся за тобой.</div>
+    </div>
+    <div class="settings-divider"></div>
+    <div style="display:flex; gap:6px;">
+      <button class="btn-add-manual" id="exportSettings" style="flex:1;">⬇ Экспорт настроек</button>
+      <button class="btn-add-manual" id="importSettingsBtn" style="flex:1;">⬆ Импорт настроек</button>
+      <input type="file" id="importSettingsFile" accept=".json" style="display:none;">
+    </div>
+  </div>
+
+  <button class="btn-force-check" id="forceCheck" style="width:100%; margin-bottom:10px;">🔁 Проверить сейчас</button>
+
+  <div id="shift-summary" style="font-size:11px; color:#999; text-align:center; margin-bottom:8px; min-height:14px;"></div>
+
+  <div class="list-container" id="panel-content"></div>
+
+  <!-- МОДАЛЬНОЕ ОКНО -->
+  <div class="modal" id="detailModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Детали инцидента</h2>
+        <button class="modal-close" id="closeModal">&times;</button>
+      </div>
+      
+      <div class="detail-row">
+        <span class="detail-label">📋 ID Инцидента</span>
+        <span class="detail-value" id="modalId">-</span>
+      </div>
+      
+      <div class="detail-row">
+        <span class="detail-label">👤 Решение</span>
+        <span class="detail-value" id="modalSolution">-</span>
+      </div>
+      
+      <div class="detail-row">
+        <span class="detail-label">🏢 Организация</span>
+        <span class="detail-value" id="modalOrganization">-</span>
+      </div>
+      
+      <div class="detail-row">
+        <span class="detail-label">📊 Статус</span>
+        <span class="detail-value" id="modalStatus">-</span>
+      </div>
+      
+      <div class="detail-row">
+        <span class="detail-label">⏱️ Время</span>
+        <span class="detail-value muted" id="modalTime">-</span>
+      </div>
+      
+      <div class="detail-row">
+        <span class="detail-label">🔗 URL</span>
+        <span class="detail-value" id="modalUrl" style="font-size: 11px; color: #5b8def; word-break: break-all;">-</span>
+      </div>
+      
+      <div class="modal-actions">
+        <button class="btn-action btn-open" id="btnOpenTask">Открыть в новой вкладке</button>
+        <button class="btn-action btn-copy-all" id="btnCopyId">Копировать ID</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="shared.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

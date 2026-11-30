@@ -1,0 +1,1625 @@
+// ============ Настройки (переопределяются через попап расширения ⚙) ============
+
+let MY_NAMES = []; // "моё имя" — ФИО, используется ТОЛЬКО чтобы понять, что изменение сделал ты сам
+let HIDDEN_STATUSES = ['запрос клиента']; // статусы, которые не показываем и не уведомляем по ним
+let FAVORITE_TICKETS = []; // единственный критерий, что отслеживать — номера тикетов из избранного
+
+// Тип, при переходе В который тикет сам убирается из избранного
+let AUTO_UNFAVORITE_TYPES = ['ожидание оценки lp'];
+
+function isAutoUnfavoriteType(typeName) {
+  if (!typeName) return false;
+  return AUTO_UNFAVORITE_TYPES.includes(typeName.trim().toLowerCase());
+}
+
+// Тикеты, для которых просрочку игнорируем именно на этом конкретном тикете
+let MUTED_ESCALATION_TICKETS = new Set(); // Set - мгновенная проверка вместо перебора
+
+function isMutedEscalation(ticketId) {
+  return !!ticketId && MUTED_ESCALATION_TICKETS.has(String(ticketId));
+}
+let IGNORE_ESCALATION = false;    // не логировать усиление просрочки вообще
+let IGNORE_TRANSITION_TYPES = []; // не логировать переход ИМЕННО в эти типы
+
+function isIgnoredTransitionType(typeName) {
+  if (!typeName) return false;
+  const lower = typeName.trim().toLowerCase();
+  return IGNORE_TRANSITION_TYPES.some(t => t.toLowerCase() === lower);
+}
+let CHECK_INTERVAL_MINUTES = 1; // как часто опрашивать API в фоне
+let AUTO_CHECK_ENABLED = true; // общий выключатель автоматической проверки (и API, и DOM-пинг)
+let QUIET_HOURS_ENABLED = false;
+let QUIET_HOURS_START = 22; // час начала тишины (0-23, локальное время браузера)
+let QUIET_HOURS_END = 8;    // час конца тишины
+let BATCH_NOTIFICATIONS_ENABLED = false; // пакетный режим: собирать изменения и уведомлять дайджестом
+let BATCH_INTERVAL_MINUTES = 10;         // раз в сколько минут отправлять дайджест
+let BROWSER_NOTIFICATIONS_ENABLED = true; // системные всплывающие уведомления браузера
+let SOUND_ALERTS_ENABLED = true;          // звуковые сигналы оповещений
+
+const API_BASE = "https://www.ttm.rt.ru/nttm-web-gateway/api/task/page";
+const USER_SEARCH_BASE = "https://www.ttm.rt.ru/nttm-web-gateway/api/user/page";
+const API_CHECK_ALARM = "ttm-api-check";
+const BATCH_FLUSH_ALARM = "ttm-batch-flush";
+const TASKS_LIST_URL = "https://www.ttm.rt.ru/#/tasks";
+const TTM_TAB_PATTERNS = ["*://www.ttm.rt.ru/*", "*://rt.ru/*", "*://rt.company.ru/*", "*://localhost/*", "*://127.0.0.1/*"];
+
+function matchesMyNames(text) {
+  if (!text) return false;
+  return MY_NAMES.some(name => name && text.includes(name));
+}
+
+const DOM_CHECK_INTERVAL = 30000; // 30 секунд — для старого DOM-триггера открытых вкладок
+let isMonitoring = false;
+let domMonitorIntervalId = null;
+let lastCheckTime = 0;
+
+// JWT-токен авторизации API — сервер ТТМ требует заголовок Authorization: Bearer <токен>,
+// который content script находит в localStorage/sessionStorage открытой вкладки и передаёт сюда.
+let cachedAuthToken = null;
+let cachedTokenExpiresAt = null; // мс с эпохи, из поля exp токена
+let tokenWarningSentAt = null;   // чтобы не спамить предупреждением об истечении токена
+let tokenIssueNotifiedAt = null; // чтобы не спамить уведомлением о реальном отказе (нет токена / 401)
+let favoritesRecheckTimer = null;
+let DATAPORT_TOKEN = null; // токен Dataport (dataport.rt.ru) — для поиска организации по ИНН/ЛС
+
+// Соответствие notificationId -> URL для перехода по клику на системное уведомление
+// Карта живёт и в памяти, и в chrome.storage.session: после сна воркера память пустая, и клик
+// по уведомлению раньше открывал общий список заданий вместо нужного тикета
+const notificationTargets = new Map();
+const notificationTargetsApi = {
+  set(id, url) {
+    notificationTargets.set(id, url);
+    try { chrome.storage.session.set({ ['nt:' + id]: url }); } catch (e) { /* старый Chrome */ }
+  },
+  get(id, cb) {
+    if (notificationTargets.has(id)) { cb(notificationTargets.get(id)); return; }
+    try {
+      chrome.storage.session.get('nt:' + id, (d) => cb((d && d['nt:' + id]) || null));
+    } catch (e) { cb(null); }
+  },
+  delete(id) {
+    notificationTargets.delete(id);
+    try { chrome.storage.session.remove('nt:' + id); } catch (e) { /* ignore */ }
+  }
+};
+
+function loadSettings(callback) {
+  chrome.storage.local.get({
+    ttmAuthToken: null,
+    ttmAuthTokenExpiresAt: null,
+    dataportToken: null,
+    curators: null,               // теперь это "моё имя" — только для isSelf, не для отбора тикетов
+    curatorNames: null,           // старый формат — для миграции
+    hiddenStatuses: null,
+    favoriteTickets: [],
+    autoUnfavoriteTypes: ['ожидание оценки lp'],
+    mutedEscalationTickets: [],
+    ignoreEscalation: true,
+    ignoreTransitionTypes: [],
+    checkIntervalMinutes: 1,
+    autoCheckEnabled: true,
+    batchNotificationsEnabled: false,
+    batchIntervalMinutes: 10,
+    quietHoursEnabled: false,
+    quietHoursStart: 22,
+    quietHoursEnd: 8,
+    featureFlags: null
+  }, (data) => {
+    cachedAuthToken = data.ttmAuthToken;
+    DATAPORT_TOKEN = data.dataportToken || null;
+    cachedTokenExpiresAt = data.ttmAuthTokenExpiresAt;
+
+    let curators = data.curators;
+    if (!curators || !curators.length) {
+      curators = (data.curatorNames && data.curatorNames.length)
+        ? data.curatorNames.map(name => ({ name }))
+        : [];
+    }
+    MY_NAMES = curators.map(c => c.name).filter(Boolean);
+
+    HIDDEN_STATUSES = (data.hiddenStatuses && data.hiddenStatuses.length)
+      ? data.hiddenStatuses
+      : ['запрос клиента'];
+
+    FAVORITE_TICKETS = (data.favoriteTickets || []).map(String);
+    AUTO_UNFAVORITE_TYPES = (data.autoUnfavoriteTypes && data.autoUnfavoriteTypes.length)
+      ? data.autoUnfavoriteTypes.map(t => t.toLowerCase())
+      : ['ожидание оценки lp'];
+    MUTED_ESCALATION_TICKETS = new Set((data.mutedEscalationTickets || []).map(String));
+    IGNORE_ESCALATION = !!data.ignoreEscalation;
+    IGNORE_TRANSITION_TYPES = data.ignoreTransitionTypes || [];
+    BATCH_NOTIFICATIONS_ENABLED = !!data.batchNotificationsEnabled;
+    BATCH_INTERVAL_MINUTES = data.batchIntervalMinutes || 10;
+
+    CHECK_INTERVAL_MINUTES = data.checkIntervalMinutes || 1;
+    AUTO_CHECK_ENABLED = data.autoCheckEnabled !== false; // по умолчанию включено
+    QUIET_HOURS_ENABLED = !!data.quietHoursEnabled;
+    QUIET_HOURS_START = typeof data.quietHoursStart === 'number' ? data.quietHoursStart : 22;
+    QUIET_HOURS_END = typeof data.quietHoursEnd === 'number' ? data.quietHoursEnd : 8;
+    const ff = data.featureFlags && typeof data.featureFlags === 'object' ? data.featureFlags : {};
+    BROWSER_NOTIFICATIONS_ENABLED = ff.browserNotifications !== false;
+    SOUND_ALERTS_ENABLED = ff.soundAlerts !== false;
+
+    if (callback) callback();
+  });
+}
+
+function isHiddenStatus(status, typeName) {
+  const normalizedStatus = status ? status.trim().toLowerCase() : '';
+  const normalizedType = typeName ? typeName.trim().toLowerCase() : '';
+  return (normalizedStatus && HIDDEN_STATUSES.includes(normalizedStatus))
+    || (normalizedType && HIDDEN_STATUSES.includes(normalizedType));
+}
+
+function isQuietHoursNow() {
+  if (!QUIET_HOURS_ENABLED) return false;
+  const hour = new Date().getHours();
+  if (QUIET_HOURS_START === QUIET_HOURS_END) return false;
+  if (QUIET_HOURS_START < QUIET_HOURS_END) {
+    return hour >= QUIET_HOURS_START && hour < QUIET_HOURS_END;
+  }
+  return hour >= QUIET_HOURS_START || hour < QUIET_HOURS_END; // диапазон через полночь
+}
+
+// ============ Бейдж на иконке расширения — показывает НЕПРОЧИТАННЫЕ события ============
+
+function updateBadgeFromUnread(count) {
+  if (count > 0) {
+    chrome.action.setBadgeText({ text: String(count) });
+    chrome.action.setBadgeBackgroundColor({ color: '#a04dff' });
+  } else {
+    chrome.action.setBadgeText({ text: '' });
+  }
+}
+
+// Настройки могли поменять через попап, пока service worker уже был запущен — подхватываем сразу
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local') return;
+
+  if (changes.curators) {
+    const curators = changes.curators.newValue || [];
+    MY_NAMES = curators.map(c => c.name).filter(Boolean);
+    console.log('[TTM Background] ⚙️ "Моё имя" обновлено:', MY_NAMES);
+  }
+
+  if (changes.hiddenStatuses) {
+    HIDDEN_STATUSES = changes.hiddenStatuses.newValue || ['запрос клиента'];
+    console.log('[TTM Background] ⚙️ Скрытые статусы обновлены:', HIDDEN_STATUSES);
+  }
+
+  if (changes.favoriteTickets) {
+    FAVORITE_TICKETS = (changes.favoriteTickets.newValue || []).map(String);
+    // Несколько щелчков звёздочкой подряд — один запрос к API, а не по запросу на каждый
+    clearTimeout(favoritesRecheckTimer);
+    if (AUTO_CHECK_ENABLED) favoritesRecheckTimer = setTimeout(checkForNewTasksViaApi, 1500);
+  }
+
+  if (changes.autoUnfavoriteTypes) {
+    AUTO_UNFAVORITE_TYPES = (changes.autoUnfavoriteTypes.newValue || []).map(t => t.toLowerCase());
+    console.log('[TTM Background] ⚙️ Типы автоудаления из избранного обновлены:', AUTO_UNFAVORITE_TYPES);
+  }
+
+  if (changes.mutedEscalationTickets) {
+    MUTED_ESCALATION_TICKETS = new Set((changes.mutedEscalationTickets.newValue || []).map(String));
+    console.log('[TTM Background] ⚙️ Тикеты с приглушённой просрочкой обновлены:', MUTED_ESCALATION_TICKETS);
+  }
+
+  if (changes.ignoreEscalation) {
+    IGNORE_ESCALATION = !!changes.ignoreEscalation.newValue;
+    console.log('[TTM Background] ⚙️ Игнорирование эскалации:', IGNORE_ESCALATION ? 'включено' : 'выключено');
+  }
+
+  if (changes.ignoreTransitionTypes) {
+    IGNORE_TRANSITION_TYPES = changes.ignoreTransitionTypes.newValue || [];
+    console.log('[TTM Background] ⚙️ Игнорируемые переходы в тип обновлены:', IGNORE_TRANSITION_TYPES);
+  }
+
+  if (changes.checkIntervalMinutes) {
+    CHECK_INTERVAL_MINUTES = changes.checkIntervalMinutes.newValue || 1;
+    console.log('[TTM Background] ⚙️ Интервал проверки обновлён:', CHECK_INTERVAL_MINUTES, 'мин');
+    ensureApiAlarm();
+  }
+
+  if (changes.autoCheckEnabled) {
+    AUTO_CHECK_ENABLED = changes.autoCheckEnabled.newValue !== false;
+    console.log('[TTM Background] ⚙️ Автопроверка:', AUTO_CHECK_ENABLED ? 'включена' : 'выключена');
+    if (AUTO_CHECK_ENABLED) {
+      startMonitoring();
+      ensureApiAlarm();
+      checkForNewTasksViaApi();
+    } else {
+      stopMonitoring();
+      chrome.alarms.clear(API_CHECK_ALARM);
+    }
+  }
+
+  if (changes.quietHoursEnabled) QUIET_HOURS_ENABLED = !!changes.quietHoursEnabled.newValue;
+  if (changes.quietHoursStart) QUIET_HOURS_START = changes.quietHoursStart.newValue;
+  if (changes.quietHoursEnd) QUIET_HOURS_END = changes.quietHoursEnd.newValue;
+  if (changes.featureFlags) {
+    const ff = changes.featureFlags.newValue && typeof changes.featureFlags.newValue === 'object' ? changes.featureFlags.newValue : {};
+    BROWSER_NOTIFICATIONS_ENABLED = ff.browserNotifications !== false;
+    SOUND_ALERTS_ENABLED = ff.soundAlerts !== false;
+  }
+
+  if (changes.batchNotificationsEnabled) {
+    BATCH_NOTIFICATIONS_ENABLED = !!changes.batchNotificationsEnabled.newValue;
+    console.log('[TTM Background] ⚙️ Пакетный режим уведомлений:', BATCH_NOTIFICATIONS_ENABLED ? 'включён' : 'выключен');
+    applyBatchAlarmState();
+  }
+
+  if (changes.batchIntervalMinutes) {
+    BATCH_INTERVAL_MINUTES = changes.batchIntervalMinutes.newValue || 10;
+    console.log('[TTM Background] ⚙️ Интервал дайджеста обновлён:', BATCH_INTERVAL_MINUTES, 'мин');
+    if (BATCH_NOTIFICATIONS_ENABLED) applyBatchAlarmState();
+  }
+
+  // Журнал изменился (например, из content script) — держим бейдж иконки в актуальном состоянии
+  if (changes.unreadCount) {
+    updateBadgeFromUnread(changes.unreadCount.newValue || 0);
+  }
+});
+
+// MV3: service worker засыпает через ~30 сек простоя и просыпается заново на каждый будильник
+// или сообщение. loadSettings асинхронный, а слушатели событий срабатывают СРАЗУ после
+// выполнения верхнего уровня скрипта — раньше будильник успевал отработать с пустым списком
+// избранного и без токена, и фоновая проверка молча падала. Теперь все обработчики ждут этот промис
+let settingsReadyResolve;
+const settingsReady = new Promise((resolve) => { settingsReadyResolve = resolve; });
+loadSettings(() => {
+  settingsReadyResolve();
+  applyBatchAlarmState();
+  ensureApiAlarm();
+});
+
+// Будильник проверки создаём ТОЛЬКО если его нет или сменился интервал: chrome.alarms.create
+// с тем же именем сбрасывает отсчёт, а service worker просыпается каждую минуту
+function ensureAlarm(name, periodInMinutes) {
+  chrome.alarms.get(name, (existing) => {
+    if (!existing || existing.periodInMinutes !== periodInMinutes) {
+      chrome.alarms.create(name, { periodInMinutes });
+    }
+  });
+}
+
+function ensureApiAlarm() {
+  if (AUTO_CHECK_ENABLED) ensureAlarm(API_CHECK_ALARM, CHECK_INTERVAL_MINUTES);
+  else chrome.alarms.clear(API_CHECK_ALARM);
+}
+
+// ============ Общая блокировка записи в хранилище ============
+// Журнал (changeLog), кэш состояний и избранное меняют сразу несколько участников: фон, каждая
+// вкладка ТТМ и попап, по схеме «прочитал → изменил → записал». Без очереди две одновременные
+// записи затирали друг друга (терялись события и отметки «прочитано»). Блокировка живёт здесь,
+// остальные берут её сообщением lockAcquire/lockRelease; авто-снятие через 5 сек на случай,
+// если вкладку закрыли посреди записи
+const storageLockQueue = [];
+let storageLockHeld = null;
+let storageLockSeq = 0;
+
+function pumpStorageLock() {
+  if (storageLockHeld || !storageLockQueue.length) return;
+  const next = storageLockQueue.shift();
+  const token = ++storageLockSeq;
+  storageLockHeld = { token, timer: setTimeout(() => releaseStorageLock(token), 5000) };
+  next(token);
+}
+
+function acquireStorageLock() {
+  return new Promise((resolve) => {
+    storageLockQueue.push(resolve);
+    pumpStorageLock();
+  });
+}
+
+function releaseStorageLock(token) {
+  if (storageLockHeld && storageLockHeld.token === token) {
+    clearTimeout(storageLockHeld.timer);
+    storageLockHeld = null;
+    pumpStorageLock();
+  }
+}
+
+// mutator(data) -> { set: {...}, after: () => {} } | null
+function lockedUpdate(defaults, mutator) {
+  return acquireStorageLock().then((token) => new Promise((resolve) => {
+    const finish = (after) => {
+      releaseStorageLock(token);
+      resolve();
+      if (after) { try { after(); } catch (e) { console.error('[TTM Background]', e); } }
+    };
+    chrome.storage.local.get(defaults, (data) => {
+      let res = null;
+      try { res = mutator(data); } catch (e) { console.error('[TTM Background] lockedUpdate:', e); }
+      if (!res || !res.set) { finish(res && res.after); return; }
+      chrome.storage.local.set(res.set, () => finish(res.after));
+    });
+  }));
+}
+
+// shared.js нужен фону ради списка изменений (TTM_CHANGELOG) для уведомления «Что нового»
+try { importScripts('shared.js'); } catch (e) { console.warn('[TTM Background] shared.js не загрузился:', e); }
+
+// ============ Что нового ============
+// После установки/обновления: системное уведомление (клик → страница со списком изменений)
+// и пометка для окна на странице ТТМ, которое покажется один раз
+function announceWhatsNew(details) {
+  const current = chrome.runtime.getManifest().version;
+  if (details.reason === 'update' && details.previousVersion === current) return; // перезагрузка без смены версии
+  if (details.reason !== 'install' && details.reason !== 'update') return;
+  const from = details.reason === 'update' ? details.previousVersion : null;
+  const changes = typeof ttmChangesSince === 'function' ? ttmChangesSince(from, current) : [];
+  chrome.storage.local.set({ whatsNew: { from, to: current, at: Date.now(), seen: false } });
+
+  const firstItems = (changes[0] ? changes[0].items : []).slice(0, 2).map(t => '• ' + t.split(':')[0].slice(0, 90)).join('\n');
+  chrome.notifications.create('ttm-whatsnew', {
+    type: 'basic',
+    iconUrl: 'icon128.png',
+    title: details.reason === 'install' ? `Мониторинг ТТМ v${current} установлен` : `Мониторинг ТТМ обновлён до v${current}`,
+    message: (firstItems || 'Нажмите, чтобы посмотреть, что нового') + (changes.length > 1 ? `\n…и ещё изменения в ${changes.length - 1} верс.` : ''),
+    contextMessage: 'Нажмите — «Что нового»',
+    priority: 1
+  });
+}
+
+chrome.runtime.onInstalled.addListener((details) => {
+  console.log("[TTM Background] 📦 Расширение установлено/обновлено");
+  announceWhatsNew(details);
+
+  // Одноразовая миграция: включаем "Игнорировать усиление просрочки" сразу при этом обновлении,
+  // даже если раньше было явно выключено. Флаг migratedIgnoreEscalation защищает от повторного
+  // принудительного включения при каждом будущем обновлении - если человек потом сам выключит,
+  // это уже не будет перезаписываться. loadSettings() запускаем ТОЛЬКО после миграции,
+  // иначе есть риск прочитать старое значение раньше, чем миграция его перезапишет
+  chrome.storage.local.get({ migratedIgnoreEscalation: false, migratedAutoUnfavoriteClosed: false, autoUnfavoriteTypes: ['ожидание оценки lp'] }, (m) => {
+    const proceed = () => {
+      loadSettings(() => {
+        applyBatchAlarmState();
+        if (AUTO_CHECK_ENABLED) {
+          startMonitoring();
+          ensureApiAlarm();
+          checkForNewTasksViaApi();
+        } else {
+          console.log('[TTM Background] ⏸️ Автопроверка выключена в настройках');
+        }
+      });
+    };
+
+    const migrations = {};
+    let needsMigration = false;
+
+    if (!m.migratedIgnoreEscalation) {
+      migrations.ignoreEscalation = true;
+      migrations.migratedIgnoreEscalation = true;
+      needsMigration = true;
+    }
+
+    // Разовая миграция: добавляем "закрыт" в список автоудаления из избранного, если его там
+    // ещё нет - заявки, у которых статус стал "Закрыт", теперь сами будут сниматься с отслеживания
+    if (!m.migratedAutoUnfavoriteClosed) {
+      const types = m.autoUnfavoriteTypes || [];
+      if (!types.map(t => t.toLowerCase()).includes('закрыт')) {
+        migrations.autoUnfavoriteTypes = [...types, 'закрыт'];
+      }
+      migrations.migratedAutoUnfavoriteClosed = true;
+      needsMigration = true;
+    }
+
+    if (needsMigration) {
+      chrome.storage.local.set(migrations, () => {
+        console.log('[TTM Background] ⚙️ Разовые миграции применены:', migrations);
+        proceed();
+      });
+    } else {
+      proceed();
+    }
+  });
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  console.log("[TTM Background] 🚀 Chrome запущен");
+  loadSettings(() => {
+    applyBatchAlarmState();
+    if (AUTO_CHECK_ENABLED) {
+      startMonitoring();
+      ensureApiAlarm();
+      checkForNewTasksViaApi();
+    } else {
+      console.log('[TTM Background] ⏸️ Автопроверка выключена в настройках');
+    }
+  });
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  settingsReady.then(() => {
+    if (alarm.name === API_CHECK_ALARM && AUTO_CHECK_ENABLED) {
+      checkForNewTasksViaApi();
+      // setInterval DOM-пинга умирает вместе с усыплённым воркером — пингуем вкладку и отсюда
+      triggerPageRefresh();
+    }
+    if (alarm.name === BATCH_FLUSH_ALARM && BATCH_NOTIFICATIONS_ENABLED) {
+      flushBatchNotifications();
+    }
+  });
+});
+
+// ============ Клик по системному уведомлению — открывает соответствующий тикет ============
+
+function openOrFocusTicketTab(targetUrl) {
+  const match = (targetUrl || '').match(/;id=(\d+)/);
+  const ticketId = match ? match[1] : null;
+
+  chrome.tabs.query({ url: TTM_TAB_PATTERNS }, (tabs) => {
+    const existing = ticketId
+      ? tabs.find(t => t.url && t.url.includes(`;id=${ticketId}`))
+      : null;
+
+    if (existing) {
+      chrome.tabs.update(existing.id, { active: true });
+      chrome.windows.update(existing.windowId, { focused: true });
+    } else {
+      chrome.tabs.create({ url: targetUrl });
+    }
+  });
+}
+
+chrome.notifications.onClicked.addListener((notificationId) => {
+  if (notificationId === 'ttm-whatsnew') {
+    chrome.tabs.create({ url: chrome.runtime.getURL('whatsnew.html') });
+    chrome.notifications.clear(notificationId);
+    return;
+  }
+  notificationTargetsApi.get(notificationId, (url) => {
+    openOrFocusTicketTab(url || TASKS_LIST_URL);
+    chrome.notifications.clear(notificationId);
+    notificationTargetsApi.delete(notificationId);
+  });
+});
+
+function createTaskNotification(title, message, targetUrl) {
+  if (!BROWSER_NOTIFICATIONS_ENABLED) return;
+  const id = `ttm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  notificationTargetsApi.set(id, targetUrl || TASKS_LIST_URL);
+  chrome.notifications.create(id, {
+    type: 'basic',
+    iconUrl: 'icon128.png',
+    title,
+    message,
+    priority: 2
+  });
+  setTimeout(() => notificationTargetsApi.delete(id), 60 * 60 * 1000); // не даём карте расти бесконечно
+}
+
+// ============ Уведомление об изменениях (журнал, не "снимок текущего состояния") ============
+// Один или несколько тикетов сменили статус/появились/эскалировались — показываем конкретику:
+// "21953317: ГП → Решение". Больше 4 штук в теле уведомления не показываем, сворачиваем в "и ещё N"
+
+const MAX_NOTIFICATION_ITEMS = 4;
+
+function formatChangeItem(ev) {
+  const badge = ev.vip ? '👑 ' : (ev.isCritical ? '⚠️ ' : '');
+  const title = `${badge}${ev.ticketId || ''}${ev.taskSuffix || ''}`.slice(0, 40);
+
+  let message;
+  if (ev.changeType === 'new') {
+    message = `Новая — ${ev.toStatus}`;
+  } else if (ev.changeType === 'escalation') {
+    message = `Просрочка усиливается — ${ev.toStatus}`;
+  } else {
+    message = `${ev.fromStatus || '—'} → ${ev.toStatus}`;
+  }
+  if (ev.client) message += ` · ${ev.client}`;
+
+  return { title, message: message.slice(0, 90) };
+}
+
+// ============ Пакетный режим: копим события и уведомляем одним дайджестом раз в N минут ============
+
+function queueBatchEvents(events) {
+  lockedUpdate({ pendingBatchEvents: [] }, (data) => {
+    // ограничиваем очередь — дайджест на тысячу строк всё равно никто не прочитает
+    const updated = (data.pendingBatchEvents || []).concat(events).slice(-200);
+    return { set: { pendingBatchEvents: updated } };
+  });
+}
+
+// ============ Единый диспетчер уведомлений и звука (антидубль между вкладками и API) ============
+// Главная причина повторного звука при переключении вкладок: раньше background слал playSound
+// ВО ВСЕ открытые вкладки и во все фреймы разом, а content.js дополнительно играл звук и слал
+// своё уведомление. Теперь ВСЕ оповещения и звук идут через одну точку с дедупликацией по ключу
+// события и проигрываются ровно ОДИН раз в ОДНОЙ (предпочтительно активной) вкладке (frameId: 0).
+
+const NOTIFY_DEDUPE_TTL_MS = 15 * 60 * 1000; // 15 минут не повторяем уведомление/звук по тому же переходу
+const SOUND_COOLDOWN_MS = 2500;              // защита от двойного бипа при одновременных событиях
+let lastSoundPlayedAt = 0;
+
+function eventAlertKey(ev) {
+  return `${String(ev.ticketId || '')}|${ev.changeType || ''}|${String(ev.toStatus || '').trim().toLowerCase()}`;
+}
+
+function dedupeAlertEvents(events, callback) {
+  if (!events || !events.length) {
+    callback([]);
+    return;
+  }
+  const now = Date.now();
+  let fresh = [];
+  lockedUpdate({ recentNotifiedAlerts: {} }, (data) => {
+    const map = { ...(data.recentNotifiedAlerts || {}) };
+    // Чистим протухшие записи
+    Object.keys(map).forEach(k => {
+      if (!map[k] || now - map[k] > NOTIFY_DEDUPE_TTL_MS) delete map[k];
+    });
+
+    const seenInBatch = new Set();
+    events.forEach(ev => {
+      const key = eventAlertKey(ev);
+      if (seenInBatch.has(key)) return;
+      seenInBatch.add(key);
+      if (map[key] && (now - map[key] < NOTIFY_DEDUPE_TTL_MS)) {
+        console.log(`[TTM Background] 🔇 Дубль оповещения пропущен: ${key}`);
+        return;
+      }
+      map[key] = now;
+      fresh.push(ev);
+    });
+
+    return { set: { recentNotifiedAlerts: map }, after: () => callback(fresh) };
+  });
+}
+
+function playSoundOnceOnBestTab(urgent) {
+  if (!SOUND_ALERTS_ENABLED) return;
+  if (isQuietHoursNow()) {
+    console.log('[TTM Background] 🌙 Тихие часы — звук пропущен');
+    return;
+  }
+  const now = Date.now();
+  if (now - lastSoundPlayedAt < SOUND_COOLDOWN_MS) {
+    console.log('[TTM Background] 🔇 Кулдаун звука — повтор пропущен');
+    return;
+  }
+  lastSoundPlayedAt = now;
+
+  chrome.tabs.query({
+    url: TTM_TAB_PATTERNS
+  }, async (tabs) => {
+    if (!tabs || !tabs.length) return;
+    // Приоритет: активная вкладка в фокусированном окне -> любая активная -> любая загруженная
+    const sorted = [...tabs].sort((a, b) => {
+      const score = (t) => (t.active ? 4 : 0) + (t.status === 'complete' ? 2 : 0) + (!t.discarded ? 1 : 0);
+      return score(b) - score(a);
+    });
+
+    for (const tab of sorted) {
+      if (tab.discarded) continue;
+      try {
+        const resp = await chrome.tabs.sendMessage(tab.id, { action: 'playSound', urgent: !!urgent }, { frameId: 0 });
+        if (resp && resp.played) {
+          console.log(`[TTM Background] 🔔 Звук воспроизведён ровно на одной вкладке #${tab.id}`);
+          return;
+        }
+      } catch (e) {
+        // вкладка могла быть не готова — пробуем следующую
+      }
+    }
+  });
+}
+
+function dispatchAlerts(events, { bypassDedupe = false } = {}) {
+  const sendNow = (list) => {
+    if (!list.length) return;
+    createChangeNotification(list);
+    const urgent = list.some(e => e.vip || e.isCritical);
+    playSoundOnceOnBestTab(urgent);
+  };
+  if (bypassDedupe) {
+    sendNow(events || []);
+  } else {
+    dedupeAlertEvents(events, sendNow);
+  }
+}
+
+function flushBatchNotifications() {
+  lockedUpdate({ pendingBatchEvents: [] }, (data) => {
+    const pending = data.pendingBatchEvents || [];
+    if (!pending.length) return null;
+    return {
+      set: { pendingBatchEvents: [] },
+      after: () => dispatchAlerts(pending, { bypassDedupe: true })
+    };
+  });
+}
+
+function applyBatchAlarmState() {
+  if (BATCH_NOTIFICATIONS_ENABLED) {
+    ensureAlarm(BATCH_FLUSH_ALARM, BATCH_INTERVAL_MINUTES);
+  } else {
+    chrome.alarms.clear(BATCH_FLUSH_ALARM);
+    // Выключили пакетный режим — то, что уже накопилось, отправляем сразу одним разом,
+    // а не молча теряем
+    flushBatchNotifications();
+  }
+}
+
+function createChangeNotification(events) {
+  if (!BROWSER_NOTIFICATIONS_ENABLED) return;
+  if (!events || !events.length) return;
+
+  const shown = events.slice(0, MAX_NOTIFICATION_ITEMS);
+  const overflow = events.length - shown.length;
+
+  let summaryWord = 'изменений';
+  if (events.length === 1) summaryWord = 'изменение';
+  else if (events.length >= 2 && events.length <= 4) summaryWord = 'изменения';
+  let summary = `${events.length} ${summaryWord}`;
+  if (overflow > 0) summary += ` · и ещё ${overflow}`;
+
+  const id = `ttm-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const targetUrl = events.length === 1 ? events[0].url : TASKS_LIST_URL;
+  notificationTargetsApi.set(id, targetUrl);
+
+  const options = {
+    type: 'basic',
+    iconUrl: 'icon128.png',
+    title: 'Уведомления ТТМ',
+    message: summary,
+    priority: 2
+  };
+
+  if (shown.length === 1) {
+    // Одно изменение — сразу показываем суть в теле, без списка
+    const item = formatChangeItem(shown[0]);
+    options.message = `${item.title} — ${item.message}`;
+  } else if (shown.length > 1) {
+    // Несколько изменений — тип "список", Chrome сам красиво отрисует пункты
+    options.type = 'list';
+    options.items = shown.map(formatChangeItem);
+  }
+
+  chrome.notifications.create(id, options, () => {
+    if (chrome.runtime.lastError) {
+      // На некоторых платформах тип 'list' не поддерживается — подстрахуемся обычным уведомлением
+      chrome.notifications.create(id, {
+        type: 'basic',
+        iconUrl: 'icon128.png',
+        title: 'Уведомления ТТМ',
+        message: summary,
+        priority: 2
+      });
+    }
+  });
+
+  setTimeout(() => notificationTargetsApi.delete(id), 60 * 60 * 1000);
+}
+
+// ============ Старый механизм: пинок открытых вкладок ТТМ для DOM-сканирования ============
+// Оставлен как резервный канал. Тоже подчиняется общему выключателю автопроверки.
+
+function startMonitoring() {
+  if (isMonitoring) return;
+  isMonitoring = true;
+  console.log("[TTM Background] ✅ DOM-мониторинг активирован");
+
+  setTimeout(triggerPageRefresh, 5000);
+  domMonitorIntervalId = setInterval(triggerPageRefresh, DOM_CHECK_INTERVAL);
+}
+
+function stopMonitoring() {
+  isMonitoring = false;
+  if (domMonitorIntervalId) {
+    clearInterval(domMonitorIntervalId);
+    domMonitorIntervalId = null;
+  }
+  console.log("[TTM Background] ⏸️ DOM-мониторинг остановлен");
+}
+
+function triggerPageRefresh() {
+  const now = Date.now();
+  if (now - lastCheckTime < 10000) return;
+  lastCheckTime = now;
+
+  chrome.tabs.query({
+    active: true,
+    url: TTM_TAB_PATTERNS
+  }, (tabs) => {
+    tabs.forEach(tab => {
+      if (!tab.discarded) {
+        chrome.tabs.sendMessage(tab.id, { action: "refreshData" }, { frameId: 0 }).catch(() => {});
+      }
+    });
+  });
+}
+
+// ============ Поиск пользователей ТТМ по ФИО/логину/почте (для настроек кураторов) ============
+
+function buildFiqlNamePart(field, term) {
+  const safe = term.replace(/'/g, "\\'"); // на случай апострофов в имени
+  return `${field}=='*${safe}*'`;
+}
+
+async function searchTtmUsers(term) {
+  if (!cachedAuthToken) {
+    throw new Error('нет токена авторизации — откройте вкладку ТТМ хотя бы раз');
+  }
+
+  const trimmed = (term || '').trim();
+  if (!trimmed) return [];
+
+  const query = [
+    buildFiqlNamePart('login', trimmed),
+    buildFiqlNamePart('name', trimmed),
+    buildFiqlNamePart('email', trimmed)
+  ].join(',');
+
+  const url = `${USER_SEARCH_BASE}?filterFiqlQuery=${encodeURIComponent(query)}&paged=true&size=20`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    headers: {
+      'Accept': 'application/json',
+      'Authorization': `Bearer ${cachedAuthToken}`
+    }
+  });
+
+  if (response.status === 401) {
+    cachedAuthToken = null;
+    cachedTokenExpiresAt = null;
+    chrome.storage.local.remove(['ttmAuthToken', 'ttmAuthTokenExpiresAt']);
+    throw new Error('токен истёк — откройте вкладку ТТМ заново');
+  }
+
+  if (!response.ok) {
+    throw new Error(`API вернул статус ${response.status}`);
+  }
+
+  const data = await response.json();
+  return (data.content || []).map(u => ({
+    id: u.id,
+    name: u.name || [u.lastName, u.firstName, u.middleName].filter(Boolean).join(' '),
+    login: u.login || u.personalEmail || '',
+    isActive: !!u.isActive
+  }));
+}
+
+// ============ Прямой запрос к API ТТМ, без открытой вкладки ============
+
+function decodeJwtExpiry(token) {
+  try {
+    const payloadPart = token.split('.')[1];
+    const json = JSON.parse(atob(payloadPart.replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof json.exp === 'number' ? json.exp * 1000 : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function fetchTasksPage(page, size, payload) {
+  if (!cachedAuthToken) {
+    throw new Error('нет токена авторизации — откройте вкладку ТТМ хотя бы раз, чтобы расширение его подхватило');
+  }
+
+  const url = `${API_BASE}?page=${page}&size=${size}&sort=id,desc&ticketTypeId=1`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    credentials: "include", // используем куки текущей сессии в браузере
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "Authorization": `Bearer ${cachedAuthToken}`
+    },
+    body: JSON.stringify(payload)
+  });
+
+  if (response.status === 401) {
+    // Токен протух — сбрасываем кэш, чтобы не долбить API бесполезными запросами
+    // до следующего визита на страницу ТТМ (там content script найдёт свежий токен)
+    cachedAuthToken = null;
+    cachedTokenExpiresAt = null;
+    chrome.storage.local.remove(['ttmAuthToken', 'ttmAuthTokenExpiresAt']);
+    throw new Error('TTM API вернул статус 401 (токен истёк) — откройте вкладку ТТМ заново');
+  }
+
+  if (!response.ok) {
+    throw new Error(`TTM API вернул статус ${response.status}`);
+  }
+
+  return response.json();
+}
+
+// ВНИМАНИЕ: имя поля "troubleTicket.id" — предположение по аналогии с полем для куратора,
+// которое было подтверждено реальным сетевым запросом раньше (а для фильтра по номеру тикета —
+// нет). Если избранные тикеты не подтягиваются через фоновый API — поймай в DevTools реальный
+// запрос ТТМ с фильтром "Тикет №" и пришли, поправим имя поля здесь
+function buildFavoriteTicketsPayload() {
+  return [{
+    id: "ticketId",
+    field: "troubleTicket.id",
+    searchOperation: "IN",
+    values: FAVORITE_TICKETS,
+    includeNullValues: false,
+    filterFieldType: 1,
+    addPredicate: null,
+    addPredicateType: null,
+    addPredicateValue: null
+  }];
+}
+
+async function fetchAllTasksFromApiWithPayload(payload) {
+  const PAGE_SIZE = 200;
+  let page = 0;
+  let all = [];
+  let totalPages = 1;
+  const MAX_PAGES = 50; // защита от зацикливания
+
+  do {
+    const data = await fetchTasksPage(page, PAGE_SIZE, payload);
+    const content = data.content || [];
+    all = all.concat(content);
+
+    if (typeof data.totalPages === 'number') {
+      totalPages = data.totalPages;
+    } else {
+      totalPages = content.length < PAGE_SIZE ? page + 1 : page + 2;
+    }
+    page++;
+  } while (page < totalPages && page < MAX_PAGES);
+
+  return all;
+}
+
+async function fetchAllTasksFromApi() {
+  if (!FAVORITE_TICKETS.length) {
+    throw new Error('избранных тикетов пока нет — добавь хотя бы один (звёздочкой на странице тикета или в настройках ⚙)');
+  }
+
+  return fetchAllTasksFromApiWithPayload(buildFavoriteTicketsPayload());
+}
+
+function buildTaskUrl(ticketId, dbId) {
+  return `https://www.ttm.rt.ru/#/tickets/editticket;id=${ticketId};type=1;taskId=${dbId}?tab=tasks`;
+}
+
+function mapApiTask(t) {
+  const ticketId = String(t.ticketId);
+  const dbId = String(t.taskId || t.id);
+  const fullTaskNumber = t.taskNumber || dbId;
+  const taskSuffix = fullTaskNumber.startsWith(ticketId) ? fullTaskNumber.slice(ticketId.length) : '';
+  // Обрезаем пробелы у типа/статуса — иначе при сравнении с DOM-сканом (там уже .trim())
+  // одна и та же задача считается "сменившей тип" из-за лишних пробелов по краям в ответе API
+  const apiTaskType = (t.taskType || '').trim();
+  const status = (t.taskStatus || '').trim() || apiTaskType || 'Нет статуса';
+  const olaOrSla = t.ksOla || t.ksSla || '';
+  const overdue = typeof olaOrSla === 'string' && olaOrSla.trim().startsWith('-');
+
+  return {
+    dbId,
+    id: ticketId,
+    taskSuffix,
+    fullTaskNumber,
+    ticketNumber: ticketId,
+    typeName: apiTaskType,
+    executorName: t.executor || '—',
+    curatorName: t.curatorUser || '',
+    organization: t.execUnit || '',
+    client: t.client || '',
+    address: t.address || '',
+    status,
+    solution: apiTaskType,
+    time: olaOrSla,
+    overdue,
+    olaTimer: t.ksOla || null, // именно OLA, не SLA - для закрепления срочных наверх ленты
+    vip: t.vip && String(t.vip).toLowerCase() === 'vip' ? 'VIP' : '',
+    isCritical: t.isCritical && String(t.isCritical).toLowerCase() !== 'отсутствует' ? t.isCritical : '',
+    url: buildTaskUrl(ticketId, dbId)
+  };
+}
+
+function nowTimeStr() {
+  return new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+// Парсим строку вида "-410:31" (часы:минуты просрочки) в количество минут
+function parseOverdueMinutes(timeStr) {
+  if (!timeStr) return 0;
+  const trimmed = String(timeStr).trim();
+  if (!trimmed.startsWith('-')) return 0;
+  const match = trimmed.replace('-', '').match(/^(\d+):(\d+)/);
+  if (!match) return 0;
+  return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+}
+
+// 0 — не просрочено/меньше часа, 1 — от часа, 2 — от 6 часов, 3 — от суток
+function getEscalationLevel(overdueMinutes) {
+  if (overdueMinutes >= 1440) return 3;
+  if (overdueMinutes >= 360) return 2;
+  if (overdueMinutes >= 60) return 1;
+  return 0;
+}
+
+// ============ Сравнение с прошлым состоянием и запись в журнал изменений ============
+// Тот же принцип, что и в content.js: полный "снимок" не храним, только служебный кэш
+// ticketId (8 цифр) -> {type, escalationLevel} для сравнения, и сам журнал уже случившихся
+// изменений. Кэш и журнал общие для DOM- и API-путей (ключи storage одни и те же), поэтому
+// одно и то же изменение не залогируется дважды, даже если его увидели оба источника почти
+// одновременно. Отслеживаем именно ТИКЕТ, а не отдельное подзадание внутри него
+
+function diffAndLogApi(newTasks, callback) {
+  return lockedUpdate({ taskStateCache: {}, changeLog: [], unreadCount: 0 }, (data) => {
+    const cache = { ...(data.taskStateCache || {}) };
+    const log = data.changeLog || [];
+    const newEvents = [];
+    const stamp = nowTimeStr();
+
+    // Сравниваем и показываем переходы ТИПА задания (Решение/Диагностика/Автоподтверждение и т.д.),
+    // а не служебный статус "В очереди"/"В работе" — тип содержательнее для журнала изменений
+    const makeEvent = (t, changeType, fromType) => ({
+      logId: `${t.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      ticketId: t.id,
+      dbId: t.dbId,
+      changeType,
+      fromStatus: fromType,
+      toStatus: t.typeName || t.status || 'Нет типа',
+      markerColor: t.markerColor || null,
+      vip: t.vip || '',
+      isCritical: t.isCritical || '',
+      client: t.client || '',
+      url: t.url,
+      timestamp: stamp,
+      capturedAt: Date.now(),
+      read: false,
+      olaTimer: t.olaTimer || null,
+      organization: t.organization || '',
+      isSelf: matchesMyNames(t.executorName)
+    });
+
+    const ticketsToUnfavorite = [];
+    let cacheChanged = false; // пишем в storage только если реально что-то поменялось
+
+    newTasks.forEach(t => {
+      const overdueMinutes = parseOverdueMinutes(t.time);
+      const newLevel = getEscalationLevel(overdueMinutes);
+      // Ключ кэша теперь тикет+подзадача (dbId), а не только тикет — см. подробный комментарий
+      // в content.js diffAndLog(), тот же самый фикс "пинг-понга" между типами подзадач
+      // ВАЖНО: taskSuffix, не dbId — см. подробный комментарий в content.js diffAndLog()
+      const cacheKey = t.taskSuffix ? `${t.id}::${t.taskSuffix}` : t.id;
+      const prev = cache[cacheKey];
+      const currentType = t.typeName || t.status || 'Нет типа';
+      const currentIsSelf = matchesMyNames(t.executorName);
+
+      if (!prev) {
+        newEvents.push(makeEvent(t, 'new', null));
+        // Тикет только что попал в кэш и УЖЕ сидит в типе-триггере автоудаления - снимаем сразу
+        if (isAutoUnfavoriteType(currentType)) {
+          console.log(`[TTM Background] 🔍 Автоудаление (ветка "новая"): тикет ${t.id}, тип "${currentType}" — совпадение, ставлю на удаление из избранного`);
+          ticketsToUnfavorite.push(String(t.id));
+        }
+      } else if (prev.type && prev.type !== currentType) {
+        // Проверяем куратора и в новом состоянии, и в том, что было ДО перехода —
+        // например, куратор сам довёл задачу до "Автоподтверждение клиентом" (исполнитель — он),
+        // а дальше система сама переводит её в "Ожидание оценки LP" (исполнитель уже пустой) —
+        // это всё ещё его собственное действие, уведомлять не нужно
+        if (!isIgnoredTransitionType(currentType)) {
+          const ev = makeEvent(t, 'status', prev.type);
+          ev.isSelf = currentIsSelf || !!prev.wasSelf;
+          newEvents.push(ev);
+        }
+        if (isAutoUnfavoriteType(currentType)) {
+          console.log(`[TTM Background] 🔍 Автоудаление (ветка "переход"): тикет ${t.id}, "${prev.type}" → "${currentType}" — совпадение, ставлю на удаление из избранного`);
+          ticketsToUnfavorite.push(String(t.id));
+        }
+      } else if (!IGNORE_ESCALATION && !isMutedEscalation(t.id) && newLevel > 0 && !(prev.escalationLevel > 0)) {
+        // Только один раз, при первом переходе в просрочку - не на каждое повышение уровня
+        const ev = makeEvent(t, 'escalation', null);
+        ev.isSelf = currentIsSelf || !!prev.wasSelf;
+        newEvents.push(ev);
+      }
+
+      if (!prev || prev.type !== currentType || prev.escalationLevel !== newLevel || prev.wasSelf !== currentIsSelf) {
+        cacheChanged = true;
+      }
+      cache[cacheKey] = {
+        type: currentType,
+        escalationLevel: newLevel,
+        wasSelf: currentIsSelf,
+        closeCode: (prev && prev.closeCode) || null,
+        updatedAt: Date.now(),
+        source: 'api'
+      };
+    });
+
+    // Кэш состояний раньше рос бесконечно (по записи на каждое задание, которое когда-либо
+    // видели). Записи, которые не обновлялись 30 дней, удаляем
+    const staleBefore = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    Object.keys(cache).forEach(k => {
+      if (cache[k] && cache[k].updatedAt && cache[k].updatedAt < staleBefore) {
+        delete cache[k];
+        cacheChanged = true;
+      }
+    });
+
+    // Ничего реально не поменялось — не пишем в storage. Фоновый опрос идёт периодически
+    // (раз в 1-30 минут) на КАЖДОЙ проверке — лишняя запись тут триггерила бы storage.onChanged
+    // на всех открытых вкладках и в попапе разом, хотя показывать нечего
+    if (!newEvents.length && !cacheChanged) {
+      return { after: () => callback([], log, data.unreadCount) };
+    }
+
+    const MAX_LOG = 300;
+    // Журнал хранит только ТЕКУЩЕЕ состояние: по каждому тикету - одно последнее событие
+    // (предыдущие записи по тому же тикету вытесняются новым переходом)
+    let updatedLog = log;
+    if (newEvents.length) {
+      const seen = new Set();
+      updatedLog = [...newEvents, ...log].filter(e => {
+        const id = String(e.ticketId || '');
+        if (!id) return true;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      }).slice(0, MAX_LOG);
+    }
+    const updatedUnread = updatedLog.filter(e => !e.read).length;
+
+    return {
+      set: { taskStateCache: cache, changeLog: updatedLog, unreadCount: updatedUnread },
+      after: () => {
+        callback(newEvents, updatedLog, updatedUnread);
+        if (ticketsToUnfavorite.length) removeFromFavoritesBg(ticketsToUnfavorite);
+      }
+    };
+  });
+}
+
+function removeFromFavoritesBg(ticketIds) {
+  lockedUpdate({ favoriteTickets: [] }, (data) => {
+    const list = (data.favoriteTickets || []).map(String);
+    const filtered = list.filter(id => !ticketIds.includes(id));
+    if (filtered.length === list.length) return null;
+    return {
+      set: { favoriteTickets: filtered },
+      after: () => console.log('[TTM Background] ⭐ Автоматически убраны из избранного:', ticketIds)
+    };
+  });
+}
+
+function maybeWarnAboutTokenExpiry() {
+  if (!cachedTokenExpiresAt) return;
+
+  const msLeft = cachedTokenExpiresAt - Date.now();
+  const twoHours = 2 * 60 * 60 * 1000;
+
+  if (msLeft > 0 && msLeft < twoHours) {
+    const alreadyWarnedRecently = tokenWarningSentAt && (Date.now() - tokenWarningSentAt < twoHours);
+    if (!alreadyWarnedRecently) {
+      tokenWarningSentAt = Date.now();
+      const hoursLeft = Math.max(1, Math.round(msLeft / (60 * 60 * 1000)));
+      createTaskNotification(
+        'Уведомления ТТМ',
+        `Токен авторизации скоро истечёт (~${hoursLeft} ч). Откройте вкладку ТТМ, чтобы обновить его.`,
+        TASKS_LIST_URL
+      );
+    }
+  }
+}
+
+async function checkForNewTasksViaApi() {
+  try {
+    console.log('[TTM Background] 🌐 Запрос к API ТТМ...');
+    const rawTasks = await fetchAllTasksFromApi();
+
+    const rawMapped = rawTasks.map(mapApiTask);
+    const filtered = rawMapped.filter(t => !isHiddenStatus(t.status, t.typeName));
+
+    // ЭВРИСТИКА "давно не виден в API" (вариант 2): API отдаёт, судя по всему, не "все задачи
+    // по этим тикетам", а что-то вроде "мои активные назначенные задания" - тикет, у которого
+    // не осталось действий, ЖДУЩИХ человека (например, "Ожидание оценки LP" висит на исполнителе
+    // "Landing Page", это автоматика), просто пропадает из ответа целиком, хотя физически ещё
+    // существует. Тихо снимать с избранного по этому признаку — рискованно (можно ошибиться и
+    // потерять отслеживание того, что ещё реально важно), поэтому только ПОМЕЧАЕМ как "возможно
+    // устарел" после MISS_THRESHOLD проверок подряд без единого упоминания тикета в ответе API -
+    // окончательное решение (снять с избранного или нет) остаётся за человеком
+    const MISS_THRESHOLD = 30; // ~30 минут при интервале опроса в минуту
+    const presentTicketIds = new Set(rawMapped.map(t => String(t.id)));
+
+    chrome.storage.local.get({ apiMissCounts: {} }, (missData) => {
+      const missCounts = missData.apiMissCounts || {};
+      const staleTickets = [];
+
+      FAVORITE_TICKETS.forEach(ticketId => {
+        const id = String(ticketId);
+        if (presentTicketIds.has(id)) {
+          delete missCounts[id]; // снова виден - счётчик сбрасывается полностью
+        } else {
+          missCounts[id] = (missCounts[id] || 0) + 1;
+          if (missCounts[id] >= MISS_THRESHOLD) staleTickets.push(id);
+        }
+      });
+
+      // Чистим счётчики тикетов, которых уже нет в избранном - нет смысла хранить бесконечно
+      Object.keys(missCounts).forEach(id => {
+        if (!FAVORITE_TICKETS.includes(id)) delete missCounts[id];
+      });
+
+      chrome.storage.local.set({ apiMissCounts: missCounts, staleApiTickets: staleTickets }, () => {
+        if (staleTickets.length) {
+          console.log('[TTM Background] ⚠️ Давно не видны в ответе API (⩾' + MISS_THRESHOLD + ' проверок подряд), возможно устарели:', staleTickets);
+        }
+      });
+    });
+
+    await diffAndLogApi(filtered, (newEvents, updatedLog, unreadCount) => {
+      console.log(`[TTM Background] 📊 API: событий ${newEvents.length}, в журнале ${updatedLog.length}, непрочитано ${unreadCount}`);
+      updateBadgeFromUnread(unreadCount);
+      chrome.storage.local.set({ lastUpdateTime: Date.now() });
+
+      // Свои же изменения (исполнитель = сам куратор) — в журнал попадают, но без звука/уведомления
+      const notifyEvents = newEvents.filter(e => !e.isSelf);
+
+      if (notifyEvents.length) {
+        if (BATCH_NOTIFICATIONS_ENABLED) {
+          dedupeAlertEvents(notifyEvents, (fresh) => {
+            if (fresh.length) queueBatchEvents(fresh);
+          });
+        } else {
+          dispatchAlerts(notifyEvents);
+        }
+      }
+    });
+
+    maybeWarnAboutTokenExpiry();
+  } catch (err) {
+    console.error('[TTM Background] ❌ Ошибка запроса к API ТТМ:', err.message);
+
+    const isTokenIssue = err.message.includes('токен') || err.message.includes('401');
+    if (isTokenIssue) {
+      const twoHours = 2 * 60 * 60 * 1000;
+      const alreadyNotifiedRecently = tokenIssueNotifiedAt && (Date.now() - tokenIssueNotifiedAt < twoHours);
+      if (!alreadyNotifiedRecently) {
+        tokenIssueNotifiedAt = Date.now();
+        createTaskNotification(
+          'Уведомления ТТМ',
+          'Фоновый мониторинг остановлен: токен авторизации истёк или не найден. Откройте вкладку ТТМ, чтобы возобновить.',
+          TASKS_LIST_URL
+        );
+      }
+    }
+  }
+}
+
+// ============ Быстрый поиск ТТ (по умолчанию Alt+Q, меняется в chrome://extensions/shortcuts) ============
+// Маленькое окно поверх любой вкладки Chrome: поиск по номеру ТТ, телефону, имени или клиенту
+// в истории звонков, избранном и журнале. Выбор → открывается тикет и сразу панель
+// «Входящий звонок» на нём. Повторное нажатие сочетания при открытом окне — просто фокус на нём
+
+let quickWindowId = null;
+
+function isTtmUrl(url) {
+  return /^https?:\/\/(www\.ttm\.rt\.ru|rt\.ru|rt\.company\.ru|localhost|127\.0\.0\.1)(:\d+)?\//.test(url || '');
+}
+
+// Alt+Q: панель поиска поверх ТЕКУЩЕЙ вкладки, какой бы сайт там ни был.
+//  • вкладка ТТМ — панель рисует наш content script (там же открываются звонки);
+//  • любой другой сайт — вставляем панель через activeTab + scripting (доступ к странице Chrome
+//    даёт только на момент нажатия сочетания), тикет потом откроется во вкладке ТТМ;
+//  • служебные страницы Chrome (chrome://, новая вкладка, магазин расширений) Chrome трогать не
+//    даёт — там как раньше: переключаемся на вкладку ТТМ, а если её нет — маленькое окно поиска
+function showQuickSearch() {
+  const tryTab = (tab) => chrome.tabs.sendMessage(tab.id, { action: 'showQuickSearch' }, { frameId: 0 })
+    .then(r => !!(r && r.ok)).catch(() => false);
+
+  const injectInto = async (tab) => {
+    try {
+      const [{ result: hasShared } = {}] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => typeof ttmToggleQuickSearchOverlay === 'function'
+      });
+      if (!hasShared) await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['shared.js'] });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['qs_inject.js'] });
+      return true;
+    } catch (e) {
+      console.log('[TTM Background] панель поиска на эту страницу не вставить:', e.message);
+      return false;
+    }
+  };
+
+  chrome.tabs.query({ active: true, lastFocusedWindow: true }, async (activeTabs) => {
+    const active = activeTabs && activeTabs[0];
+    if (active) {
+      if (isTtmUrl(active.url) && await tryTab(active)) return;
+      if (!isTtmUrl(active.url) && await injectInto(active)) return;
+    }
+
+    chrome.tabs.query({ url: TTM_TAB_PATTERNS }, async (tabs) => {
+      const best = (tabs || []).filter(t => !t.discarded && (!active || t.id !== active.id))
+        .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+      if (best) {
+        await chrome.tabs.update(best.id, { active: true });
+        await chrome.windows.update(best.windowId, { focused: true });
+        if (await tryTab(best)) return;
+      }
+      openQuickSearchWindow();
+    });
+  });
+}
+
+function openQuickSearchWindow() {
+  const create = () => {
+    const width = 460;
+    const height = 540;
+    chrome.windows.getLastFocused({}, (last) => {
+      const opts = { url: chrome.runtime.getURL('quick.html'), type: 'popup', width, height, focused: true };
+      if (last && typeof last.left === 'number' && typeof last.width === 'number') {
+        opts.left = Math.max(0, Math.round(last.left + (last.width - width) / 2));
+        opts.top = Math.max(0, Math.round((last.top || 0) + 90));
+      }
+      chrome.windows.create(opts, (w) => {
+        quickWindowId = w ? w.id : null;
+        try { chrome.storage.session.set({ quickWindowId }); } catch (e) { /* ignore */ }
+      });
+    });
+  };
+
+  const focusOrCreate = (id) => {
+    if (!id) { create(); return; }
+    chrome.windows.get(id, (w) => {
+      if (chrome.runtime.lastError || !w) { create(); return; }
+      chrome.windows.update(id, { focused: true });
+    });
+  };
+
+  if (quickWindowId) { focusOrCreate(quickWindowId); return; }
+  try {
+    chrome.storage.session.get('quickWindowId', (d) => focusOrCreate(d && d.quickWindowId));
+  } catch (e) { create(); }
+}
+
+chrome.windows.onRemoved.addListener((id) => {
+  if (id === quickWindowId) quickWindowId = null;
+});
+
+// CMS (номер заказа) → страница «Создание ТТ»: поиск по номеру заказа. Задание кладём в storage,
+// вкладка ТТМ сама впишет номер и нажмёт «Найти» (свежая — при загрузке, открытая — сразу).
+// Уже открытую «Создание ТТ» переиспользуем, иначе открываем новую на том же адресе ТТМ
+function openCmsSearch(cms) {
+  if (!cms) return;
+  const pending = { cms, at: Date.now(), id: Math.random().toString(36).slice(2) };
+  chrome.storage.local.set({ pendingCmsSearch: pending }, () => {
+    chrome.tabs.query({ url: TTM_TAB_PATTERNS }, (tabs) => {
+      const list = (tabs || []).filter(t => !t.discarded).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+      const create = list.find(t => /#\/tickets\/createticket/.test(t.url || ''));
+      if (create) {
+        chrome.tabs.update(create.id, { active: true });
+        chrome.windows.update(create.windowId, { focused: true });
+        return;
+      }
+      let origin = 'https://www.ttm.rt.ru';
+      try { if (list[0] && list[0].url) origin = new URL(list[0].url).origin; } catch (e) { /* ignore */ }
+      chrome.tabs.create({ url: `${origin}/#/tickets/createticket` });
+    });
+  });
+}
+
+// Открыть тикет (или уже открытую с ним вкладку) и сразу показать там панель звонка.
+// Задание кладём в storage: свежая вкладка подхватит его при загрузке, уже открытая —
+// через storage.onChanged. Без номера ТТ — панель на последней активной вкладке ТТМ
+function openTicketWithCallPanel(ticket, record) {
+  const cleanTicket = String(ticket || '').replace(/\D/g, '');
+  const pending = { ticket: cleanTicket, record: record || null, at: Date.now(), id: Math.random().toString(36).slice(2) };
+  chrome.storage.local.set({ pendingQuickCall: pending }, () => {
+    chrome.tabs.query({ url: TTM_TAB_PATTERNS }, (tabs) => {
+      const best = (tabs || []).filter(t => !t.discarded).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0];
+      if (cleanTicket) {
+        // Тот же адрес ТТМ, где человек уже работает (боевой или тестовый стенд)
+        let origin = 'https://www.ttm.rt.ru';
+        try { if (best && best.url) origin = new URL(best.url).origin; } catch (e) { /* ignore */ }
+        openOrFocusTicketTab(`${origin}/#/tickets/editticket;id=${cleanTicket};type=1`);
+        return;
+      }
+      if (best) {
+        chrome.tabs.update(best.id, { active: true });
+        chrome.windows.update(best.windowId, { focused: true });
+      } else {
+        chrome.tabs.create({ url: TASKS_LIST_URL });
+      }
+    });
+  });
+}
+
+// ============ Название организации по ИНН или ЛС (Dataport) ============
+// API взято из кода самого Dataport (dataport.rt.ru):
+//  • ЛС → ИНН:        GET /api/dataport/detail/cdi-service?account=<ЛС>  → { inn } или inn === "NOT_FOUND"
+//  • ИНН → название:  GET /api/factor/company-suggestions?company=<ИНН>&count=5 → { suggestions: [{ value, data: { name, inn, address } }] }
+//  • запасной путь:   GET /api/dataport/dashboard/by-inn?inn=<ИНН> (компании) / /api/spark/v2/company-detail/card-ip?params=<ИНН> (ИП)
+// Авторизация — Bearer-токен Dataport; его забирает dataport.js, когда человек заходит на dataport.rt.ru
+
+const DATAPORT_API = 'https://dataport.rt.ru/api';
+const ORG_CACHE_TTL = 14 * 24 * 60 * 60 * 1000;
+
+function isValidInn(inn) {
+  const d = String(inn || '').split('').map(Number);
+  const check = (len, weights) => (weights.reduce((sum, w, i) => sum + w * d[i], 0) % 11) % 10 === d[len];
+  if (d.length === 10) return check(9, [2, 4, 10, 3, 5, 9, 4, 6, 8]);
+  if (d.length === 12) {
+    return check(10, [7, 2, 4, 10, 3, 5, 9, 4, 6, 8]) && check(11, [3, 7, 2, 4, 10, 3, 5, 9, 4, 6, 8]);
+  }
+  return false;
+}
+
+async function dataportGet(path) {
+  if (!DATAPORT_TOKEN) {
+    const d = await chrome.storage.local.get({ dataportToken: null });
+    DATAPORT_TOKEN = d.dataportToken;
+  }
+  if (!DATAPORT_TOKEN) {
+    const err = new Error('нет входа в Dataport');
+    err.noauth = true;
+    throw err;
+  }
+  const res = await fetch(DATAPORT_API + path, {
+    credentials: 'include',
+    headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${DATAPORT_TOKEN}` }
+  });
+  if (res.status === 401 || res.status === 403) {
+    DATAPORT_TOKEN = null;
+    chrome.storage.local.remove('dataportToken');
+    const err = new Error('вход в Dataport истёк');
+    err.noauth = true;
+    throw err;
+  }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Dataport ответил ${res.status}`);
+  const text = await res.text();
+  try { return JSON.parse(text); } catch (e) { return text; }
+}
+
+// Первое похожее на название поле в ответе (структуру дашборда вживую не видели)
+function pickOrgName(obj, depth = 0) {
+  if (!obj || typeof obj !== 'object' || depth > 3) return '';
+  for (const k of ['shortName', 'short_name', 'companyName', 'name', 'fullName', 'full_name']) {
+    const v = obj[k];
+    if (typeof v === 'string' && v.trim().length > 1) return v.trim();
+  }
+  for (const v of Object.values(obj)) {
+    if (v && typeof v === 'object') {
+      const found = pickOrgName(Array.isArray(v) ? v[0] : v, depth + 1);
+      if (found) return found;
+    }
+  }
+  return '';
+}
+
+async function orgNameByInn(inn) {
+  const sug = await dataportGet(`/factor/company-suggestions?company=${encodeURIComponent(inn)}&count=5`);
+  const list = (sug && sug.suggestions) || [];
+  const hit = list.find(s => s && s.data && String(s.data.inn) === inn) || null;
+  if (hit) return { name: (hit.data.name || hit.value || '').trim(), address: hit.data.address || '' };
+
+  // подсказки ничего не дали — пробуем карточку компании / ИП
+  try {
+    const card = inn.length === 12
+      ? await dataportGet(`/spark/v2/company-detail/card-ip?params=${encodeURIComponent(inn)}`)
+      : await dataportGet(`/dataport/dashboard/by-inn?inn=${encodeURIComponent(inn)}`);
+    const name = pickOrgName(card);
+    if (name) return { name, address: '' };
+  } catch (e) {
+    if (e.noauth) throw e;
+  }
+  return null;
+}
+
+async function innByAccount(account) {
+  const r = await dataportGet(`/dataport/detail/cdi-service?account=${encodeURIComponent(account)}`);
+  const inn = r && typeof r === 'object' ? String(r.inn || '') : '';
+  return inn && inn !== 'NOT_FOUND' ? inn : null;
+}
+
+// query: { inn } или { account }
+async function lookupOrganization(query) {
+  const inn = query && query.inn ? String(query.inn).replace(/\D/g, '') : '';
+  const account = query && query.account ? String(query.account).replace(/\s/g, '') : '';
+  const key = inn ? `inn:${inn}` : `ls:${account}`;
+  if (!inn && !account) return { status: 'notfound' };
+
+  const { orgLookupCache = {} } = await chrome.storage.local.get({ orgLookupCache: {} });
+  const cached = orgLookupCache[key];
+  if (cached && Date.now() - cached.at < ORG_CACHE_TTL) return { status: 'ok', ...cached, cached: true };
+
+  try {
+    let foundInn = inn;
+    if (!foundInn) {
+      foundInn = await innByAccount(account);
+      if (!foundInn) return { status: 'notfound', what: 'ЛС' };
+    }
+    const org = await orgNameByInn(foundInn);
+    if (!org || !org.name) return { status: 'notfound', what: 'ИНН', inn: foundInn };
+
+    const result = { name: org.name, inn: foundInn, address: org.address || '', at: Date.now() };
+    // кэш: последние 500 запросов
+    const entries = Object.entries({ ...orgLookupCache, [key]: result })
+      .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 500);
+    chrome.storage.local.set({ orgLookupCache: Object.fromEntries(entries) });
+    return { status: 'ok', ...result };
+  } catch (e) {
+    if (e.noauth) return { status: 'noauth', message: e.message };
+    return { status: 'error', message: e.message };
+  }
+}
+
+// ============ Горячие клавиши ============
+
+chrome.commands.onCommand.addListener((command) => {
+  if (command === 'open-quick-search' || command === 'quick-search') {
+    showQuickSearch();
+    return;
+  }
+  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+    const tab = tabs[0];
+    if (!tab || !tab.id) return;
+    // Отправляем в content script активной вкладки - если это не страница ТТМ, там просто
+    // некому будет слушать это сообщение, отправка тихо ни на что не повлияет
+    chrome.tabs.sendMessage(tab.id, { action: 'hotkey', command }).catch(() => {});
+  });
+});
+
+// ============ Слушаем сообщения от content script и попапа ============
+
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  // Блокировку выдаём сразу, не дожидаясь настроек — она от них не зависит
+  if (request.action === 'lockAcquire') {
+    acquireStorageLock().then((token) => sendResponse({ token }));
+    return true;
+  }
+  if (request.action === 'lockRelease') {
+    releaseStorageLock(request.token);
+    sendResponse({ status: 'ok' });
+    return false;
+  }
+  settingsReady.then(() => handleRuntimeMessage(request, sender, sendResponse));
+  return true; // все ответы ниже — асинхронные
+});
+
+function handleRuntimeMessage(request, sender, sendResponse) {
+  if (request.action === 'dataportToken') {
+    // приходит только со страницы dataport.rt.ru (dataport.js)
+    if (sender && sender.url && /^https:\/\/dataport\.rt\.ru\//.test(sender.url)) {
+      DATAPORT_TOKEN = request.token || null;
+      chrome.storage.local.set({ dataportToken: DATAPORT_TOKEN });
+    }
+    sendResponse({ status: 'ok' });
+    return true;
+  }
+  if (request.action === 'lookupOrg') {
+    lookupOrganization(request.query || '')
+      .then(sendResponse)
+      .catch((err) => sendResponse({ status: 'error', message: err.message }));
+    return true;
+  }
+
+  if (request.action === 'getCommands') {
+    chrome.commands.getAll((commands) => sendResponse({ commands }));
+    return true;
+  }
+  if (request.action === 'openShortcutsPage') {
+    // Сочетание команды Chrome меняется только там — расширение само переназначить его не может
+    chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+    sendResponse({ status: 'ok' });
+    return true;
+  }
+
+  if (request.action === 'openCmsSearch') {
+    openCmsSearch(request.cms || '');
+    sendResponse({ status: 'ok' });
+    return true;
+  }
+
+  if (request.action === 'openQuickCall') {
+    openTicketWithCallPanel(request.ticket || '', request.record || null);
+    sendResponse({ status: 'ok' });
+    return true;
+  }
+
+  if (request.action === 'openTicketTab') {
+    openOrFocusTicketTab(request.url);
+    sendResponse({ status: 'ok' });
+    return true;
+  }
+
+  if (request.action === 'openCallsWindow') {
+    chrome.windows.create({
+      url: chrome.runtime.getURL('calls.html'),
+      type: 'popup',
+      width: 960,
+      height: 760
+    });
+    sendResponse({ status: 'ok' });
+    return true;
+  }
+
+  if (request.action === 'forceRefresh') {
+    // Кнопка "Обновить" в панели теперь дёргает не только скан текущей страницы (это делает
+    // сам content.js), но и полный фоновый API-опрос по ВСЕМ избранным тикетам сразу,
+    // не дожидаясь расписания alarm (раз в минуту) - самое полезное, что может делать эта кнопка
+    checkForNewTasksViaApi()
+      .then(() => sendResponse({ status: 'ok' }))
+      .catch((err) => sendResponse({ status: 'error', error: err.message }));
+    return true; // ответ асинхронный
+  }
+
+  if (request.action === 'lookupRegion') {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&countrycodes=ru&limit=1&q=${encodeURIComponent(request.query || '')}`;
+    fetch(url, { headers: { 'Accept-Language': 'ru' } })
+      .then(res => res.json())
+      .then(results => {
+        const addr = results && results[0] && results[0].address;
+        const region = addr && (addr.state || addr.region);
+        sendResponse({ region: region || null });
+      })
+      .catch((err) => {
+        console.warn('[TTM Background] ⚠️ Геокодер недоступен:', err.message);
+        sendResponse({ region: null, error: err.message });
+      });
+    return true; // ответ асинхронный
+  }
+
+  if (request.action === "authToken" && request.token) {
+    const isNewToken = request.token !== cachedAuthToken;
+    cachedAuthToken = request.token;
+    cachedTokenExpiresAt = decodeJwtExpiry(request.token);
+    tokenWarningSentAt = null; // новый токен — сбрасываем флаг предупреждения об истечении
+    tokenIssueNotifiedAt = null; // и флаг уведомления о реальном отказе тоже
+
+    chrome.storage.local.set({
+      ttmAuthToken: request.token,
+      ttmAuthTokenExpiresAt: cachedTokenExpiresAt
+    });
+
+    if (isNewToken) {
+      console.log('[TTM Background] 🔑 Получен новый токен авторизации от вкладки');
+      if (AUTO_CHECK_ENABLED) checkForNewTasksViaApi();
+    }
+    sendResponse({ status: "ok" });
+    return true;
+  }
+
+  if (request.action === "forceCheck") {
+    console.log('[TTM Background] 🔁 Принудительная проверка по запросу из попапа');
+    checkForNewTasksViaApi()
+      .then(() => sendResponse({ status: "ok" }))
+      .catch((err) => sendResponse({ status: "error", error: err.message }));
+    return true; // ответ асинхронный
+  }
+
+  if (request.action === "searchUsers") {
+    searchTtmUsers(request.query)
+      .then(results => sendResponse({ status: "ok", results }))
+      .catch(err => sendResponse({ status: "error", message: err.message }));
+    return true; // ответ асинхронный
+  }
+
+  if (request.action === "dataUpdated") {
+    // content script уже сам записал изменения в общий журнал (chrome.storage) —
+    // здесь только обновляем бейдж иконки и показываем уведомление по присланным событиям
+    const events = request.events || [];
+    console.log(`[TTM Background] 📊 DOM: получено событий: ${events.length}`);
+
+    chrome.storage.local.get({ unreadCount: 0 }, (data) => {
+      updateBadgeFromUnread(data.unreadCount || 0);
+    });
+
+    if (events.length) {
+      if (BATCH_NOTIFICATIONS_ENABLED) {
+        dedupeAlertEvents(events, (fresh) => {
+          if (fresh.length) queueBatchEvents(fresh);
+        });
+      } else {
+        dispatchAlerts(events);
+      }
+    }
+  }
+
+  sendResponse({ status: "ok" });
+  return true;
+}
