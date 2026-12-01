@@ -730,15 +730,22 @@ function ttmParseMrtgTermination(html) {
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ').trim();
   const terms = [];
-  const rowRe = /<tr><td class="ifname">([\s\S]*?)<\/td>\s*<td class="descr">([\s\S]*?)<\/td>\s*<\/tr>/g;
-  let m;
-  while ((m = rowRe.exec(String(html || '')))) {
-    const links = Array.from(m[1].matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)).map(x => decode(x[1]));
-    if (links.length < 2) continue;
+  const take = (ifHtml, descrHtml) => {
+    const links = Array.from(ifHtml.matchAll(/<a\b[^>]*>([\s\S]*?)<\/a>/g)).map(x => decode(x[1]));
+    if (links.length < 2) return;
     const router = links[0];
     const iface = links[links.length - 1];
-    if (!/-bpe\d*(\.|$)/i.test(router)) continue;
-    terms.push({ router, iface, descr: decode(m[2]) });
+    if (!/-bpe\d*(\.|$)/i.test(router)) return;
+    terms.push({ router, iface, descr: decode(descrHtml) });
+  };
+  const src = String(html || '');
+  const rowRe = /<tr><td class="ifname">([\s\S]*?)<\/td>\s*<td class="descr">([\s\S]*?)<\/td>\s*<\/tr>/g;
+  let m;
+  while ((m = rowRe.exec(src))) take(m[1], m[2]);
+  // Запасной разбор: живая выдача может отличаться атрибутами/пробелами у td и отсутствием tr-обвязки
+  if (!terms.length) {
+    const looseRe = /<td[^>]*class="ifname"[^>]*>([\s\S]*?)<\/td>\s*<td[^>]*class="descr"[^>]*>([\s\S]*?)<\/td>/g;
+    while ((m = looseRe.exec(src))) take(m[1], m[2]);
   }
   return terms;
 }
@@ -1116,6 +1123,9 @@ function ttmToggleQuickSearchOverlay(handlers) {
 // Список изменений по версиям — показывается после обновления (уведомление + окно на ТТМ)
 // и на странице whatsnew.html. Новые версии — СВЕРХУ
 const TTM_CHANGELOG = [
+  { v: '2.19.1', date: '01.12.2026', items: [
+    'Исправлено «BPE не найден»: теперь чип различает причины — «войди в MRTG» (редирект на авторизацию), «нет связи» (ошибка запроса) и собственно «BPE не найден» (MRTG ответил таблицей без BPE); причина и число строк — в подсказке. Пустой ответ больше не кэшируется на 10 минут, парсер терпимее к отличиям живой разметки MRTG'
+  ] },
   { v: '2.19.0', date: '01.12.2026', items: [
     'Рядом с чипом терминации появился чип «📈 Grafana»: открывает мониторинг заказа из ссылки «Мониторинг Grafana» (она стоит рядом с MRTG в «Внешних системах»). В шапке дашборда Grafana пишутся те же BPE и порт, что в MRTG — удобно сверить терминацию и посмотреть трафик одним кликом'
   ] },

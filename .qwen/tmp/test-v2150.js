@@ -53,11 +53,14 @@ t('BPE2 роутер+порт', terms[1] && terms[1].router === 'spbr-bpe11.sz.i
 t('RD в описании', terms[0] && terms[0].descr.includes('RD: 10.150.232.1:3483'));
 t('не-BPE отфильтрованы', !terms.some(x => /bras|ngr/.test(x.router)));
 t('пустой html → пусто', ctx.ttmParseMrtgTermination('').length === 0);
+const looseHtml = '<table><tbody><td class="ifname" width="15%"><a href="x">m7-bpe6.msk.ip.rostelecom.ru</a> <br> <a href="y">ae6.6947</a></td> \n <td class="descr" align="left"><strong> RD: 1.2.3.4:1</strong></td></tbody></table>';
+const looseTerms = ctx.ttmParseMrtgTermination(looseHtml);
+t('запасной разбор живой разметки', looseTerms.length === 1 && looseTerms[0].iface === 'ae6.6947' && looseTerms[0].descr.includes('RD: 1.2.3.4:1'));
 
 // Журнал и версия
-t('есть запись 2.19.0', ctx.TTM_CHANGELOG[0].v === '2.19.0' && ctx.TTM_CHANGELOG[0].items.length === 1);
-t('есть запись 2.18.0', ctx.TTM_CHANGELOG[1].v === '2.18.0' && ctx.TTM_CHANGELOG[1].items.length === 2);
-t('есть запись 2.17.1', ctx.TTM_CHANGELOG[2].v === '2.17.1' && ctx.TTM_CHANGELOG[2].items.length === 1);
+t('есть запись 2.19.1', ctx.TTM_CHANGELOG[0].v === '2.19.1' && ctx.TTM_CHANGELOG[0].items.length === 1);
+t('есть запись 2.19.0', ctx.TTM_CHANGELOG[1].v === '2.19.0' && ctx.TTM_CHANGELOG[1].items.length === 1);
+t('есть запись 2.18.0', ctx.TTM_CHANGELOG[2].v === '2.18.0' && ctx.TTM_CHANGELOG[2].items.length === 2);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

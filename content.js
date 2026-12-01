@@ -4321,8 +4321,17 @@ function ensureTerminationChip() {
     if (!chip.isConnected || chip.dataset.url !== url) return;
     const terms = (res && res.status === 'ok' && res.terms) || [];
     if (!terms.length) {
-      chip.textContent = '🔚 BPE не найден';
-      chip.title = res && res.message ? `MRTG: ${res.message}` : 'В выдаче MRTG нет строк с BPE-роутерами. Клик — открыть MRTG';
+      // Разные причины — разные надписи: «BPE не найден» только когда MRTG реально ответил таблицей
+      if (res && res.status === 'noauth') {
+        chip.textContent = '🔚 терминация: войди в MRTG';
+        chip.title = `${res.message}. Клик — открыть MRTG`;
+      } else if (res && res.status === 'error') {
+        chip.textContent = '🔚 терминация: нет связи';
+        chip.title = `MRTG: ${res.message}. Клик — открыть MRTG`;
+      } else {
+        chip.textContent = '🔚 BPE не найден';
+        chip.title = `MRTG ответил, но строк с BPE нет (всего строк: ${(res && res.rows) || 0}). Клик — открыть MRTG`;
+      }
       return;
     }
     const short = (r) => r.split('.')[0];

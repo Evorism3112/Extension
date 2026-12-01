@@ -1460,18 +1460,28 @@ async function lookupTermination(url) {
 
   const { termLookupCache = {} } = await chrome.storage.local.get({ termLookupCache: {} });
   const cached = termLookupCache[q];
-  if (cached && Date.now() - cached.at < TERM_CACHE_TTL) return { status: 'ok', terms: cached.terms, cached: true };
+  if (cached && cached.terms && cached.terms.length && Date.now() - cached.at < TERM_CACHE_TTL) {
+    return { status: 'ok', terms: cached.terms, cached: true };
+  }
 
   try {
     const res = await fetch(url, { credentials: 'include' });
     if (!res.ok) return { status: 'error', message: `MRTG HTTP ${res.status}` };
     const html = await res.text();
+    const rows = (html.match(/class="ifname"/g) || []).length;
+    // Редирект на login/SSO или страница без таблицы — это «нет доступа», а не «BPE не найден»
+    if (!rows && ((res.redirected && !/mrtg\./.test(res.url)) || /login|password|sso|авторизац/i.test(html))) {
+      return { status: 'noauth', message: 'MRTG требует авторизации — открой его во вкладке (клик по чипу) и повтори' };
+    }
     const terms = ttmParseMrtgTermination(html);
+    console.log('[TTM Background] 🔚 MRTG', q, '| строк:', rows, '| BPE:', terms.length);
+    // Пустой ответ не кэшируем: иначе «BPE не найден» залипает на 10 минут после сбоя/догрузки
+    if (!terms.length) return { status: 'ok', terms, rows };
     const result = { terms, at: Date.now() };
     const entries = Object.entries({ ...termLookupCache, [q]: result })
       .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 200);
     chrome.storage.local.set({ termLookupCache: Object.fromEntries(entries) });
-    return { status: 'ok', terms };
+    return { status: 'ok', terms, rows };
   } catch (e) {
     return { status: 'error', message: e.message };
   }
