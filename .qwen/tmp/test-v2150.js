@@ -55,9 +55,9 @@ t('не-BPE отфильтрованы', !terms.some(x => /bras|ngr/.test(x.rout
 t('пустой html → пусто', ctx.ttmParseMrtgTermination('').length === 0);
 
 // Журнал и версия
-t('есть запись 2.18.0', ctx.TTM_CHANGELOG[0].v === '2.18.0' && ctx.TTM_CHANGELOG[0].items.length === 2);
-t('есть запись 2.17.1', ctx.TTM_CHANGELOG[1].v === '2.17.1' && ctx.TTM_CHANGELOG[1].items.length === 1);
-t('есть запись 2.17.0', ctx.TTM_CHANGELOG[2].v === '2.17.0' && ctx.TTM_CHANGELOG[2].items.length === 2);
+t('есть запись 2.19.0', ctx.TTM_CHANGELOG[0].v === '2.19.0' && ctx.TTM_CHANGELOG[0].items.length === 1);
+t('есть запись 2.18.0', ctx.TTM_CHANGELOG[1].v === '2.18.0' && ctx.TTM_CHANGELOG[1].items.length === 2);
+t('есть запись 2.17.1', ctx.TTM_CHANGELOG[2].v === '2.17.1' && ctx.TTM_CHANGELOG[2].items.length === 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

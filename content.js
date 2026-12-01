@@ -4334,6 +4334,44 @@ function ensureTerminationChip() {
   });
 }
 
+// ============ Чип Grafana рядом с чипом терминации ============
+// В «Внешних системах» ссылка Grafana стоит рядом с MRTG, и в шапке дашборда пишутся те же
+// BPE и порт («… IP_VPN_WZ m7-bpe6.msk.ip.rostelecom.ru [ae6.6947]»). Сам дашборд — JS-приложение,
+// сырым запросом его не разобрать, поэтому чип просто открывает мониторинг этого заказа
+function ensureGrafanaChip() {
+  if (!isTtmSite() || !FEATURE_FLAGS.toolbarButtons) return;
+
+  const container = document.querySelector('.quick-access__button-list');
+  if (!container) return;
+  const links = Array.from(document.querySelectorAll('a[href*="grafana.oss-rep.rt.ru"]'));
+  const link = links.find(a => /мониторинг\s+grafana/i.test((a.closest('mat-list-item') || {}).textContent || ''))
+    || links.find(a => !/equipment-state-link/.test(a.getAttribute('data-qa-id') || ''))
+    || links[0];
+  let chip = container.querySelector('.ttm-grafana-toolbar-btn');
+  if (!link || !link.href) {
+    if (chip) chip.remove();
+    return;
+  }
+  if (chip && chip.dataset.url === link.href) return;
+  if (!chip) {
+    chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'ttm-grafana-toolbar-btn';
+    chip.style.cssText = 'display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;margin-left:2px;' +
+      'border-radius:999px;border:1px solid rgba(90,169,119,0.45);background:rgba(90,169,119,0.14);color:#b8e0c6;' +
+      'font:600 11.5px "Segoe UI",Inter,Arial,sans-serif;cursor:pointer;white-space:nowrap;';
+    chip.textContent = '📈 Grafana';
+    chip.title = 'Grafana: BPE и порт в шапке дашборда (те же, что в MRTG). Клик — открыть мониторинг заказа';
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      chrome.runtime.sendMessage({ action: 'openTicketTab', url: chip.dataset.url }).catch(() => window.open(chip.dataset.url, '_blank'));
+    });
+    container.appendChild(chip);
+  }
+  chip.dataset.url = link.href;
+}
+
 function isTicketDetailPage() {
   return !!document.querySelector('.task-card .incident-card');
 }
@@ -5740,7 +5778,7 @@ if (isTtmSite()) {
     lastContentRenderAt = Date.now();
     setTimeout(() => runScan(), 1000);
     setTimeout(syncAuthToken, 1500);
-    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); updateLiveStatusIndicator(); }, 1200);
+    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); ensureGrafanaChip(); updateLiveStatusIndicator(); }, 1200);
 
     if (awaitingNewTicketRegistration) {
       awaitingNewTicketRegistration = false;
@@ -5829,6 +5867,7 @@ function refreshToolbarButtons() {
   ensureMuteToolbarButton();
   ensureToolbarBellButton();
   ensureTerminationChip();
+  ensureGrafanaChip();
   updateToolbarBellBadge();
   ensureToolbarCallButton();
   ensureToolbarSettingsButton();
@@ -5924,7 +5963,7 @@ if (isTtmSite()) {
 
 function init() {
   createPanel(); // сама подгружает и рисует уже сохранённый журнал — новый скан НЕ запускается
-  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
+  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); ensureGrafanaChip(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
   updateLiveStatusIndicator();
   domObserver.observe(document.body, { childList: true, subtree: true });
   syncAuthToken();
