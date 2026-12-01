@@ -749,7 +749,7 @@ function createPanel() {
       padding:8px 11px;cursor:pointer;user-select:none;
       background:rgba(var(--c-accent-rgb,16,185,129),0.08);
       border-bottom:1px solid rgba(255,255,255,0.06);
-      font-size:11px;font-weight:700;color:#cbd5e1;
+      font-size:12px;font-weight:700;color:#cbd5e1;
       transition:background 0.15s ease;
     }
     .ttm-preview-head:hover{background:rgba(var(--c-accent-rgb,16,185,129),0.14);color:#fff}
@@ -760,19 +760,19 @@ function createPanel() {
     }
     .ttm-preview-copy:hover{background:rgba(var(--c-accent-rgb,16,185,129),0.3);color:#fff}
     .ttm-preview-pre{
-      margin:0;padding:9px 11px;max-height:145px;overflow-y:auto;
+      margin:0;padding:9px 11px;max-height:175px;overflow-y:auto;
       font-family:'JetBrains Mono','Fira Code',Consolas,'Courier New',monospace;
-      font-size:11px;line-height:1.45;color:#cbd5e1;white-space:pre-wrap;word-break:break-word;
+      font-size:12.5px;line-height:1.5;color:#dbe2ea;white-space:pre-wrap;word-break:break-word;
     }
     .ttm-preview-pre::-webkit-scrollbar{width:5px}
     .ttm-preview-pre::-webkit-scrollbar-thumb{background:rgba(var(--c-accent-rgb,16,185,129),0.35);border-radius:999px}
     .ttm-preview-append{padding:8px 11px 10px;border-top:1px dashed rgba(var(--c-accent-rgb,16,185,129),0.3);background:rgba(var(--c-accent-rgb,16,185,129),0.045)}
-    .ttm-preview-append label{display:block;font-size:10.5px;font-weight:700;color:#cbd5e1;margin-bottom:5px;cursor:default}
+    .ttm-preview-append label{display:block;font-size:11.5px;font-weight:700;color:#cbd5e1;margin-bottom:5px;cursor:default}
     .ttm-preview-append label span{font-weight:400;color:rgba(148,163,184,0.75)}
     .ttm-preview-append textarea{
       width:100%;min-height:44px;resize:vertical;background:rgba(24,27,32,0.8);
       border:1px solid rgba(255,255,255,0.11);border-radius:9px;padding:7px 10px;
-      color:#f8fafc;font-size:12px;font-family:inherit;line-height:1.4;
+      color:#f8fafc;font-size:13px;font-family:inherit;line-height:1.4;
       transition:border-color 0.16s ease,box-shadow 0.16s ease;
     }
     .ttm-preview-append textarea:focus{outline:none;border-color:var(--c-accent);box-shadow:0 0 0 3px rgba(var(--c-accent-rgb),0.2)}
@@ -1057,7 +1057,7 @@ function createCallsPanel() {
       border-bottom:1px solid rgba(255,255,255,0.08);flex-shrink:0;
     }
     .ttm-calls-title{
-      color:#f8fafc;font-size:15px;font-weight:700;letter-spacing:-0.01em;
+      color:#f8fafc;font-size:16px;font-weight:700;letter-spacing:-0.01em;
       display:flex;align-items:center;gap:9px;min-width:0;
     }
     .ttm-calls-title-icon{
@@ -1087,7 +1087,7 @@ function createCallsPanel() {
     .ttm-calls-tab{
       flex:1;background:rgba(255,255,255,0.04);color:rgba(203,213,225,0.72);
       border:1px solid rgba(255,255,255,0.07);border-radius:10px;padding:7px 8px;
-      font-size:11.5px;font-weight:600;cursor:pointer;font-family:inherit;
+      font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;
       transition:all 0.18s cubic-bezier(0.16,1,0.3,1);white-space:nowrap;
     }
     .ttm-calls-tab:hover:not(.active){background:rgba(255,255,255,0.08);color:#f8fafc;border-color:rgba(255,255,255,0.14)}
@@ -1112,8 +1112,8 @@ function createCallsPanel() {
     }
     .ttm-calls-section-head{
       display:flex;align-items:center;justify-content:space-between;gap:8px;
-      font-size:10px;font-weight:700;
-      color:rgba(148,163,184,0.85);margin-bottom:9px;
+      font-size:11px;font-weight:700;
+      color:rgba(148,163,184,0.9);margin-bottom:9px;
     }
     .ttm-calls-section-tpl-internet{
       border-left:3px solid #5aa977;
@@ -1129,13 +1129,13 @@ function createCallsPanel() {
     }
 
     .ttm-cat-groups{display:flex;flex-direction:column;gap:7px;margin-bottom:4px}
-    .ttm-cat-group-label{font-size:11px;font-weight:700;color:rgba(148,163,184,0.75);margin-bottom:4px;display:flex;align-items:center;gap:6px}
+    .ttm-cat-group-label{font-size:11.5px;font-weight:700;color:rgba(148,163,184,0.8);margin-bottom:4px;display:flex;align-items:center;gap:6px}
     .ttm-cat-group-label .dot-int{width:6px;height:6px;border-radius:50%;background:#5aa977;box-shadow:none}
     .ttm-cat-group-label .dot-phn{width:6px;height:6px;border-radius:50%;background:#5b8def;box-shadow:none}
     .ttm-cat-chips{display:flex;flex-wrap:wrap;gap:5px}
     .ttm-cat-chip{
       background:rgba(38,43,51,0.72);color:#cbd5e1;border:1px solid rgba(255,255,255,0.1);
-      border-radius:9px;padding:5px 9px;font-size:11.5px;font-weight:600;cursor:pointer;
+      border-radius:9px;padding:6px 10px;font-size:12.5px;font-weight:600;cursor:pointer;
       font-family:inherit;display:inline-flex;align-items:center;gap:5px;
       transition:all 0.16s cubic-bezier(0.16,1,0.3,1);
     }
@@ -1158,10 +1158,10 @@ function createCallsPanel() {
     }
 
     .ttm-calls-field{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
-    .ttm-calls-field label{font-size:11px;font-weight:600;color:rgba(203,213,225,0.72);}
+    .ttm-calls-field label{font-size:12px;font-weight:600;color:rgba(203,213,225,0.85);}
     .ttm-calls-field input,.ttm-calls-field select,.ttm-calls-field textarea{
       background:rgba(24,27,32,0.78);border:1px solid rgba(255,255,255,0.11);border-radius:9px;
-      padding:7px 10px;color:#f8fafc;font-size:12.5px;font-family:inherit;
+      padding:8px 11px;color:#f8fafc;font-size:13.5px;font-family:inherit;
       transition:border-color 0.16s ease,box-shadow 0.16s ease,background 0.16s ease;
     }
     .ttm-calls-field input::placeholder{color:rgba(148,163,184,0.45)}
@@ -1170,7 +1170,7 @@ function createCallsPanel() {
       outline:none;border-color:var(--c-accent);background:rgba(28,31,37,0.96);
       box-shadow:0 0 0 3px rgba(var(--c-accent-rgb),0.2);
     }
-    #cf-ticket{font-family:'JetBrains Mono','Fira Code','Courier New',monospace;font-weight:700;font-size:13.5px;letter-spacing:0.04em;color:#9fd1b0}
+    #cf-ticket{font-family:'JetBrains Mono','Fira Code','Courier New',monospace;font-weight:700;font-size:15px;letter-spacing:0.04em;color:#9fd1b0}
     #ttm-calls-panel[data-template="phone"] #cf-ticket{color:#9db8f5}
     .ttm-calls-entry-auto{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#aab3bd;margin:-2px 2px 8px;cursor:pointer}
     .ttm-calls-entry-auto input{accent-color:#5b8def;margin:0}
@@ -1187,7 +1187,7 @@ function createCallsPanel() {
     }
     .ttm-calls-btn{
       background:rgba(255,255,255,0.06);color:#e2e8f0;border:1px solid rgba(255,255,255,0.12);
-      border-radius:9px;padding:7px 10px;font-size:11.5px;font-weight:600;cursor:pointer;
+      border-radius:9px;padding:8px 10px;font-size:12.5px;font-weight:600;cursor:pointer;
       font-family:inherit;display:inline-flex;align-items:center;justify-content:center;gap:5px;
       white-space:normal;line-height:1.25;text-align:center;min-width:0;
       transition:all 0.16s cubic-bezier(0.16,1,0.3,1);
@@ -1202,19 +1202,19 @@ function createCallsPanel() {
     .ttm-calls-btn-primary:hover{background:#7cbf95;box-shadow:none}
     .ttm-calls-btn-call{
       background:#4a7bd8;border-color:transparent;color:#fff;
-      padding:9px 10px;font-size:12px;font-weight:700;
+      padding:9px 10px;font-size:13px;font-weight:700;
       box-shadow:none;
     }
     .ttm-calls-btn-call:hover{background:#5b8def;box-shadow:none}
     .ttm-calls-btn-email{
       background:#b07a35;border-color:transparent;color:#fff;
-      padding:9px 10px;font-size:12px;font-weight:700;
+      padding:9px 10px;font-size:13px;font-weight:700;
       box-shadow:none;
     }
     .ttm-calls-btn-email:hover{background:#c08a3e;box-shadow:none}
 
     .ttm-calls-status{
-      font-size:11.5px;font-weight:600;min-height:16px;margin-top:4px;padding:0 2px;
+      font-size:12.5px;font-weight:600;min-height:16px;margin-top:4px;padding:0 2px;
       transition:color 0.2s ease;
     }
     .ttm-calls-status.ok{color:#7cbf95}
@@ -1287,13 +1287,13 @@ function createCallsPanel() {
     .ttm-layout-btn:hover{background:rgba(255,255,255,0.1);color:#fff}
     .ttm-quick-chips{display:flex;flex-wrap:wrap;gap:5px}
     .ttm-quick-chips:empty{display:none}
-    .ttm-qchip{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);color:#c9cfd6;border-radius:12px;padding:3px 9px;font:500 11.5px inherit;font-family:inherit;cursor:pointer;max-width:100%;white-space:normal;text-align:left;line-height:1.3}
+    .ttm-qchip{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);color:#c9cfd6;border-radius:12px;padding:4px 10px;font:500 12.5px inherit;font-family:inherit;cursor:pointer;max-width:100%;white-space:normal;text-align:left;line-height:1.3}
     .ttm-qchip:hover{border-color:rgba(91,141,239,0.6);color:#fff}
     .ttm-qchip.active{border-color:#5b8def;background:rgba(91,141,239,0.16);color:#fff}
     .ttm-time-row{display:flex;flex-direction:column;gap:5px}
     .ttm-yn-label{display:flex !important;align-items:center;justify-content:space-between;gap:8px}
     .ttm-yn{display:inline-flex;border:1px solid rgba(255,255,255,0.14);border-radius:7px;overflow:hidden;flex-shrink:0;text-transform:none}
-    .ttm-yn button{background:transparent;border:none;color:#c9cfd6;padding:2px 9px;font:500 11px inherit;font-family:inherit;cursor:pointer}
+    .ttm-yn button{background:transparent;border:none;color:#c9cfd6;padding:3px 9px;font:500 12px inherit;font-family:inherit;cursor:pointer}
     .ttm-yn button+button{border-left:1px solid rgba(255,255,255,0.14)}
     .ttm-yn button:hover{background:rgba(255,255,255,0.08);color:#fff}
     .ttm-yn button.on-yes{background:rgba(90,169,119,0.25);color:#c9ecd5}
@@ -1414,7 +1414,7 @@ function createCallsPanel() {
     .ttm-phone-check{color:#7cbf95;font-size:11px;font-weight:700;margin-left:5px}
     .ttm-cat-chip.ttm-suggest{border-color:#ffb37a !important;color:#ffd9b8 !important;animation:ttm-suggest-pulse 1.2s ease infinite}
     @keyframes ttm-suggest-pulse{0%,100%{box-shadow:0 0 0 2px rgba(255,179,122,0.28)}50%{box-shadow:0 0 0 5px rgba(255,179,122,0.1)}}
-    .ttm-issue-suggest{display:none;font-size:11px;color:#ffb37a;margin-top:4px;cursor:pointer;line-height:1.4}
+    .ttm-issue-suggest{display:none;font-size:12px;color:#ffb37a;margin-top:4px;cursor:pointer;line-height:1.4}
     .ttm-issue-suggest.on{display:block}
     .ttm-issue-suggest:hover{color:#ffd9b8;text-decoration:underline}
     .ttm-calls-vip{display:none;background:#c9a24a;color:#0f172a;font-size:10px;font-weight:800;padding:2px 8px;border-radius:999px;white-space:nowrap;flex-shrink:0}
@@ -1567,6 +1567,10 @@ function createCallsPanel() {
             <div class="ttm-quick-chips" id="cf-issue-chips"></div>
             <div class="ttm-issue-suggest" id="cf-issue-suggest" title="Клик — применить предложенную категорию"></div>
           </div>
+          <div class="ttm-calls-field ttm-calls-cat-phone" data-wz="2" style="display:none;">
+            <label>Проблемный номер</label>
+            <input type="text" id="cf-phoneproblem">
+          </div>
           <div class="ttm-calls-field ttm-calls-hide-entry" data-wz="2">
             <label>Время возникновения</label>
             <div class="ttm-time-row">
@@ -1641,10 +1645,6 @@ function createCallsPanel() {
         <div class="ttm-calls-section ttm-calls-section-tpl-phone ttm-calls-cat-phone" data-wz="2">
           <div class="ttm-calls-section-head" style="color:#9db8f5;">
             <span>☎️ Шаблон: Телефония</span>
-          </div>
-          <div class="ttm-calls-field">
-            <label>Проблемный номер</label>
-            <input type="text" id="cf-phoneproblem">
           </div>
           <div class="ttm-calls-field">
             <label>Наличие Мини АТС и её проверка/перезагрузка</label>

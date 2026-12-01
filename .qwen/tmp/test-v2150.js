@@ -35,7 +35,8 @@ t('формат обратно', ctx.ttmFormatIdTags(mixed) === 'ИНН 77070838
 t('старые типы не сломались', ctx.ttmIdGuessType('7707083893') === 'ИНН' && ctx.ttmIdGuessType('510012345678') === 'ЛС' && ctx.ttmIdGuessType('ivanov') === 'Логин');
 
 // Журнал и версия
-t('есть запись 2.15.0', ctx.TTM_CHANGELOG[0].v === '2.15.0' && ctx.TTM_CHANGELOG[0].items.length === 3);
+t('есть запись 2.15.1', ctx.TTM_CHANGELOG[0].v === '2.15.1' && ctx.TTM_CHANGELOG[0].items.length === 2);
+t('есть запись 2.15.0', ctx.TTM_CHANGELOG[1].v === '2.15.0' && ctx.TTM_CHANGELOG[1].items.length === 3);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
