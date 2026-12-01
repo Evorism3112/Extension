@@ -4311,8 +4311,19 @@ function ensureTerminationChip() {
   chip.textContent = '🔚 терминация…';
   chip.title = 'Терминация услуги (MRTG): BPE и порт';
 
-  chrome.runtime.sendMessage({ action: 'lookupTermination', url }).then((res) => {
+  // Второй источник для фоновых вкладок: ссылка «Мониторинг Grafana» из «Внешних систем»
+  const gLinks = Array.from(document.querySelectorAll('a[href*="grafana.oss-rep.rt.ru"]'));
+  const gLink = gLinks.find(a => /мониторинг\s+grafana/i.test((a.closest('mat-list-item') || {}).textContent || ''))
+    || gLinks.find(a => !/equipment-state-link/.test(a.getAttribute('data-qa-id') || ''))
+    || gLinks[0];
+
+  chrome.runtime.sendMessage({ action: 'lookupTermination', url, grafanaUrl: gLink ? gLink.href : '' }).then((res) => {
     if (!chip.isConnected || chip.dataset.url !== url) return;
+    if (res && res.status === 'pending') {
+      chip.textContent = '🔚 терминация: загружаю…';
+      chip.title = 'Фоновые вкладки MRTG/Grafana разбирают терминацию в твоей сессии — чип обновится сам';
+      return;
+    }
     const terms = (res && res.status === 'ok' && res.terms) || [];
     if (!terms.length) {
       // Разные причины — разные надписи: «BPE не найден» только когда MRTG реально ответил таблицей

@@ -340,6 +340,15 @@ function lockedUpdate(defaults, mutator) {
 // shared.js нужен фону ради списка изменений (TTM_CHANGELOG) для уведомления «Что нового»
 try { importScripts('shared.js'); } catch (e) { console.warn('[TTM Background] shared.js не загрузился:', e); }
 
+// Подметаем осиротевшие фоновые вкладки терминации (фон мог умереть до закрытия вкладки):
+// метка ttmterm=<timestamp>, убираем только те, что висят дольше 90 с
+chrome.tabs.query({ url: '*://*/*ttmterm=*' }, (tabs) => {
+  (tabs || []).forEach(t => {
+    const m = (t.url || '').match(/ttmterm=(\d+)/);
+    if (m && Date.now() - Number(m[1]) > 90000) chrome.tabs.remove(t.id).catch(() => {});
+  });
+});
+
 // ============ Что нового ============
 // После установки/обновления: системное уведомление (клик → страница со списком изменений)
 // и пометка для окна на странице ТТМ, которое покажется один раз
@@ -1454,8 +1463,10 @@ async function lookupOrganization(query) {
 const TERM_CACHE_TTL = 10 * 60 * 1000;
 // Терминация, разобранная на самой вкладке MRTG/Grafana (term.js), живёт дольше: она из сессии пользователя
 const TERM_TAB_TTL = 6 * 60 * 60 * 1000;
+// Не открывать фоновые вкладки чаще раза в 10 минут на один заказ
+const TERM_TAB_ATTEMPT_TTL = 10 * 60 * 1000;
 
-async function lookupTermination(url) {
+async function lookupTermination(url, grafanaUrl) {
   let q = '';
   try { q = new URL(url).searchParams.get('q') || ''; } catch (e) { q = ''; }
   if (!q) return { status: 'notfound' };
@@ -1470,24 +1481,55 @@ async function lookupTermination(url) {
     return { status: 'ok', terms: cached.terms, cached: true };
   }
 
-  try {
-    const res = await fetch(url, { credentials: 'include' });
+  // Запрос MRTG: сначала как есть, потом с cookies вручную (SameSite может не пускать их из фона)
+  const attempt = async (withCookies) => {
+    const headers = {};
+    if (withCookies) {
+      try {
+        const cookies = await chrome.cookies.getAll({ url });
+        if (cookies.length) headers.Cookie = cookies.map(c => `${c.name}=${c.value}`).join('; ');
+      } catch (e) { /* нет разрешения cookies — пробуем без них */ }
+    }
+    const res = await fetch(url, { credentials: 'include', headers });
     if (!res.ok) return { status: 'error', message: `MRTG HTTP ${res.status}` };
     const html = await res.text();
     const rows = (html.match(/class="ifname"/g) || []).length;
-    // Редирект на login/SSO или страница без таблицы — это «нет доступа», а не «BPE не найден»
-    if (!rows && ((res.redirected && !/mrtg\./.test(res.url)) || /login|password|sso|авторизац/i.test(html))) {
-      return { status: 'noauth', message: 'MRTG требует авторизации — открой его во вкладке (клик по чипу) и повтори' };
-    }
+    // Стена авторизации: редирект на чужой хост или страница входа без таблицы
+    const wall = !rows && (
+      new URL(res.url).hostname !== new URL(url).hostname ||
+      /login|password|sso|авторизац|sign\s*in|auth|вход/i.test(html)
+    );
+    if (wall) return { status: 'noauth', message: 'MRTG требует авторизации' };
     const terms = ttmParseMrtgTermination(html);
-    console.log('[TTM Background] 🔚 MRTG', q, '| строк:', rows, '| BPE:', terms.length);
-    // Пустой ответ не кэшируем: иначе «BPE не найден» залипает на 10 минут после сбоя/догрузки
-    if (!terms.length) return { status: 'ok', terms, rows };
-    const result = { terms, at: Date.now() };
-    const entries = Object.entries({ ...termLookupCache, [q]: result })
-      .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 200);
-    chrome.storage.local.set({ termLookupCache: Object.fromEntries(entries) });
+    console.log('[TTM Background] 🔚 MRTG', q, '| cookies:', withCookies, '| строк:', rows, '| BPE:', terms.length);
     return { status: 'ok', terms, rows };
+  };
+
+  try {
+    let r = await attempt(false);
+    if (!r.terms || !r.terms.length) {
+      const r2 = await attempt(true);
+      if (r2.terms && r2.terms.length) r = r2;
+      else if (r.status === 'ok' && r2.status !== 'ok') r = r2;
+    }
+    if (r.terms && r.terms.length) {
+      const result = { terms: r.terms, at: Date.now() };
+      const entries = Object.entries({ ...termLookupCache, [q]: result })
+        .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 200);
+      chrome.storage.local.set({ termLookupCache: Object.fromEntries(entries) });
+      return { status: 'ok', terms: r.terms, rows: r.rows };
+    }
+    // Фон не смог (авторизация/пусто) — открываем НЕактивные фоновые вкладки MRTG и Grafana:
+    // там сессия пользователя, term.js разберёт страницу и закроет вкладку сам, чип обновится live
+    if (r.status === 'error') return r;
+    const { termTabAttempts = {} } = await chrome.storage.local.get({ termTabAttempts: {} });
+    if (Date.now() - (termTabAttempts[q] || 0) < TERM_TAB_ATTEMPT_TTL) return r;
+    chrome.storage.local.set({ termTabAttempts: { ...termTabAttempts, [q]: Date.now() } });
+    const mark = (u) => u + (u.includes('?') ? '&' : '?') + 'ttmterm=' + Date.now();
+    chrome.tabs.create({ url: mark(url), active: false });
+    if (grafanaUrl) chrome.tabs.create({ url: mark(grafanaUrl), active: false });
+    console.log('[TTM Background] 🔚 открыл фоновые вкладки MRTG/Grafana для', q);
+    return { status: 'pending', terms: [] };
   } catch (e) {
     return { status: 'error', message: e.message };
   }
@@ -1543,9 +1585,17 @@ function handleRuntimeMessage(request, sender, sendResponse) {
     return true;
   }
   if (request.action === 'lookupTermination') {
-    lookupTermination(request.url || '')
+    lookupTermination(request.url || '', request.grafanaUrl || '')
       .then(sendResponse)
       .catch((err) => sendResponse({ status: 'error', message: err.message }));
+    return true;
+  }
+  if (request.action === 'termDone') {
+    // term.js разобрал фоновую вкладку (или сдался) — закрываем её, чтобы не копились
+    if (sender.tab && sender.tab.id && /ttmterm=\d+/.test(sender.tab.url || '')) {
+      chrome.tabs.remove(sender.tab.id).catch(() => {});
+    }
+    sendResponse({ status: 'ok' });
     return true;
   }
 

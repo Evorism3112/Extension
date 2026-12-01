@@ -64,10 +64,10 @@ t('grafana без дублей', ctx.ttmParseGrafanaTermination('m7-bpe6.msk.ip.
 t('grafana пусто', ctx.ttmParseGrafanaTermination('No data').length === 0);
 
 // Журнал и версия
-t('есть запись 2.20.1', ctx.TTM_CHANGELOG[0].v === '2.20.1' && ctx.TTM_CHANGELOG[0].items.length === 1);
-t('есть запись 2.20.0', ctx.TTM_CHANGELOG[1].v === '2.20.0' && ctx.TTM_CHANGELOG[1].items.length === 2);
-t('есть запись 2.19.1', ctx.TTM_CHANGELOG[2].v === '2.19.1' && ctx.TTM_CHANGELOG[2].items.length === 1);
-t('есть запись 2.19.0', ctx.TTM_CHANGELOG[3].v === '2.19.0' && ctx.TTM_CHANGELOG[3].items.length === 1);
+t('есть запись 2.21.0', ctx.TTM_CHANGELOG[0].v === '2.21.0' && ctx.TTM_CHANGELOG[0].items.length === 2);
+t('есть запись 2.20.1', ctx.TTM_CHANGELOG[1].v === '2.20.1' && ctx.TTM_CHANGELOG[1].items.length === 1);
+t('есть запись 2.20.0', ctx.TTM_CHANGELOG[2].v === '2.20.0' && ctx.TTM_CHANGELOG[2].items.length === 2);
+t('есть запись 2.19.1', ctx.TTM_CHANGELOG[3].v === '2.19.1' && ctx.TTM_CHANGELOG[3].items.length === 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
