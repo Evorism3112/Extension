@@ -153,8 +153,11 @@ function ttmBuildEntryText(v, formatPhone) {
 }
 
 function ttmBuildCallText(v, formatPhone) {
+  // «Дописать в комментарий» — свой текст оператора в конец, сам шаблон выше не меняется
+  const extra = String(v.append || '').trim();
+  const withAppend = (text) => extra ? text + '\n' + extra : text;
   // «Вход» — короткий сценарий, просто одна строка комментария
-  if (v.info === 'Вход') return ttmBuildEntryText(v, formatPhone);
+  if (v.info === 'Вход') return withAppend(ttmBuildEntryText(v, formatPhone));
 
   const isPhone = v.info === 'Телефон' || v.info === 'ВАТС';
   const lines = [
@@ -180,7 +183,7 @@ function ttmBuildCallText(v, formatPhone) {
     // Единый шаблон «Интернет» для всех категорий кроме «Телефон»
     lines.push(`11. Перезагрузка оборудования: ${v.reboot || ''}`);
   }
-  return lines.join('\n');
+  return withAppend(lines.join('\n'));
 }
 
 // Номер и имя обратившегося сами дублируются в «Контакт 1», пока его не правили руками —
@@ -712,10 +715,10 @@ function ttmParseClientIds(text) {
   return account ? { account } : null;
 }
 
-// ============ Идентификаторы клиента тегами: ИНН / ЛС / Логин / ПП / Договор ============
+// ============ Идентификаторы клиента тегами: ИНН / ЛС / Логин / ПП / Договор / IP ============
 // В форме видно теги, а в само поле (то, что уходит в комментарий и историю) пишется строка
 // «ИНН 7707083893; ЛС 510012345678; Логин ivanov». Старые записи без подписей тоже разбираются
-const TTM_ID_TYPES = ['ИНН', 'ЛС', 'Логин', 'ПП', 'Договор'];
+const TTM_ID_TYPES = ['ИНН', 'ЛС', 'Логин', 'ПП', 'Договор', 'IP'];
 
 function ttmIdTypeFromWord(w) {
   const t = String(w || '').toLowerCase().replace(/[.:№#]/g, '');
@@ -724,13 +727,15 @@ function ttmIdTypeFromWord(w) {
   if (t === 'логин' || t === 'login') return 'Логин';
   if (t === 'пп') return 'ПП';
   if (t === 'договор' || t === 'дог' || t === 'д-р') return 'Договор';
+  if (t === 'ip' || t === 'айпи' || t === 'ип') return 'IP';
   return null;
 }
 
 // Тип без подписи — по самому значению: цифры с верной контрольной суммой ИНН → ИНН,
-// прочие цифры → ЛС, с буквами → логин
+// прочие цифры → ЛС, четыре группы через точку → IP, с буквами → логин
 function ttmIdGuessType(value) {
   const v = String(value || '').trim();
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return 'IP';
   const digits = v.replace(/[\s-]/g, '');
   if (/^\d+$/.test(digits)) return ttmInnValid(digits) ? 'ИНН' : 'ЛС';
   return 'Логин';
@@ -821,7 +826,15 @@ function ttmMountIdTags(inputEl) {
     tags.forEach((t, i) => {
       const chip = document.createElement('span');
       chip.className = 'ttm-tag ttm-tag-' + TTM_ID_TYPES.indexOf(t.type);
-      chip.innerHTML = `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(t.type)}</button><span class="ttm-tag-val">${ttmEsc(t.value)}</span><button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
+      chip.innerHTML = `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(t.type)}</button><span class="ttm-tag-val" title="Клик — скопировать значение">${ttmEsc(t.value)}</span><button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
+      const valEl = chip.querySelector('.ttm-tag-val');
+      valEl.addEventListener('click', () => {
+        navigator.clipboard.writeText(t.value).then(() => {
+          valEl.textContent = '✓ скопировано';
+          chip.classList.add('ttm-tag-copied');
+          setTimeout(() => { valEl.textContent = t.value; chip.classList.remove('ttm-tag-copied'); }, 900);
+        }).catch(() => {});
+      });
       chip.querySelector('.ttm-tag-type').addEventListener('click', () => {
         t.type = TTM_ID_TYPES[(TTM_ID_TYPES.indexOf(t.type) + 1) % TTM_ID_TYPES.length];
         render(); write();
@@ -911,7 +924,10 @@ function ttmEnsureIdTagsStyle() {
     .ttm-tag-2 .ttm-tag-type{background:rgba(201,162,74,0.22);color:#e6d3a3}
     .ttm-tag-3 .ttm-tag-type{background:rgba(183,122,152,0.22);color:#e3c3d3}
     .ttm-tag-4 .ttm-tag-type{background:rgba(152,161,172,0.22);color:#d0d5db}
-    .ttm-tag-val{padding:3px 6px;font-family:Consolas,'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .ttm-tag-5 .ttm-tag-type{background:rgba(94,196,196,0.22);color:#bfe3e3}
+    .ttm-tag-val{padding:3px 6px;font-family:Consolas,'JetBrains Mono',monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+    .ttm-tag-val:hover{background:rgba(255,255,255,0.07);color:#fff}
+    .ttm-tag-copied .ttm-tag-val{color:#7cbf95}
     .ttm-tag-x{border:none;background:transparent;color:#98a1ac;cursor:pointer;padding:3px 6px 3px 2px;font-size:11px}
     .ttm-tag-x:hover{color:#d46b6b}
     .ttm-tags-pending{font-size:11.5px;font-weight:600;color:#9db8f5}
@@ -1072,6 +1088,11 @@ function ttmToggleQuickSearchOverlay(handlers) {
 // Список изменений по версиям — показывается после обновления (уведомление + окно на ТТМ)
 // и на странице whatsnew.html. Новые версии — СВЕРХУ
 const TTM_CHANGELOG = [
+  { v: '2.15.0', date: '01.12.2026', items: [
+    '«Дописать в комментарий»: под предпросмотром появилось поле для своего текста — он добавляется в конец комментария при копировании, «Заполнить Звонок» и «Запрос клиента». Текст шаблона выше — только чтение, стереть его нельзя. Работает и в панели на странице, и в отдельном окне «Звонки», сохраняется в черновике',
+    'Док-режим панели «Звонки»: кнопка 🧲 в шапке прикрепляет панель к правому краю экрана на всю высоту, либо просто перетащи панель к любому краю — она прилипнет сама. Страница ТТМ не сдвигается, панель поверх. Повторный клик по 🧲 или двойной клик по шапке — обратно в плавающий вид; выбор запоминается',
+    'Теги идентификаторов: новый тип «IP» — понимает «192.168.1.1» и без подписи. Клик по значению тега (ИНН, ЛС, логин, ПП, договор, IP) копирует его в буфер обмена — удобно вставить в поиск ТТМ'
+  ] },
   { v: '2.14.1', date: '30.11.2026', items: [
     'Текстовые макросы работают заметно быстрее: паузы перед «ВЫПОЛНИТЬ» и «ДА» сокращены с 2 секунд до 0.7, окна «тишины» после вставки текста, выбора «Результата» и переключателей — примерно вдвое. Типичный макрос (вставка → результат → выполнение → подтверждение) экономит около 4 секунд',
     'Надёжность прежняя: все проверки значений, повторные попытки и перепроверка кнопки перед нажатием остались — ускорены только паузы, а не контроль'

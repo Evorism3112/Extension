@@ -279,8 +279,69 @@ function playAlertSound(urgent, opts = {}) {
 // Вместо этого хранится ЖУРНАЛ ИЗМЕНЕНИЙ (кто во что перешёл) — компактно и без дашборда.
 
 // ============ Перетаскивание панелей за шапку (с сохранением позиции) + закрепление 📌 ============
-function setupPanelDragAndPin(panel, handle, pinBtn, key) {
+// dockBtn (опционально) — док-режим: панель прикрепляется к левому/правому краю экрана на всю
+// высоту поверх страницы (контент ТТМ не сдвигается). Включается кнопкой или перетаскиванием
+// к краю экрана; состояние запоминается между перезагрузками
+function setupPanelDragAndPin(panel, handle, pinBtn, key, dockBtn) {
   if (!panel || !handle) return;
+
+  let dockSide = null;
+
+  const saveDock = (side) => {
+    chrome.storage.local.get({ panelDock: {} }, (d) => {
+      const map = { ...(d.panelDock || {}) };
+      if (side) map[key] = side; else delete map[key];
+      chrome.storage.local.set({ panelDock: map });
+    });
+  };
+
+  const updateDockBtn = () => {
+    if (!dockBtn) return;
+    dockBtn.classList.toggle('docked', !!dockSide);
+    dockBtn.title = dockSide
+      ? 'Открепить от края экрана (вернуть плавающую панель)'
+      : 'Док-режим: прикрепить к краю экрана на всю высоту (или просто перетащи панель к краю)';
+  };
+
+  const clearDockStyles = () => {
+    panel.classList.remove('ttm-panel-docked');
+    panel.style.height = '';
+    panel.style.maxHeight = '';
+    panel.style.borderRadius = '';
+    panel.style.bottom = '';
+  };
+
+  const applyDock = (side, save = true, restorePos = true) => {
+    dockSide = side || null;
+    if (dockSide) {
+      panel.classList.add('ttm-panel-docked');
+      panel.style.top = '0';
+      panel.style.bottom = '0';
+      panel.style.height = '100vh';
+      panel.style.maxHeight = 'none';
+      panel.style.borderRadius = '0';
+      panel.style.left = dockSide === 'left' ? '0' : 'auto';
+      panel.style.right = dockSide === 'right' ? '0' : 'auto';
+    } else {
+      clearDockStyles();
+      if (restorePos) {
+        chrome.storage.local.get({ panelPositions: {} }, (d) => {
+          const pos = d.panelPositions && d.panelPositions[key];
+          if (pos) applyPos(pos);
+          else { panel.style.left = ''; panel.style.top = ''; panel.style.right = ''; panel.style.bottom = ''; }
+        });
+      }
+    }
+    updateDockBtn();
+    if (save) saveDock(dockSide);
+  };
+
+  if (dockBtn) {
+    dockBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      applyDock(dockSide ? null : 'right');
+    });
+  }
 
   const clampPos = (left, top) => {
     const w = panel.offsetWidth || 460;
@@ -314,8 +375,8 @@ function setupPanelDragAndPin(panel, handle, pinBtn, key) {
     });
   };
 
-  // Восстанавливаем сохранённую позицию и состояние закрепления
-  chrome.storage.local.get({ panelPositions: {}, pinnedPanels: {} }, (d) => {
+  // Восстанавливаем сохранённую позицию, состояние закрепления и док-режим
+  chrome.storage.local.get({ panelPositions: {}, pinnedPanels: {}, panelDock: {} }, (d) => {
     if (d.panelPositions && d.panelPositions[key]) applyPos(d.panelPositions[key]);
     const isPinned = !!(d.pinnedPanels && d.pinnedPanels[key]);
     panel.dataset.pinned = isPinned ? '1' : '0';
@@ -323,6 +384,7 @@ function setupPanelDragAndPin(panel, handle, pinBtn, key) {
       pinBtn.classList.toggle('pinned', isPinned);
       pinBtn.title = isPinned ? 'Открепить панель (снова будет закрываться кликом мимо)' : 'Закрепить панель поверх ТТМ (не закрывать кликом мимо)';
     }
+    if (dockBtn && d.panelDock && d.panelDock[key]) applyDock(d.panelDock[key], false);
   });
 
   if (pinBtn) {
@@ -339,9 +401,10 @@ function setupPanelDragAndPin(panel, handle, pinBtn, key) {
     });
   }
 
-  // Двойной клик по шапке возвращает панель в исходный угол
+  // Двойной клик по шапке возвращает панель в исходный угол (и снимает док-режим)
   handle.addEventListener('dblclick', (e) => {
     if (e.target.closest('button, input, select, textarea, a, label')) return;
+    if (dockSide) applyDock(null, true, false);
     resetPos();
   });
 
@@ -352,6 +415,13 @@ function setupPanelDragAndPin(panel, handle, pinBtn, key) {
     if (e.button !== 0) return;
     if (e.target.closest('button, input, select, textarea, a, label')) return;
     const rect = panel.getBoundingClientRect();
+    if (dockSide) {
+      // Тянем из дока — открепляем, панель остаётся под курсором и едет за ним
+      dockSide = null;
+      clearDockStyles();
+      updateDockBtn();
+      saveDock(null);
+    }
     dragging = true;
     startX = e.clientX;
     startY = e.clientY;
@@ -372,10 +442,16 @@ function setupPanelDragAndPin(panel, handle, pinBtn, key) {
     panel.style.top = c.top + 'px';
   });
 
-  document.addEventListener('mouseup', () => {
+  document.addEventListener('mouseup', (e) => {
     if (!dragging) return;
     dragging = false;
     panel.classList.remove('ttm-panel-dragging');
+    // Бросили у края экрана — прилипает доком к этому краю
+    if (dockBtn) {
+      const edge = 28;
+      if (e.clientX <= edge) { applyDock('left'); return; }
+      if (e.clientX >= window.innerWidth - edge) { applyDock('right'); return; }
+    }
     const left = parseInt(panel.style.left, 10);
     const top = parseInt(panel.style.top, 10);
     if (!isNaN(left) && !isNaN(top)) {
@@ -387,6 +463,7 @@ function setupPanelDragAndPin(panel, handle, pinBtn, key) {
   });
 
   window.addEventListener('resize', () => {
+    if (dockSide) return; // док и так привязан к краю и растянут по высоте
     if (panel.style.left && panel.style.top) {
       applyPos({ left: parseInt(panel.style.left, 10), top: parseInt(panel.style.top, 10) });
     }
@@ -689,6 +766,19 @@ function createPanel() {
     }
     .ttm-preview-pre::-webkit-scrollbar{width:5px}
     .ttm-preview-pre::-webkit-scrollbar-thumb{background:rgba(var(--c-accent-rgb,16,185,129),0.35);border-radius:999px}
+    .ttm-preview-append{padding:8px 11px 10px;border-top:1px dashed rgba(var(--c-accent-rgb,16,185,129),0.3);background:rgba(var(--c-accent-rgb,16,185,129),0.045)}
+    .ttm-preview-append label{display:block;font-size:10.5px;font-weight:700;color:#cbd5e1;margin-bottom:5px;cursor:default}
+    .ttm-preview-append label span{font-weight:400;color:rgba(148,163,184,0.75)}
+    .ttm-preview-append textarea{
+      width:100%;min-height:44px;resize:vertical;background:rgba(24,27,32,0.8);
+      border:1px solid rgba(255,255,255,0.11);border-radius:9px;padding:7px 10px;
+      color:#f8fafc;font-size:12px;font-family:inherit;line-height:1.4;
+      transition:border-color 0.16s ease,box-shadow 0.16s ease;
+    }
+    .ttm-preview-append textarea:focus{outline:none;border-color:var(--c-accent);box-shadow:0 0 0 3px rgba(var(--c-accent-rgb),0.2)}
+    .ttm-panel-docked{box-shadow:0 0 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.08) !important}
+    .ttm-btn-pin.docked{background:rgba(91,141,239,0.28);border-color:#5b8def;color:#9db8f5}
+    .ttm-btn-pin.docked:hover{background:rgba(91,141,239,0.4);border-color:#5b8def;color:#c5d5f8}
   `;
 
   const floatPanel = document.createElement('div');
@@ -803,7 +893,8 @@ const CALLS_FIELD_IDS = [
   'ticket', 'name', 'org', 'callerphone', 'info', 'issue', 'phoneproblem', 'address',
   'identifier', 'issuetime', 'schedule', 'pbxcheck',
   'tacheck', 'vats', 'reboot', 'power', 'entry-comment',
-  'phone1', 'name1', 'ext1', 'phone2', 'name2', 'ext2', 'phone3', 'name3', 'ext3'
+  'phone1', 'name1', 'ext1', 'phone2', 'name2', 'ext2', 'phone3', 'name3', 'ext3',
+  'append'
 ];
 
 // Карта "город → регион" — только для справочной подсказки самому оператору
@@ -1295,6 +1386,8 @@ function createCallsPanel() {
     #ttm-calls-panel[data-density="compact"] .ttm-preview-card{margin-bottom:8px}
     #ttm-calls-panel[data-density="compact"] .ttm-preview-head{padding:6px 9px;font-size:11.5px}
     #ttm-calls-panel[data-density="compact"] .ttm-preview-pre{font-size:11px;padding:7px 9px;max-height:160px}
+    #ttm-calls-panel[data-density="compact"] .ttm-preview-append{padding:6px 9px 8px}
+    #ttm-calls-panel[data-density="compact"] .ttm-preview-append textarea{min-height:36px;font-size:11.5px;padding:5px 8px}
     #ttm-calls-panel[data-density="compact"] .ttm-qchip{padding:3px 9px;font-size:11.5px}
     #ttm-calls-panel[data-density="compact"] .ttm-yn button{padding:2px 8px;font-size:11px}
     #ttm-calls-panel[data-density="compact"] .ttm-ready{font-size:11.5px;margin:0 2px 8px}
@@ -1355,6 +1448,7 @@ function createCallsPanel() {
       </div>
       <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
         <button type="button" class="ttm-layout-btn" id="cf-layout-toggle" title="Вид формы: одной формой или по шагам">Шаги</button>
+        <button type="button" class="ttm-btn-pin" id="cf-dock-calls" title="Док-режим: прикрепить к краю экрана на всю высоту (или просто перетащи панель к краю)">🧲</button>
         <button type="button" class="ttm-btn-pin" id="cf-pin-calls" title="Закрепить панель поверх ТТМ">📌</button>
         <button type="button" class="ttm-btn-settings" id="cf-settings-toggle" title="Настройки функций" style="width:28px;height:28px;">⚙️</button>
         <button class="ttm-calls-close" id="ttm-calls-close" title="Закрыть">✕</button>
@@ -1457,7 +1551,7 @@ function createCallsPanel() {
           </div>
 
           <div class="ttm-calls-field ttm-calls-hide-entry" data-wz="1">
-            <label>ИНН / ЛС / Логин / ПП / Договор</label>
+            <label>ИНН / ЛС / Логин / ПП / Договор / IP</label>
             <input type="text" id="cf-identifier">
             <div id="cf-org-hint" class="ttm-org-hint"></div>
           </div>
@@ -1575,6 +1669,10 @@ function createCallsPanel() {
             <button type="button" class="ttm-preview-copy" id="cf-preview-copy" title="Скопировать текст комментария">📋</button>
           </div>
           <pre class="ttm-preview-pre" id="cf-preview-text"></pre>
+          <div class="ttm-preview-append">
+            <label for="cf-append">✍️ Дописать в комментарий <span>— свой текст в конец, шаблон выше не стирается</span></label>
+            <textarea id="cf-append" rows="2" placeholder="Что добавить в конец комментария…"></textarea>
+          </div>
         </div>
 
         <div class="ttm-ready ttm-calls-hide-entry" id="cf-ready" data-wz="3"></div>
@@ -1633,7 +1731,7 @@ function createCallsPanel() {
     </div>
   `;
   document.body.appendChild(panel);
-  setupPanelDragAndPin(panel, panel.querySelector('.ttm-calls-header'), document.getElementById('cf-pin-calls'), 'calls');
+  setupPanelDragAndPin(panel, panel.querySelector('.ttm-calls-header'), document.getElementById('cf-pin-calls'), 'calls', document.getElementById('cf-dock-calls'));
 
   // Сворачивание/разворачивание живого предпросмотра комментария (запоминаем в localStorage)
   const previewPre = document.getElementById('cf-preview-text');
@@ -1977,12 +2075,15 @@ function callsApplyVisibility() {
 function callsUpdatePreview() {
   const pre = document.getElementById('cf-preview-text');
   if (!pre) return;
-  const text = callsBuildCopyText();
-  pre.textContent = text;
+  const values = callsGetValues();
+  const full = ttmBuildCallText(values, ttmMacroPhoneNo7);
+  const extra = (values.append || '').trim();
+  // В предпросмотре — только текст шаблона (он неудаляемый), дописка живёт в своём поле ниже
+  pre.textContent = extra ? ttmBuildCallText({ ...values, append: '' }, ttmMacroPhoneNo7) : full;
   const meta = document.getElementById('cf-preview-meta');
   if (meta) {
-    const linesCount = text ? text.split('\n').length : 0;
-    meta.textContent = `${linesCount} стр. · ${text.length} симв.`;
+    const linesCount = full ? full.split('\n').length : 0;
+    meta.textContent = `${linesCount} стр. · ${full.length} симв.${extra ? ' · + дописка' : ''}`;
   }
   callsUpdateSmartState();
 }

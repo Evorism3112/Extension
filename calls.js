@@ -5,7 +5,8 @@ const FIELD_IDS = [
   'ticket', 'name', 'org', 'callerphone', 'info', 'issue', 'phoneproblem', 'address',
   'identifier', 'issuetime', 'schedule', 'pbxcheck',
   'tacheck', 'vats', 'reboot', 'power', 'entry-comment',
-  'phone1', 'name1', 'ext1', 'phone2', 'name2', 'ext2', 'phone3', 'name3', 'ext3'
+  'phone1', 'name1', 'ext1', 'phone2', 'name2', 'ext2', 'phone3', 'name3', 'ext3',
+  'append'
 ];
 
 function getFormValues() {
@@ -124,12 +125,15 @@ function applyFieldVisibility() {
 function updatePreview() {
   const pre = document.getElementById('preview-text');
   if (!pre) return;
-  const text = buildCopyText();
-  pre.textContent = text;
+  const values = getFormValues();
+  const full = ttmBuildCallText(values);
+  const extra = (values.append || '').trim();
+  // В предпросмотре — только текст шаблона (он неудаляемый), дописка живёт в своём поле ниже
+  pre.textContent = extra ? ttmBuildCallText({ ...values, append: '' }) : full;
   const meta = document.getElementById('preview-meta');
   if (meta) {
-    const lines = text ? text.split('\n').length : 0;
-    meta.textContent = `${lines} стр. · ${text.length} симв.`;
+    const lines = full ? full.split('\n').length : 0;
+    meta.textContent = `${lines} стр. · ${full.length} симв.${extra ? ' · + дописка' : ''}`;
   }
 }
 

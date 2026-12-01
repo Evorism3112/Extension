@@ -342,6 +342,20 @@
     color: #cbd5e1;
     white-space: pre-wrap;
   }
+  .preview-append {
+    padding: 10px 12px 12px;
+    border-top: 1px dashed rgba(var(--c-accent-rgb), 0.3);
+    background: rgba(var(--c-accent-rgb), 0.045);
+  }
+  .preview-append label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #cbd5e1;
+    margin-bottom: 6px;
+  }
+  .preview-append label span { font-weight: 400; color: rgba(148, 163, 184, 0.75); }
+  .preview-append textarea { width: 100%; min-height: 48px; }
 </style>
 </head>
 <body data-template="internet">
@@ -416,7 +430,7 @@
         <input type="text" id="f-entry-comment">
       </div>
       <div class="field hide-entry">
-        <label>ИНН / ЛС / Логин / ПП / Договор</label>
+        <label>ИНН / ЛС / Логин / ПП / Договор / IP</label>
         <input type="text" id="f-identifier">
         <div id="f-org-hint" class="ttm-org-hint"></div>
       </div>
@@ -495,6 +509,10 @@
         <span class="preview-meta" id="preview-meta"></span>
       </div>
       <pre class="preview-pre" id="preview-text"></pre>
+      <div class="preview-append">
+        <label for="f-append">✍️ Дописать в комментарий <span>— свой текст в конец, шаблон выше не стирается</span></label>
+        <textarea id="f-append" rows="2" placeholder="Что добавить в конец комментария…"></textarea>
+      </div>
     </div>
 
     <div class="btn-row">
