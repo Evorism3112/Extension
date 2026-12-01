@@ -1448,6 +1448,35 @@ async function lookupOrganization(query) {
   }
 }
 
+// ============ Терминация услуги (BPE + порт) из MRTG ============
+// Content script не может сходить на mrtg.ip.rt.ru со страницы ТТМ (CORS), поэтому ходим из фона
+// с cookies корпоративной сессии. Кэш на 10 минут — терминация меняется редко
+const TERM_CACHE_TTL = 10 * 60 * 1000;
+
+async function lookupTermination(url) {
+  let q = '';
+  try { q = new URL(url).searchParams.get('q') || ''; } catch (e) { q = ''; }
+  if (!q) return { status: 'notfound' };
+
+  const { termLookupCache = {} } = await chrome.storage.local.get({ termLookupCache: {} });
+  const cached = termLookupCache[q];
+  if (cached && Date.now() - cached.at < TERM_CACHE_TTL) return { status: 'ok', terms: cached.terms, cached: true };
+
+  try {
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) return { status: 'error', message: `MRTG HTTP ${res.status}` };
+    const html = await res.text();
+    const terms = ttmParseMrtgTermination(html);
+    const result = { terms, at: Date.now() };
+    const entries = Object.entries({ ...termLookupCache, [q]: result })
+      .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 200);
+    chrome.storage.local.set({ termLookupCache: Object.fromEntries(entries) });
+    return { status: 'ok', terms };
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+}
+
 // ============ Горячие клавиши ============
 
 chrome.commands.onCommand.addListener((command) => {
@@ -1493,6 +1522,12 @@ function handleRuntimeMessage(request, sender, sendResponse) {
   }
   if (request.action === 'lookupOrg') {
     lookupOrganization(request.query || '')
+      .then(sendResponse)
+      .catch((err) => sendResponse({ status: 'error', message: err.message }));
+    return true;
+  }
+  if (request.action === 'lookupTermination') {
+    lookupTermination(request.url || '')
       .then(sendResponse)
       .catch((err) => sendResponse({ status: 'error', message: err.message }));
     return true;

@@ -430,6 +430,50 @@ function renderTasks() {
   if (closeHint) closeHint.addEventListener('click', () => { STATE.hintVisible = false; renderView(); });
 }
 
+/* ================= Мок непринятого задания: ⋮ → «Добавить комментарий» → форма с файлом ================= */
+// Расширение кладёт файл в эту форму, ничего не подтверждая; имя файла появляется в списке формы
+document.addEventListener('click', (e) => {
+  const menuBtn = e.target.closest('#ttm-stand-menu-btn');
+  if (menuBtn) {
+    e.stopPropagation();
+    let ov = document.querySelector('.cdk-overlay-container');
+    if (!ov) { ov = document.createElement('div'); ov.className = 'cdk-overlay-container'; document.body.appendChild(ov); }
+    ov.querySelectorAll('.ttm-stand-menu').forEach(m => m.remove());
+    const r = menuBtn.getBoundingClientRect();
+    const menu = document.createElement('div');
+    menu.className = 'mat-menu-panel ttm-stand-menu';
+    menu.style.cssText = `position:fixed;left:${r.left - 140}px;top:${r.bottom + 4}px;z-index:1000005;background:#262b33;border:1px solid #3a404b;border-radius:8px;padding:4px;min-width:180px;box-shadow:0 8px 24px rgba(0,0,0,0.5);`;
+    menu.innerHTML = '<button type="button" class="mat-menu-item" style="display:block;width:100%;text-align:left;background:none;border:none;color:#e6e8eb;padding:8px 10px;font-size:13px;cursor:pointer;">Добавить комментарий</button>' +
+      '<button type="button" class="mat-menu-item" data-cancel="1" style="display:block;width:100%;text-align:left;background:none;border:none;color:#98a1ac;padding:8px 10px;font-size:13px;cursor:pointer;">Отмена</button>';
+    ov.appendChild(menu);
+    return;
+  }
+  const item = e.target.closest('.ttm-stand-menu .mat-menu-item');
+  if (item) {
+    const menu = item.closest('.ttm-stand-menu');
+    menu.remove();
+    if (item.dataset.cancel) return;
+    const card = document.querySelector('.task-card[data-qa-id$="-tasks-19-0"]');
+    if (!card || card.querySelector('.ttm-stand-comment-form')) return;
+    const form = document.createElement('div');
+    form.className = 'ttm-stand-comment-form';
+    form.style.cssText = 'margin-top:10px;padding:10px;border:1px solid #3a404b;border-radius:8px;background:#20242b;display:flex;flex-direction:column;gap:8px;';
+    form.innerHTML = '<textarea placeholder="Комментарий (пишешь сам)" style="min-height:60px;background:#1b1e23;border:1px solid #3a404b;border-radius:6px;color:#e6e8eb;padding:6px;font-size:13px;"></textarea>' +
+      '<input type="file" multiple>' +
+      '<div class="ttm-stand-file-list" style="font-size:12px;color:#9fd1b0;"></div>' +
+      '<button type="button" style="align-self:flex-start;">Добавить</button>';
+    form.querySelector('input[type="file"]').addEventListener('change', (ev) => {
+      form.querySelector('.ttm-stand-file-list').textContent = Array.from(ev.target.files).map(f => '📎 ' + f.name).join(', ');
+    });
+    card.querySelector('.incident-card').appendChild(form);
+    return;
+  }
+  if (e.target.closest('#ttm-stand-pickup')) {
+    e.target.textContent = 'СТЕНД: принятие не нажималось расширением — проверь, что кнопка осталась нетронутой';
+    e.target.disabled = true;
+  }
+});
+
 /* ================= Вид: карточка тикета ================= */
 function renderTicket(id) {
   const tk = STATE.tickets[id];
@@ -482,6 +526,17 @@ function renderTicket(id) {
           </mat-list>
         </div>
         ${cards}
+        <div class="task-card" data-qa-id="ticket-${esc(id)}-tasks-19-0">
+          <div class="incident-card" data-qa-id="ticket-${esc(id)}-tasks-19-0-card">
+            <div class="task-top">
+              <span class="task__task-number">${esc(id)}-02-01</span>
+              <span class="task__type-name" data-qa-id="ticket-${esc(id)}-tasks-19-0-header-type-name">Ожидание провайдера (не принято)</span>
+              <button type="button" data-qa-id="task-action-menu-open-btn" id="ttm-stand-menu-btn" title="Меню задания" style="margin-left:auto;background:none;border:none;color:#6a7280;font-size:16px;cursor:pointer;">⋮</button>
+            </div>
+            <div class="task-meta"><span>Исполнитель не назначен</span><span>В очереди</span></div>
+            <button type="button" data-qa-id="ticket-${esc(id)}-tasks-19-0-pick-up-btn" id="ttm-stand-pickup" style="margin-top:8px;">ПРИНЯТЬ В РАБОТУ</button>
+          </div>
+        </div>
       </div>
       <div>
         <div class="card">
@@ -490,6 +545,12 @@ function renderTicket(id) {
             <small style="display:block;font-size:11.5px;color:#9aa1ab;font-weight:600;">Куратор</small>
             <p style="margin:2px 0 0;font-size:14px;font-weight:600;">${esc(tk.curator)}</p>
           </div>
+        </div>
+        <div class="card">
+          <p class="sidebar-title">Внешние системы</p>
+          <mat-list class="mat-list mat-list-base">
+            <mat-list-item class="mat-list-item"><span class="mat-list-text"><small class="mat-line">Информация о трафике MRTG</small><a target="_blank" class="mat-line" href="http://localhost:8765/mrtg-test.html?q=20-278408|324803" data-qa-id="ticket-${esc(id)}-sidebar-panel-external-systems-block-mrtg-link"><u>MRTG</u></a></span></mat-list-item>
+          </mat-list>
         </div>
         <div class="card">
           <p class="sidebar-title">Клиент</p>

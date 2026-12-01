@@ -1,0 +1,163 @@
+html,body { height: 100%;margin: 0px;padding: 0px; }
+body {
+        background: #FFFFFF;
+/*        background-image: url("/bg.gif");*/
+        color: #000000;
+        font-family: BitStream Vera Sans, Verdana, Arial, Helvetica, sans-serif;
+        font-size: 13px;
+        font-weight: normal;
+	padding-left: 10px;
+	padding-right: 10px;
+}
+a, a:active { text-decoration: none; color: #055; }
+a:visited { text-decoration: none; color: #333; }
+a:hover { text-decoration: underline; color: #333; }
+a.clrhref, a.clrhref:active { text-decoration: none; color: #077; }
+a.clrhref:visited { text-decoration: none; color: #077; }
+a.clrhref:hover { text-decoration: underline; color: #077; }
+
+hr {height: 2px; border: medium none; color:  #DFDFDF; background-color:#DFDFDF; margin: 2px 0px 2px 0px;}
+table {
+  border: 0px; /* border="0" */
+  border-collapse: collapse; /* cellspacing="0" */
+}
+table th {
+  padding-left: 15px;
+  padding-right: 15px;
+}
+table.grid { text-align:center;}
+table.grid th        { border-top: 1px solid #999999; border-right: 1px solid #999999;  border-left: 1px solid  #999999; color: #CCD4F5; background: #00802B; }
+table.grid th.top    { border-bottom: 0px;  border-top: 1px solid #999999; border-right: 1px solid #999999;  border-left: 1px solid  #999999; color: #CCD4F5; background: #00802B; }
+table.grid th.bottom { border-bottom: 1px solid #999999;  border-top: 0px; border-right: 1px solid #999999;  border-left: 1px solid  #999999; color: #CCD4F5; background: #00802B; text-align: left; }
+table.grid tr:nth-child(odd) { background-color: #ddd; }
+table.grid td { border-right: 1px solid #CCC; border-top: 1px solid #DDD; text-decoration: none; color: #000; padding-top: 5px; padding-bottom: 5px; }
+table.grid td.ifname { border-right: 1px solid #CCC; border-top: 1px solid #DDD; text-decoration: none; color: #000; white-space: nowrap; padding-right: 10px; padding-left: 10px; text-align: left; }
+table.grid td.descr { border-right: 1px solid #CCC; border-top: 1px solid #DDD; text-decoration: none; color: #000; white-space: nowrap; padding-right: 10px; padding-left: 10px; text-align: left; }
+
+table.smallgrid {text-align:center;}
+table.smallgrid th {border:1px solid #999999;  color: #CCD4F5; background:#00802B; font-size: 75%; }
+table.smallgrid td {border-right: 1px solid #CCC; border-top: 1px solid #DDD; text-decoration: none; color: #777777; font-size: 80%; }
+
+table.listgrid {text-align:center;}
+table.listgrid th {border:1px solid #999999;  color: #CCD4F5; background:#00802B; font-size: 100%; }
+table.listgrid td {border-right: 1px solid #CCC; border-top: 1px solid #DDD; text-decoration: none; color: #777777; font-size: 80%; }
+
+table.greengrid {text-align:center;}
+table.greengrid th {border:1px solid #0F0; color: #CCD4F5; background:#00802B; font-size: 100%; }
+table.greengrid td {border: 1px solid #0F0; word-warp:break-word; text-decoration: none; color: #111; font-size: 80%; background: repeating-linear-gradient( 135deg, #cdffc2, #cdffc2 10px, #efffe0 10px, #efffe0 20px ); }
+table.greengrid td.nonstriped {border-right: 1px solid #0F0; border-top: 1px solid #0F0; border-bottom: 1px solid #0F0; border-left: 1px solid #0F0; text-decoration: none; color: #111; font-size: 80%; background:#FFFFFF; word-warp:break-word; }
+table.greengrid td.biggerfont {border: 1px solid #0F0; word-warp:break-word; text-decoration: none; color: #111; font-size: 120%; background: repeating-linear-gradient( 135deg, #cdffc2, #cdffc2 10px, #efffe0 10px, #efffe0 20px ); padding-right: 20px; }
+
+.tr1 { background-color: #DDDDDD;}
+.tr2 { background-color: #FFFFFF;}
+.tr3 { background-color: #FF99FF; font-weight: bold; }
+.tr4 { background-color: #FF99FF; display: none; }
+.tr4 { background-color: #FF99FF; }
+.tr4_visible { background-color: #FF99FF; display: table-row; }
+.tr5 { visibility: collapse; background-color: #FF99FF; }
+
+.bluebold { font-weight: bold; color: #333399; }
+
+.rtrmatch1 { background-color: #DDDDDD; }
+.rtrmatch2 { background-color: #FFFFFF; }
+.rtrdiff1   { background-color: #FF99FF; }
+
+.rtr_bregular { font-weight: bold; }
+.rtr_bgreen   { font-weight: bold; color: #336600; }
+.rtr_bred     { font-weight: bold; color: #993333; }
+.rtr_regular { }
+.rtr_green   { font-weight: bold; color: #336600; }
+.rtr_red     { font-weight: bold; color: #993333; }
+
+.diff_pfxl { font-weight: bold; color: #333366; }
+.diff_rm  { color: #993333; }
+.diff_add { color: #336633; }
+
+.underlined { text-decoration: underline; }
+.td1 { background-color: #FF6666;}
+.td2 { background-color: #F0E68C;}
+.menuold { border: 1px solid gray; }
+
+.menu { border: 0px;}
+
+.menu td {
+  padding-left: 20px;
+  padding-right: 20px;
+  background: #EEEEEE;
+}
+.toprow {
+  border-top: 1px solid gray;
+  border-right: 1px solid gray;
+  border-left: 1px solid gray;
+  background-color: #00802B
+}
+.middlerow {
+  border-top: 0px;
+  border-right: 1px solid gray;
+  border-left: 1px solid gray;
+}
+.bottomrow {
+  border-right: 1px solid gray;
+  border-left: 1px solid gray;
+  border-bottom: 1px solid gray;
+}
+.noborders {
+  border: 0px;
+}
+.wrappedtext {
+  word-break: normal;
+}
+
+.wrap {
+    width: 352px;
+}
+
+.inner_table {
+    height: 100px;
+    overflow-y: auto;
+}
+
+.wrap1 table {
+    width: 300px;
+    table-layout: fixed;
+}
+
+div.prefixlist {
+    overflow: auto;
+    visibility: hidden;
+    margin-left: -125px;
+    position: absolute;
+    top: 50px;
+    left: 100px;
+    width: 250px;
+    font-size: 20px;
+}
+
+.show_v1 { text-decoration: underline; color: #000000; }
+.show_i1 { text-decoration: underline; color: #777777; }
+.show_v { text-decoration: underline; color: #0000FF; }
+.show_i { text-decoration: underline; color: #775555; }
+.tr_v { display: table-row; }
+.tr_i { display: none; }
+
+.ripebox {
+    position: relative;
+    text-align: left;
+    width: 400px;
+    padding: 10px;
+    border: solid 1px;
+    word-break: normal;
+}
+
+.ripepre {
+    white-space: pre-wrap;       /* css-3 */
+    white-space: -moz-pre-wrap;  /* Mozilla, since 1999 */
+    white-space: -pre-wrap;      /* Opera 4-6 */
+    white-space: -o-pre-wrap;    /* Opera 7 */
+    word-wrap: break-word;       /* Internet Explorer 5.5+ */
+}
+
+input[name="tosearch"] {
+    width: 200px;
+}
+
