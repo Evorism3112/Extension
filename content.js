@@ -4300,22 +4300,16 @@ function ensureTerminationChip() {
   if (chip && chip.dataset.url === url) return; // уже показываем терминацию этого тикета
 
   if (!chip) {
-    chip = document.createElement('button');
-    chip.type = 'button';
+    chip = document.createElement('span');
     chip.className = 'ttm-term-toolbar-btn';
-    chip.style.cssText = 'display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;margin-left:2px;' +
+    chip.style.cssText = 'display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px;margin-left:2px;' +
       'border-radius:999px;border:1px solid rgba(91,141,239,0.45);background:rgba(91,141,239,0.14);color:#c5d5f8;' +
-      'font:600 11.5px "Segoe UI",Inter,Arial,sans-serif;cursor:pointer;white-space:nowrap;max-width:280px;overflow:hidden;text-overflow:ellipsis;';
-    chip.addEventListener('click', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      chrome.runtime.sendMessage({ action: 'openTicketTab', url: chip.dataset.url }).catch(() => window.open(chip.dataset.url, '_blank'));
-    });
+      'font:600 11.5px "Segoe UI",Inter,Arial,sans-serif;white-space:nowrap;max-width:340px;overflow:hidden;';
     container.appendChild(chip);
   }
   chip.dataset.url = url;
   chip.textContent = '🔚 терминация…';
-  chip.title = 'Терминация услуги (MRTG): BPE и порт. Клик — открыть MRTG';
+  chip.title = 'Терминация услуги (MRTG): BPE и порт';
 
   chrome.runtime.sendMessage({ action: 'lookupTermination', url }).then((res) => {
     if (!chip.isConnected || chip.dataset.url !== url) return;
@@ -4334,52 +4328,77 @@ function ensureTerminationChip() {
       }
       return;
     }
-    const short = (r) => r.split('.')[0];
-    chip.textContent = `🔚 ${short(terms[0].router)} · ${terms[0].iface}` + (terms.length > 1 ? ` +${terms.length - 1}` : '');
-    chip.title = 'Терминация (MRTG), клик — открыть:\n' +
-      terms.map(t => `${t.router} [${t.iface}]${t.descr ? ' — ' + t.descr : ''}`).join('\n');
+    ttmRenderTermChip(chip, terms, res && res.source);
   }).catch(() => {
     if (chip.isConnected && chip.dataset.url === url) chip.textContent = '🔚 терминация: нет связи';
   });
 }
 
-// ============ Чип Grafana рядом с чипом терминации ============
-// В «Внешних системах» ссылка Grafana стоит рядом с MRTG, и в шапке дашборда пишутся те же
-// BPE и порт («… IP_VPN_WZ m7-bpe6.msk.ip.rostelecom.ru [ae6.6947]»). Сам дашборд — JS-приложение,
-// сырым запросом его не разобрать, поэтому чип просто открывает мониторинг этого заказа
-function ensureGrafanaChip() {
-  if (!isTtmSite() || !FEATURE_FLAGS.toolbarButtons) return;
+// Чип терминации: BPE и порт — отдельные кнопки, клик по каждой копирует её текст;
+// 🔚 открывает MRTG, «+N» листает терминации (копируется та, что показана сейчас)
+function ttmRenderTermChip(chip, terms, source) {
+  const short = (r) => r.split('.')[0];
+  const idx = Math.min(chip._termIdx || 0, terms.length - 1);
+  chip._termIdx = idx;
+  const t = terms[idx];
+  chip.innerHTML = '';
+  chip.title = `Терминация (${source || 'MRTG'}):\n` +
+    terms.map(x => `${x.router} [${x.iface}]${x.descr ? ' — ' + x.descr : ''}`).join('\n') +
+    '\nКлик по BPE или порту — копировать · 🔚 — открыть MRTG';
 
-  const container = document.querySelector('.quick-access__button-list');
-  if (!container) return;
-  const links = Array.from(document.querySelectorAll('a[href*="grafana.oss-rep.rt.ru"]'));
-  const link = links.find(a => /мониторинг\s+grafana/i.test((a.closest('mat-list-item') || {}).textContent || ''))
-    || links.find(a => !/equipment-state-link/.test(a.getAttribute('data-qa-id') || ''))
-    || links[0];
-  let chip = container.querySelector('.ttm-grafana-toolbar-btn');
-  if (!link || !link.href) {
-    if (chip) chip.remove();
-    return;
-  }
-  if (chip && chip.dataset.url === link.href) return;
-  if (!chip) {
-    chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'ttm-grafana-toolbar-btn';
-    chip.style.cssText = 'display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;margin-left:2px;' +
-      'border-radius:999px;border:1px solid rgba(90,169,119,0.45);background:rgba(90,169,119,0.14);color:#b8e0c6;' +
-      'font:600 11.5px "Segoe UI",Inter,Arial,sans-serif;cursor:pointer;white-space:nowrap;';
-    chip.textContent = '📈 Grafana';
-    chip.title = 'Grafana: BPE и порт в шапке дашборда (те же, что в MRTG). Клик — открыть мониторинг заказа';
-    chip.addEventListener('click', (e) => {
+  const mk = (text, title, bg, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.title = title;
+    b.style.cssText = 'border:none;background:' + bg + ';color:inherit;font:600 11.5px "Segoe UI",Inter,Arial,sans-serif;' +
+      'border-radius:6px;padding:1px 6px;cursor:pointer;white-space:nowrap;';
+    b.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      chrome.runtime.sendMessage({ action: 'openTicketTab', url: chip.dataset.url }).catch(() => window.open(chip.dataset.url, '_blank'));
+      onClick(b);
     });
-    container.appendChild(chip);
+    chip.appendChild(b);
+    return b;
+  };
+  const copyWithFeedback = (b, value) => {
+    navigator.clipboard.writeText(value).then(() => {
+      const old = b.textContent;
+      b.textContent = '✓';
+      setTimeout(() => { if (b.isConnected) b.textContent = old; }, 900);
+    }).catch(() => ttmMacroToast('⚠️ Не удалось скопировать в буфер', true));
+  };
+
+  mk('🔚', 'Открыть MRTG', 'transparent', () => {
+    chrome.runtime.sendMessage({ action: 'openTicketTab', url: chip.dataset.url }).catch(() => window.open(chip.dataset.url, '_blank'));
+  });
+  mk(short(t.router), `Клик — скопировать BPE: ${short(t.router)} (полностью: ${t.router})`, 'rgba(91,141,239,0.22)',
+    (b) => copyWithFeedback(b, short(t.router)));
+  const sep = document.createElement('span');
+  sep.textContent = '·';
+  sep.style.opacity = '0.6';
+  chip.appendChild(sep);
+  const portBtn = mk(t.iface, `Клик — скопировать порт: ${t.iface}`, 'rgba(90,169,119,0.22)',
+    (b) => copyWithFeedback(b, t.iface));
+  portBtn.style.color = '#b8e0c6';
+  if (terms.length > 1) {
+    mk(`+${terms.length - 1}`, 'Показать следующую терминацию', 'rgba(255,255,255,0.10)', () => {
+      chip._termIdx = (idx + 1) % terms.length;
+      ttmRenderTermChip(chip, terms, source);
+    });
   }
-  chip.dataset.url = link.href;
 }
+
+// Вкладка MRTG/Grafana разобрала терминацию (term.js) — чип на ТТМ обновляется сам, без перезагрузки
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local' || !changes.termByQuery) return;
+  const chip = document.querySelector('.ttm-term-toolbar-btn');
+  if (!chip || !chip.dataset.url) return;
+  let q = '';
+  try { q = new URL(chip.dataset.url).searchParams.get('q') || ''; } catch (e) { q = ''; }
+  const rec = (changes.termByQuery.newValue || {})[q];
+  if (rec && rec.terms && rec.terms.length) ttmRenderTermChip(chip, rec.terms, rec.source);
+});
 
 function isTicketDetailPage() {
   return !!document.querySelector('.task-card .incident-card');
@@ -5787,7 +5806,7 @@ if (isTtmSite()) {
     lastContentRenderAt = Date.now();
     setTimeout(() => runScan(), 1000);
     setTimeout(syncAuthToken, 1500);
-    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); ensureGrafanaChip(); updateLiveStatusIndicator(); }, 1200);
+    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); updateLiveStatusIndicator(); }, 1200);
 
     if (awaitingNewTicketRegistration) {
       awaitingNewTicketRegistration = false;
@@ -5876,7 +5895,6 @@ function refreshToolbarButtons() {
   ensureMuteToolbarButton();
   ensureToolbarBellButton();
   ensureTerminationChip();
-  ensureGrafanaChip();
   updateToolbarBellBadge();
   ensureToolbarCallButton();
   ensureToolbarSettingsButton();
@@ -5972,7 +5990,7 @@ if (isTtmSite()) {
 
 function init() {
   createPanel(); // сама подгружает и рисует уже сохранённый журнал — новый скан НЕ запускается
-  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); ensureGrafanaChip(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
+  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
   updateLiveStatusIndicator();
   domObserver.observe(document.body, { childList: true, subtree: true });
   syncAuthToken();

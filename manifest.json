@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Мониторинг ТТМ (Панченко Е.И.)",
-  "version": "2.19.1",
-  "version_name": "v 2.19.1",
+  "version": "2.20.1",
+  "version_name": "v 2.20.1",
   "description": "Автосбор и звуковое оповещение о задачах ТТМ с автофильтром.",
   "permissions": [
     "storage",
@@ -61,6 +61,20 @@
         "dataport.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://mrtg.ip.rt.ru/*",
+        "https://grafana.oss-rep.rt.ru/*",
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "shared.js",
+        "term.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "background": {

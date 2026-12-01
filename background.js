@@ -1452,13 +1452,19 @@ async function lookupOrganization(query) {
 // Content script не может сходить на mrtg.ip.rt.ru со страницы ТТМ (CORS), поэтому ходим из фона
 // с cookies корпоративной сессии. Кэш на 10 минут — терминация меняется редко
 const TERM_CACHE_TTL = 10 * 60 * 1000;
+// Терминация, разобранная на самой вкладке MRTG/Grafana (term.js), живёт дольше: она из сессии пользователя
+const TERM_TAB_TTL = 6 * 60 * 60 * 1000;
 
 async function lookupTermination(url) {
   let q = '';
   try { q = new URL(url).searchParams.get('q') || ''; } catch (e) { q = ''; }
   if (!q) return { status: 'notfound' };
 
-  const { termLookupCache = {} } = await chrome.storage.local.get({ termLookupCache: {} });
+  const { termLookupCache = {}, termByQuery = {} } = await chrome.storage.local.get({ termLookupCache: {}, termByQuery: {} });
+  const tab = termByQuery[q];
+  if (tab && tab.terms && tab.terms.length && Date.now() - tab.at < TERM_TAB_TTL) {
+    return { status: 'ok', terms: tab.terms, source: tab.source };
+  }
   const cached = termLookupCache[q];
   if (cached && cached.terms && cached.terms.length && Date.now() - cached.at < TERM_CACHE_TTL) {
     return { status: 'ok', terms: cached.terms, cached: true };
