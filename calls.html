@@ -165,9 +165,11 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 11px 14px;
+    align-items: end; /* поля ввода на одной линии, даже если подпись перенеслась */
   }
   .field { display: flex; flex-direction: column; gap: 5px; }
   .field.full { grid-column: 1 / -1; }
+  .subaddr { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
   .tpl-card {
     grid-column: 1 / -1;
     border-radius: 12px;
@@ -435,8 +437,16 @@
         <div id="f-org-hint" class="ttm-org-hint"></div>
       </div>
       <div class="field hide-entry">
-        <label>Адрес предоставления услуги</label>
+        <label><span id="f-address-label">Адрес предоставления услуги</span><span id="f-add-address" style="cursor:pointer;color:var(--c-accent);font-weight:bold;margin-left:6px;">＋</span></label>
         <input type="text" id="f-address">
+        <div id="f-address-2" class="subaddr" style="display:none;">
+          <label id="f-address2-label">Второй адрес</label>
+          <input type="text" id="f-address2">
+        </div>
+        <div id="f-address-3" class="subaddr" style="display:none;">
+          <label>Третий адрес</label>
+          <input type="text" id="f-address3">
+        </div>
       </div>
       <div class="field hide-entry">
         <label>Суть проблемы</label>
@@ -474,7 +484,7 @@
         <input type="text" id="f-schedule">
       </div>
       <div class="field hide-entry">
-        <label>Электропитание на объекте (ЭП)</label>
+        <label title="Электропитание на объекте (ЭП)">Электропитание</label>
         <input type="text" id="f-power">
       </div>
 
@@ -489,7 +499,7 @@
       <div class="tpl-card tpl-card-phone cat-phone">
         <div class="tpl-card-head" style="color:#9db8f5;">☎️ Шаблон: Телефония</div>
         <div class="field">
-          <label>Наличие Мини АТС и её проверка/перезагрузка</label>
+          <label title="Наличие Мини АТС и её проверка/перезагрузка">Мини АТС: проверка/перезагрузка</label>
           <input type="text" id="f-pbxcheck">
         </div>
         <div class="field">
@@ -497,7 +507,7 @@
           <input type="text" id="f-tacheck">
         </div>
         <div class="field">
-          <label>Принадлежность номера к ВАТС</label>
+          <label title="Принадлежность номера к ВАТС">Принадлежность ВАТС</label>
           <input type="text" id="f-vats">
         </div>
       </div>

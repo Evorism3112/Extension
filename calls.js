@@ -3,6 +3,7 @@
 
 const FIELD_IDS = [
   'ticket', 'name', 'org', 'callerphone', 'info', 'issue', 'phoneproblem', 'address',
+  'address2', 'address3',
   'identifier', 'issuetime', 'schedule', 'pbxcheck',
   'tacheck', 'vats', 'reboot', 'power', 'entry-comment',
   'phone1', 'name1', 'ext1', 'phone2', 'name2', 'ext2', 'phone3', 'name3', 'ext3',
@@ -31,6 +32,9 @@ function setFormValues(values) {
     el.value = val;
   });
   ttmSyncIdTags(document.getElementById('f-identifier'));
+  // Раскрываем дополнительные адреса, если в загруженной записи они есть
+  if (values.address2) document.getElementById('f-address-2').style.display = 'flex';
+  if (values.address3) document.getElementById('f-address-3').style.display = 'flex';
   applyFieldVisibility(); // category могла смениться программно - .value не вызывает событие change сама
 
   const row2 = document.getElementById('f-contact-2');
@@ -119,6 +123,30 @@ function applyFieldVisibility() {
       entryField.value = 'Уточнил статус заявки';
     }
   }
+
+  // Адреса: у L2 VPN всегда две точки (А и Б, между которыми связь), у остальных категорий
+  // второй/третий адрес добавляется плюсиком и держится, пока в нём есть текст
+  const isL2 = category === 'L2 VPN';
+  const addrLabel = document.getElementById('f-address-label');
+  if (addrLabel) addrLabel.textContent = isL2 ? 'Точка А (первая точка)' : 'Адрес предоставления услуги';
+  const addr2Label = document.getElementById('f-address2-label');
+  if (addr2Label) addr2Label.textContent = isL2 ? 'Точка Б (вторая точка)' : 'Второй адрес';
+  const addrRow2 = document.getElementById('f-address-2');
+  const addrRow3 = document.getElementById('f-address-3');
+  const addAddrBtn = document.getElementById('f-add-address');
+  if (addrRow2 && addrRow3) {
+    if (isL2) {
+      addrRow2.style.display = 'flex';
+      addrRow3.style.display = 'none';
+    } else {
+      if (!document.getElementById('f-address2').value.trim()) addrRow2.style.display = 'none';
+      if (!document.getElementById('f-address3').value.trim()) addrRow3.style.display = 'none';
+    }
+    if (addAddrBtn) {
+      addAddrBtn.style.display = (!isL2 && (addrRow2.style.display === 'none' || addrRow3.style.display === 'none')) ? '' : 'none';
+    }
+  }
+
   updatePreview();
 }
 
@@ -361,7 +389,8 @@ function exportHistoryCsv() {
     const csvEscape = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
 
     const rows = log.map(r => [
-      r.ticket, r.date, r.time, r.name, r.info, r.org, r.callerphone, r.address, r.issue, r.issuetime,
+      r.ticket, r.date, r.time, r.name, r.info, r.org, r.callerphone,
+      [r.address, r.address2, r.address3].filter(Boolean).join('; '), r.issue, r.issuetime,
       r.identifier, r.phone1, r.name1, r.ext1, r.phone2, r.name2, r.ext2, r.phone3, r.name3,
       r.ext3, r.schedule, r.power
     ].map(csvEscape).join(';'));
@@ -497,6 +526,21 @@ document.addEventListener('DOMContentLoaded', () => {
     } else if (row3.style.display === 'none') {
       row3.style.display = 'flex';
       addBtn.style.display = 'none';
+    }
+  });
+
+  // "+" у адреса — раскрывает второй, потом третий адрес (у L2 VPN вторая точка видна всегда)
+  document.getElementById('f-add-address').addEventListener('click', () => {
+    const row2 = document.getElementById('f-address-2');
+    const row3 = document.getElementById('f-address-3');
+    const addBtn = document.getElementById('f-add-address');
+    if (row2.style.display === 'none') {
+      row2.style.display = 'flex';
+      document.getElementById('f-address2').focus();
+    } else if (row3.style.display === 'none') {
+      row3.style.display = 'flex';
+      addBtn.style.display = 'none';
+      document.getElementById('f-address3').focus();
     }
   });
 

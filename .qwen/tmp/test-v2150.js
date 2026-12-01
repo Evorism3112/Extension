@@ -34,9 +34,20 @@ t('смешанные теги', mixed.length === 3 && mixed[0].type === 'ИНН
 t('формат обратно', ctx.ttmFormatIdTags(mixed) === 'ИНН 7707083893; IP 10.0.0.1; Логин ivanov');
 t('старые типы не сломались', ctx.ttmIdGuessType('7707083893') === 'ИНН' && ctx.ttmIdGuessType('510012345678') === 'ЛС' && ctx.ttmIdGuessType('ivanov') === 'Логин');
 
+// Несколько адресов и точки L2 VPN
+const multi = ctx.ttmBuildCallText({ info: 'Интернет', address: 'г. А, ул. 1', address2: 'г. Б, ул. 2' });
+t('адреса через ;', multi.includes('5. Адрес предоставления услуги: г. А, ул. 1; г. Б, ул. 2'));
+const l2 = ctx.ttmBuildCallText({ info: 'L2 VPN', address: 'г. А, ул. 1', address2: 'г. Б, ул. 2' });
+t('L2 точки А/Б', l2.includes('5. Адрес предоставления услуги: Точка А: г. А, ул. 1; Точка Б: г. Б, ул. 2'));
+const l2one = ctx.ttmBuildCallText({ info: 'L2 VPN', address: 'г. А, ул. 1' });
+t('L2 одна точка подписана', l2one.includes('Точка А: г. А, ул. 1'));
+t('пустой адрес не попадает', !ctx.ttmBuildCallText({ info: 'Интернет', address: 'г. А', address2: '   ' }).includes('; '));
+t('три адреса', ctx.ttmBuildCallText({ info: 'Интернет', address: 'а1', address2: 'а2', address3: 'а3' }).includes('а1; а2; а3'));
+
 // Журнал и версия
-t('есть запись 2.15.1', ctx.TTM_CHANGELOG[0].v === '2.15.1' && ctx.TTM_CHANGELOG[0].items.length === 2);
-t('есть запись 2.15.0', ctx.TTM_CHANGELOG[1].v === '2.15.0' && ctx.TTM_CHANGELOG[1].items.length === 3);
+t('есть запись 2.16.0', ctx.TTM_CHANGELOG[0].v === '2.16.0' && ctx.TTM_CHANGELOG[0].items.length === 4);
+t('есть запись 2.15.1', ctx.TTM_CHANGELOG[1].v === '2.15.1' && ctx.TTM_CHANGELOG[1].items.length === 2);
+t('есть запись 2.15.0', ctx.TTM_CHANGELOG[2].v === '2.15.0' && ctx.TTM_CHANGELOG[2].items.length === 3);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

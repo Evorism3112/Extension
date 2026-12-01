@@ -891,6 +891,7 @@ function createPanel() {
 
 const CALLS_FIELD_IDS = [
   'ticket', 'name', 'org', 'callerphone', 'info', 'issue', 'phoneproblem', 'address',
+  'address2', 'address3',
   'identifier', 'issuetime', 'schedule', 'pbxcheck',
   'tacheck', 'vats', 'reboot', 'power', 'entry-comment',
   'phone1', 'name1', 'ext1', 'phone2', 'name2', 'ext2', 'phone3', 'name3', 'ext3',
@@ -1176,8 +1177,10 @@ function createCallsPanel() {
     .ttm-calls-entry-auto input{accent-color:#5b8def;margin:0}
     #cf-region-hint{font-size:11px;color:#7cbf95;min-height:14px;font-weight:600;margin-top:2px}
 
-    .ttm-calls-row{display:flex;gap:8px}
+    /* Поля в строке выравниваются по низу: даже если подпись перенеслась, поля ввода стоят на одной линии */
+    .ttm-calls-row{display:flex;gap:8px;align-items:flex-end}
     .ttm-calls-row .ttm-calls-field{flex:1;min-width:0}
+    .ttm-calls-subaddr{flex-direction:column;gap:4px;margin-top:6px}
 
     .ttm-calls-btnrow{
       display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0 6px;
@@ -1293,7 +1296,7 @@ function createCallsPanel() {
     .ttm-time-row{display:flex;flex-direction:column;gap:5px}
     .ttm-yn-label{display:flex !important;align-items:center;justify-content:space-between;gap:8px}
     .ttm-yn{display:inline-flex;border:1px solid rgba(255,255,255,0.14);border-radius:7px;overflow:hidden;flex-shrink:0;text-transform:none}
-    .ttm-yn button{background:transparent;border:none;color:#c9cfd6;padding:3px 9px;font:500 12px inherit;font-family:inherit;cursor:pointer}
+    .ttm-yn button{background:transparent;border:none;color:#c9cfd6;padding:2px 7px;font:500 11.5px inherit;font-family:inherit;cursor:pointer}
     .ttm-yn button+button{border-left:1px solid rgba(255,255,255,0.14)}
     .ttm-yn button:hover{background:rgba(255,255,255,0.08);color:#fff}
     .ttm-yn button.on-yes{background:rgba(90,169,119,0.25);color:#c9ecd5}
@@ -1583,9 +1586,17 @@ function createCallsPanel() {
             </div>
           </div>
           <div class="ttm-calls-field ttm-calls-hide-entry" data-wz="2">
-            <label>Адрес предоставления услуги <span style="opacity:0.55;font-weight:400;text-transform:none;">(город → МРФ)</span></label>
+            <label><span id="cf-address-label">Адрес предоставления услуги</span> <span style="opacity:0.55;font-weight:400;text-transform:none;">(город → МРФ)</span><span id="cf-add-address" title="Добавить ещё адрес" style="cursor:pointer;color:var(--c-accent);font-weight:bold;margin-left:6px;">＋</span></label>
             <input type="text" id="cf-address" placeholder="г. ..., ул. ...">
             <div id="cf-region-hint"></div>
+            <div id="cf-address-2" class="ttm-calls-subaddr" style="display:none;">
+              <label id="cf-address2-label">Второй адрес</label>
+              <input type="text" id="cf-address2" placeholder="г. ..., ул. ...">
+            </div>
+            <div id="cf-address-3" class="ttm-calls-subaddr" style="display:none;">
+              <label>Третий адрес</label>
+              <input type="text" id="cf-address3" placeholder="г. ..., ул. ...">
+            </div>
           </div>
         </div>
 
@@ -1626,7 +1637,7 @@ function createCallsPanel() {
               <input type="text" id="cf-schedule" placeholder="пн-пт 9-18 / 24/7">
             </div>
             <div class="ttm-calls-field">
-              <label>Электропитание (ЭП)</label>
+              <label title="Электропитание на объекте (ЭП)">Электропитание</label>
               <input type="text" id="cf-power" placeholder="есть / стабильно">
             </div>
           </div>
@@ -1647,7 +1658,7 @@ function createCallsPanel() {
             <span>☎️ Шаблон: Телефония</span>
           </div>
           <div class="ttm-calls-field">
-            <label>Наличие Мини АТС и её проверка/перезагрузка</label>
+            <label title="Наличие Мини АТС и её проверка/перезагрузка">Мини АТС: проверка/перезагрузка</label>
             <input type="text" id="cf-pbxcheck">
           </div>
           <div class="ttm-calls-row">
@@ -1656,7 +1667,7 @@ function createCallsPanel() {
               <input type="text" id="cf-tacheck">
             </div>
             <div class="ttm-calls-field">
-              <label>Принадлежность к ВАТС</label>
+              <label title="Принадлежность номера к ВАТС">Принадлежность ВАТС</label>
               <input type="text" id="cf-vats">
             </div>
           </div>
@@ -1859,11 +1870,26 @@ function createCallsPanel() {
     const row3 = document.getElementById('cf-contact-3');
     const addBtn = document.getElementById('cf-add-contact');
     if (row2.style.display === 'none') {
-      row2.style.display = 'block';
+      row2.style.display = '';
       if (row3.style.display !== 'none') addBtn.style.display = 'none'; // оба уже открыты - скрываем плюсик
     } else if (row3.style.display === 'none') {
-      row3.style.display = 'block';
+      row3.style.display = '';
       addBtn.style.display = 'none'; // больше трёх контактов пока не поддерживаем
+    }
+  });
+
+  // "+" у адреса — раскрывает второй, потом третий адрес (у L2 VPN вторая точка видна всегда)
+  document.getElementById('cf-add-address').addEventListener('click', () => {
+    const row2 = document.getElementById('cf-address-2');
+    const row3 = document.getElementById('cf-address-3');
+    const addBtn = document.getElementById('cf-add-address');
+    if (row2.style.display === 'none') {
+      row2.style.display = 'flex';
+      document.getElementById('cf-address2').focus();
+    } else if (row3.style.display === 'none') {
+      row3.style.display = 'flex';
+      addBtn.style.display = 'none';
+      document.getElementById('cf-address3').focus();
     }
   });
 
@@ -1990,6 +2016,9 @@ function callsSetValues(values) {
     el.value = val;
   });
   ttmSyncIdTags(document.getElementById('cf-identifier'));
+  // Раскрываем дополнительные адреса, если в загруженной записи они есть
+  if (values.address2) document.getElementById('cf-address-2').style.display = 'flex';
+  if (values.address3) document.getElementById('cf-address-3').style.display = 'flex';
   callsApplyVisibility();
 
   // Раскрываем контакты 2/3, если в загруженной записи там что-то есть - иначе они бы
@@ -1997,8 +2026,9 @@ function callsSetValues(values) {
   const row2 = document.getElementById('cf-contact-2');
   const row3 = document.getElementById('cf-contact-3');
   const addBtn = document.getElementById('cf-add-contact');
-  if (values.phone2 || values.name2) row2.style.display = 'block';
-  if (values.phone3 || values.name3) row3.style.display = 'block';
+  // Пустая строка снимает inline-скрытие и отдаёт раскладку CSS (в компактном виде блок — flex-строка)
+  if (values.phone2 || values.name2) row2.style.display = '';
+  if (values.phone3 || values.name3) row3.style.display = '';
   if (row2.style.display !== 'none' && row3.style.display !== 'none') addBtn.style.display = 'none';
 
   // Форма очищена (сброс / сохранили / записали «Вход») — новый звонок начнётся с шага 1
@@ -2068,6 +2098,30 @@ function callsApplyVisibility() {
       entryField.value = 'Уточнил статус заявки';
     }
   }
+
+  // Адреса: у L2 VPN всегда две точки (А и Б, между которыми связь), у остальных категорий
+  // второй/третий адрес добавляется плюсиком и держится, пока в нём есть текст
+  const isL2 = category === 'L2 VPN';
+  const addrLabel = document.getElementById('cf-address-label');
+  if (addrLabel) addrLabel.textContent = isL2 ? 'Точка А (первая точка)' : 'Адрес предоставления услуги';
+  const addr2Label = document.getElementById('cf-address2-label');
+  if (addr2Label) addr2Label.textContent = isL2 ? 'Точка Б (вторая точка)' : 'Второй адрес';
+  const addrRow2 = document.getElementById('cf-address-2');
+  const addrRow3 = document.getElementById('cf-address-3');
+  const addAddrBtn = document.getElementById('cf-add-address');
+  if (addrRow2 && addrRow3) {
+    if (isL2) {
+      addrRow2.style.display = 'flex';
+      addrRow3.style.display = 'none';
+    } else {
+      if (!document.getElementById('cf-address2').value.trim()) addrRow2.style.display = 'none';
+      if (!document.getElementById('cf-address3').value.trim()) addrRow3.style.display = 'none';
+    }
+    if (addAddrBtn) {
+      addAddrBtn.style.display = (!isL2 && (addrRow2.style.display === 'none' || addrRow3.style.display === 'none')) ? '' : 'none';
+    }
+  }
+
   callsUpdateIssueSuggest();
   callsUpdatePreview();
 }
@@ -3434,7 +3488,8 @@ function callsExportHistoryCsv() {
     const csvEscape = (v) => `"${String(v || '').replace(/"/g, '""')}"`;
 
     const rows = log.map(r => [
-      r.ticket, r.date, r.time, r.name, r.info, r.org, r.callerphone, r.address, r.issue, r.issuetime,
+      r.ticket, r.date, r.time, r.name, r.info, r.org, r.callerphone,
+      [r.address, r.address2, r.address3].filter(Boolean).join('; '), r.issue, r.issuetime,
       r.identifier, r.phone1, r.name1, r.ext1, r.phone2, r.name2, r.ext2, r.phone3, r.name3,
       r.ext3, r.schedule, r.power
     ].map(csvEscape).join(';'));
