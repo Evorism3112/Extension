@@ -211,6 +211,7 @@ function saveCall() {
     } else {
       log.unshift(record); // новые — сверху
     }
+    if (log.length > 2000) log.length = 2000; // история не растёт бесконечно: старые записи вытесняются
 
     chrome.storage.local.set({ callLog: log }, () => {
       showStatus(idx > -1 ? '✅ Запись обновлена' : '✅ Сохранено', 'ok');

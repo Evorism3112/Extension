@@ -286,6 +286,7 @@ const STATE = {
   page: 0,
   pageSize: 5,
   hintVisible: true,
+  commentDialog: false,
   tickets: {
     '24208416': {
       status: 'В работе', curator: 'Панченко Е.И.',
@@ -454,7 +455,7 @@ document.addEventListener('click', (e) => {
     menu.remove();
     if (item.dataset.cancel) return;
     const card = document.querySelector('.task-card[data-qa-id$="-tasks-19-0"]');
-    if (!card || card.querySelector('.ttm-stand-comment-form')) return;
+    if (!card || document.querySelector('.ttm-stand-comment-form')) return;
     const form = document.createElement('div');
     form.className = 'ttm-stand-comment-form';
     form.style.cssText = 'margin-top:10px;padding:10px;border:1px solid #3a404b;border-radius:8px;background:#20242b;display:flex;flex-direction:column;gap:8px;';
@@ -465,7 +466,24 @@ document.addEventListener('click', (e) => {
     form.querySelector('input[type="file"]').addEventListener('change', (ev) => {
       form.querySelector('.ttm-stand-file-list').textContent = Array.from(ev.target.files).map(f => '📎 ' + f.name).join(', ');
     });
-    card.querySelector('.incident-card').appendChild(form);
+    if (STATE.commentDialog) {
+      // Вариант «форма в диалоге»: форма открывается в оверлее ВНЕ карточки задания
+      let ov = document.querySelector('.cdk-overlay-container');
+      if (!ov) { ov = document.createElement('div'); ov.className = 'cdk-overlay-container'; document.body.appendChild(ov); }
+      const dlg = document.createElement('mat-dialog-container');
+      dlg.className = 'mat-dialog-container';
+      dlg.setAttribute('role', 'dialog');
+      dlg.style.cssText = 'position:fixed;left:50%;top:18%;transform:translateX(-50%);z-index:1000006;background:#20242b;border:1px solid #3a404b;border-radius:10px;padding:14px;min-width:340px;box-shadow:0 18px 48px rgba(0,0,0,0.5);display:block;';
+      const title = document.createElement('div');
+      title.textContent = 'Добавить комментарий';
+      title.style.cssText = 'font:600 14px "Segoe UI",Arial,sans-serif;color:#e6e8eb;margin-bottom:8px;';
+      dlg.appendChild(title);
+      form.style.marginTop = '0';
+      dlg.appendChild(form);
+      ov.appendChild(dlg);
+    } else {
+      card.querySelector('.incident-card').appendChild(form);
+    }
     return;
   }
   if (e.target.closest('#ttm-stand-pickup')) {
@@ -552,6 +570,10 @@ function renderTicket(id) {
             <mat-list-item class="mat-list-item"><span class="mat-list-text"><small class="mat-line">Информация о трафике MRTG</small><a target="_blank" class="mat-line" href="http://localhost:8765/mrtg-test.html?q=20-278408|324803" data-qa-id="ticket-${esc(id)}-sidebar-panel-external-systems-block-mrtg-link"><u>MRTG</u></a></span></mat-list-item>
             <mat-list-item class="mat-list-item"><span class="mat-list-text"><small class="mat-line">Мониторинг Grafana</small><a target="_blank" class="mat-line" href="http://localhost:8765/grafana-test.html?var-cms_order=20-278408">Grafana</a></span></mat-list-item>
           </mat-list>
+        </div>
+        <div class="card">
+          <p class="sidebar-title">Сервисы</p>
+          <span class="pre-line" style="white-space:pre-line;font-size:12.5px;line-height:1.5;">xe-0/0/1.0 20-278408 ## VPN: 20-278408 ## RD: 10.150.232.1:3483 ## to m7-bpe6</span>
         </div>
         <div class="card">
           <p class="sidebar-title">Клиент</p>
@@ -842,6 +864,7 @@ function renderStand() {
         <label>Статус тикета
           <select data-act="ticketStatus" data-tid="${r.id}">${TICKET_STATUSES.map(x => `<option${x === tk.status ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>
         </label>
+        <label class="check"><input type="checkbox" data-act="commentDialog"${STATE.commentDialog ? ' checked' : ''}> форма комментария в диалоге (непринятое задание)</label>
       </div></div>
       <div class="stand-note">⭐ расширения появляется в блоке quick-access сверху страницы. Пустой куратор = скан пропускается («ещё не прогрузилось»).</div>`);
     html += standSection('Задания тикета', tk.tasks.map(t => `
@@ -907,6 +930,7 @@ function wireStand(body) {
       const db = inp.getAttribute('data-db');
       if (act === 'curator') { STATE.tickets[tid].curator = inp.value; renderView(); return; }
       if (act === 'ticketStatus') { STATE.tickets[tid].status = inp.value; renderView(); return; }
+      if (act === 'commentDialog') { STATE.commentDialog = inp.checked; return; }
       const t = findTask(tid, db);
       if (!t) return;
       if (act === 'red' || act === 'vip') t[act] = inp.checked;

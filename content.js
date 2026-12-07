@@ -95,7 +95,7 @@ const FEATURE_ITEMS_META = [
 function applyFeatureFlags(raw) {
   FEATURE_FLAGS = { ...DEFAULT_FEATURE_FLAGS, ...(raw && typeof raw === 'object' ? raw : {}) };
   if (!FEATURE_FLAGS.toolbarButtons) {
-    document.querySelectorAll('.ttm-toolbar-bell-btn, .ttm-toolbar-call-btn, .ttm-fav-toolbar-btn, .ttm-mute-toolbar-btn').forEach(el => el.remove());
+    document.querySelectorAll('.ttm-toolbar-bell-btn, .ttm-toolbar-call-btn, .ttm-fav-toolbar-btn, .ttm-mute-toolbar-btn, #plugin-interface-container').forEach(el => el.remove());
   } else if (typeof refreshToolbarButtons === 'function') {
     refreshToolbarButtons();
   }
@@ -203,12 +203,17 @@ if (IS_TOP_FRAME && isTtmSite() && Notification.permission === "default") {
 
 let lastContentRenderAt = Date.now(); // время последнего реального обновления DOM ТТМ на этой вкладке
 
+// Один AudioContext на всю вкладку: раньше каждый сигнал создавал новый и не закрывал его —
+// живые контексты держат аудиотред и буферы, GC их не собирает, и память вкладки росла с каждым звонком
+let ttmSharedAudioCtx = null;
+
 function playAlertSound(urgent, opts = {}) {
   if (!opts.force && !FEATURE_FLAGS.soundAlerts) return false;
   try {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return false;
-    const audioContext = new AudioContextClass();
+    if (!ttmSharedAudioCtx || ttmSharedAudioCtx.state === 'closed') ttmSharedAudioCtx = new AudioContextClass();
+    const audioContext = ttmSharedAudioCtx;
     if (audioContext.state === 'suspended') {
       if (opts.force) {
         audioContext.resume().catch(() => {});
@@ -2807,6 +2812,7 @@ function callsSave() {
 
     if (idx > -1) log[idx] = record;
     else log.unshift(record);
+    if (log.length > 2000) log.length = 2000; // история не растёт бесконечно: старые записи вытесняются
 
     chrome.storage.local.set({ callLog: log }, () => {
       callsShowStatus(idx > -1 ? '✅ Запись обновлена' : '✅ Сохранено', 'ok');
@@ -4281,135 +4287,9 @@ function ensureFavoriteToolbarButton() {
   updateToolbarFavoriteIcon();
 }
 
-// ============ Терминация услуги (BPE + порт) рядом с нашими ⭐ и 🔔 в карточке ТТ ============
-// Источник — MRTG-ссылка боковой панели «Внешние системы» (search.fcgi?q=заказ|S…): её выдача
-// содержит строки с BPE-роутерами и портами. Сам запрос делает фон (CORS), кэш на 10 минут.
-// Клик по чипу открывает ту же MRTG-страницу; в подсказке — все точки терминации с RD
-function ensureTerminationChip() {
-  if (!isTtmSite() || !FEATURE_FLAGS.toolbarButtons) return;
-
-  const container = document.querySelector('.quick-access__button-list');
-  if (!container) return;
-  const link = document.querySelector('a[data-qa-id$="-sidebar-panel-external-systems-block-mrtg-link"]');
-  let chip = container.querySelector('.ttm-term-toolbar-btn');
-  if (!link || !link.href) {
-    if (chip) chip.remove(); // на этом тикете MRTG-ссылки нет — терминации не показываем
-    return;
-  }
-  const url = link.href;
-  if (chip && chip.dataset.url === url) return; // уже показываем терминацию этого тикета
-
-  if (!chip) {
-    chip = document.createElement('span');
-    chip.className = 'ttm-term-toolbar-btn';
-    chip.style.cssText = 'display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px;margin-left:2px;' +
-      'border-radius:999px;border:1px solid rgba(91,141,239,0.45);background:rgba(91,141,239,0.14);color:#c5d5f8;' +
-      'font:600 11.5px "Segoe UI",Inter,Arial,sans-serif;white-space:nowrap;max-width:340px;overflow:hidden;';
-    container.appendChild(chip);
-  }
-  chip.dataset.url = url;
-  chip.textContent = '🔚 терминация…';
-  chip.title = 'Терминация услуги (MRTG): BPE и порт';
-
-  // Второй источник для фоновых вкладок: ссылка «Мониторинг Grafana» из «Внешних систем»
-  const gLinks = Array.from(document.querySelectorAll('a[href*="grafana.oss-rep.rt.ru"]'));
-  const gLink = gLinks.find(a => /мониторинг\s+grafana/i.test((a.closest('mat-list-item') || {}).textContent || ''))
-    || gLinks.find(a => !/equipment-state-link/.test(a.getAttribute('data-qa-id') || ''))
-    || gLinks[0];
-
-  chrome.runtime.sendMessage({ action: 'lookupTermination', url, grafanaUrl: gLink ? gLink.href : '' }).then((res) => {
-    if (!chip.isConnected || chip.dataset.url !== url) return;
-    if (res && res.status === 'pending') {
-      chip.textContent = '🔚 терминация: загружаю…';
-      chip.title = 'Фоновые вкладки MRTG/Grafana разбирают терминацию в твоей сессии — чип обновится сам';
-      return;
-    }
-    const terms = (res && res.status === 'ok' && res.terms) || [];
-    if (!terms.length) {
-      // Разные причины — разные надписи: «BPE не найден» только когда MRTG реально ответил таблицей
-      if (res && res.status === 'noauth') {
-        chip.textContent = '🔚 терминация: войди в MRTG';
-        chip.title = `${res.message}. Клик — открыть MRTG`;
-      } else if (res && res.status === 'error') {
-        chip.textContent = '🔚 терминация: нет связи';
-        chip.title = `MRTG: ${res.message}. Клик — открыть MRTG`;
-      } else {
-        chip.textContent = '🔚 BPE не найден';
-        chip.title = `MRTG ответил, но строк с BPE нет (всего строк: ${(res && res.rows) || 0}). Клик — открыть MRTG`;
-      }
-      return;
-    }
-    ttmRenderTermChip(chip, terms, res && res.source);
-  }).catch(() => {
-    if (chip.isConnected && chip.dataset.url === url) chip.textContent = '🔚 терминация: нет связи';
-  });
-}
-
-// Чип терминации: BPE и порт — отдельные кнопки, клик по каждой копирует её текст;
-// 🔚 открывает MRTG, «+N» листает терминации (копируется та, что показана сейчас)
-function ttmRenderTermChip(chip, terms, source) {
-  const short = (r) => r.split('.')[0];
-  const idx = Math.min(chip._termIdx || 0, terms.length - 1);
-  chip._termIdx = idx;
-  const t = terms[idx];
-  chip.innerHTML = '';
-  chip.title = `Терминация (${source || 'MRTG'}):\n` +
-    terms.map(x => `${x.router} [${x.iface}]${x.descr ? ' — ' + x.descr : ''}`).join('\n') +
-    '\nКлик по BPE или порту — копировать · 🔚 — открыть MRTG';
-
-  const mk = (text, title, bg, onClick) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = text;
-    b.title = title;
-    b.style.cssText = 'border:none;background:' + bg + ';color:inherit;font:600 11.5px "Segoe UI",Inter,Arial,sans-serif;' +
-      'border-radius:6px;padding:1px 6px;cursor:pointer;white-space:nowrap;';
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      onClick(b);
-    });
-    chip.appendChild(b);
-    return b;
-  };
-  const copyWithFeedback = (b, value) => {
-    navigator.clipboard.writeText(value).then(() => {
-      const old = b.textContent;
-      b.textContent = '✓';
-      setTimeout(() => { if (b.isConnected) b.textContent = old; }, 900);
-    }).catch(() => ttmMacroToast('⚠️ Не удалось скопировать в буфер', true));
-  };
-
-  mk('🔚', 'Открыть MRTG', 'transparent', () => {
-    chrome.runtime.sendMessage({ action: 'openTicketTab', url: chip.dataset.url }).catch(() => window.open(chip.dataset.url, '_blank'));
-  });
-  mk(short(t.router), `Клик — скопировать BPE: ${short(t.router)} (полностью: ${t.router})`, 'rgba(91,141,239,0.22)',
-    (b) => copyWithFeedback(b, short(t.router)));
-  const sep = document.createElement('span');
-  sep.textContent = '·';
-  sep.style.opacity = '0.6';
-  chip.appendChild(sep);
-  const portBtn = mk(t.iface, `Клик — скопировать порт: ${t.iface}`, 'rgba(90,169,119,0.22)',
-    (b) => copyWithFeedback(b, t.iface));
-  portBtn.style.color = '#b8e0c6';
-  if (terms.length > 1) {
-    mk(`+${terms.length - 1}`, 'Показать следующую терминацию', 'rgba(255,255,255,0.10)', () => {
-      chip._termIdx = (idx + 1) % terms.length;
-      ttmRenderTermChip(chip, terms, source);
-    });
-  }
-}
-
-// Вкладка MRTG/Grafana разобрала терминацию (term.js) — чип на ТТМ обновляется сам, без перезагрузки
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== 'local' || !changes.termByQuery) return;
-  const chip = document.querySelector('.ttm-term-toolbar-btn');
-  if (!chip || !chip.dataset.url) return;
-  let q = '';
-  try { q = new URL(chip.dataset.url).searchParams.get('q') || ''; } catch (e) { q = ''; }
-  const rec = (changes.termByQuery.newValue || {})[q];
-  if (rec && rec.terms && rec.terms.length) ttmRenderTermChip(chip, rec.terms, rec.source);
-});
+// Интерфейс услуги и терминация MRTG в карточке ТТ — блоки MRTG-хелпера (mrtg-helper.js):
+// зелёные (интерфейс из «Сервисов») и синие (роутеры/порты MRTG). ensureMrtgHelperBlocks
+// вызывается из refreshToolbarButtons/init/hashchange
 
 function isTicketDetailPage() {
   return !!document.querySelector('.task-card .incident-card');
@@ -4834,9 +4714,19 @@ function diffAndLog(newTasks, callback) {
         escalationLevel: newLevel,
         wasSelf: currentIsSelf,
         closeCode: t.closeCode || null,
-        updatedAt: cacheChanged ? Date.now() : ((prev && prev.updatedAt) || Date.now()),
+        updatedAt: Date.now(), // время последнего просмотра задачи — по нему работает чистка ниже
         source: 'dom'
       };
+    });
+
+    // Кэш состояний раньше рос бесконечно (по записи на каждое задание, которое когда-либо
+    // видели). Записи, которые не обновлялись 30 дней, удаляем — тот же механизм, что в background.js
+    const staleBefore = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    Object.keys(cache).forEach(k => {
+      if (cache[k] && cache[k].updatedAt && cache[k].updatedAt < staleBefore) {
+        delete cache[k];
+        cacheChanged = true;
+      }
     });
 
     // Ничего реально не поменялось — не пишем в storage и не дёргаем колбэк с "новыми" данными.
@@ -5352,7 +5242,7 @@ if (isTtmSite()) {
   let dragAddContactResetTimer = null;
 
   document.addEventListener('dragenter', (e) => {
-    if (!e.dataTransfer) return;
+    if (!e.isTrusted || !e.dataTransfer) return; // наши же имитации перетаскивания не в счёт
     const types = e.dataTransfer.types ? Array.from(e.dataTransfer.types) : [];
     if (!types.includes('Files')) return; // тащат не файл — не наш случай
     // Открыто наше окно (например, закрытие по почте с выбором письма) — файл тащат в него,
@@ -5505,6 +5395,19 @@ async function ttmAttachDroppedFiles(card, files) {
     : `⚠️ Не удалось подтвердить прикрепление «${names}». Проверь вложения в блоке задания`, !ok, ok ? 5000 : 9000);
 }
 
+// Страховка жёсткого запрета пользователя: «ПРИНЯТЬ В РАБОТУ» нельзя нажимать НИКОГДА.
+// Все клики сценария непринятого задания идут только через эту обёртку
+function ttmClickNotPickup(el) {
+  if (!el) return false;
+  const btn = el.closest('button, [role="button"], [role="menuitem"], .mat-menu-item') || el;
+  if (/pick-up-btn/.test(btn.getAttribute('data-qa-id') || '') || /принять\s+в\s+работу/i.test(btn.textContent || '')) {
+    console.warn('[TTM Content] 📎 клик заблокирован: это кнопка принятия в работу', btn);
+    return false;
+  }
+  el.click();
+  return true;
+}
+
 // Непринятое задание: ⋮ → «Добавить комментарий» → кладём файл в открывшуюся форму.
 // «ПРИНЯТЬ В РАБОТУ», «Добавить», «Загрузить» и «ВЫПОЛНИТЬ» НЕ нажимаем: комментарий
 // оператор пишет сам и сам подтверждает — файл просто ждёт его в форме
@@ -5515,54 +5418,103 @@ async function ttmAttachViaCommentMenu(card, files) {
     ttmMacroToast('⚠️ Не нашёл «три точки» в шапке непринятого задания — прикрепи файл вручную', true, 8000);
     return false;
   }
-  menuBtn.click();
+  ttmClickNotPickup(menuBtn);
   const item = await ttmMacroWaitFor(() => Array.from(document.querySelectorAll('.cdk-overlay-container .mat-menu-item, .cdk-overlay-container [role="menuitem"]'))
     .find(el => ttmElVisible(el) && /добавить\s+комментарий/i.test(el.textContent || '')), 4000);
   if (!item) {
     ttmMacroToast('⚠️ В меню задания нет пункта «Добавить комментарий» — прикрепи файл вручную', true, 8000);
     return false;
   }
-  item.click();
+  ttmClickNotPickup(item);
 
-  // Форма комментария: поле файла сразу либо скрепка, открывающая его
+  // Форма комментария может открыться внутри карточки, а может — в диалоге/оверлее.
+  // Ищем поле файла в обоих местах (как в рабочем пути прикрепления к принятой задаче);
+  // карточку перечитываем по qa-id: Angular мог перерисовать её после клика по пункту меню
+  const cardQa = card.getAttribute('data-qa-id') || '';
+  const liveCard = () => (card.isConnected ? card : null)
+    || (cardQa ? document.querySelector(`[data-qa-id="${cardQa}"]`) : null) || card;
+  const inputsBefore = new Set(document.querySelectorAll('input[type="file"]'));
+  const dialogsBefore = new Set(document.querySelectorAll('mat-dialog-container, [role="dialog"]'));
+  const newDialog = () => Array.from(document.querySelectorAll('mat-dialog-container, [role="dialog"]')).find(d => !dialogsBefore.has(d)) || null;
+  const findClip = (root) => {
+    if (!root) return null;
+    const byQa = root.querySelector('[data-qa-id*="attach-file-btn"]');
+    if (byQa) return byQa;
+    const icon = Array.from(root.querySelectorAll('mat-icon')).find(i => ttmElVisible(i) && /attach_file|attachment/.test(i.textContent || ''));
+    return icon ? (icon.closest('button') || icon) : null;
+  };
+
   const found = await ttmMacroWaitFor(() => {
-    const input = card.querySelector('input[type="file"]');
-    if (input) return { input };
-    const clip = card.querySelector('[data-qa-id*="attach-file-btn"]');
-    if (clip) return { clip };
+    const c = liveCard();
+    const dlg = newDialog();
+    const fresh = Array.from(document.querySelectorAll('input[type="file"]')).find(i => !inputsBefore.has(i));
+    if (fresh) return { input: fresh, scope: fresh.closest('mat-dialog-container, [role="dialog"]') || dlg || c };
+    const inCard = c.querySelector('input[type="file"]');
+    if (inCard) return { input: inCard, scope: c };
+    const clip = findClip(c) || findClip(dlg);
+    if (clip) return { clip, scope: clip.closest('mat-dialog-container, [role="dialog"]') || c };
+    if (dlg) {
+      const zone = dlg.querySelector('[class*="drop"], [class*="upload"], [class*="file"]');
+      if (zone) return { zone, scope: dlg };
+    }
     return null;
-  }, 6000);
+  }, 8000);
   if (!found) {
     ttmMacroToast('⚠️ Форма комментария открылась без поля файла — прикрепи вручную', true, 8000);
     return false;
   }
-  let input = found.input || null;
-  if (!input && found.clip) {
-    const before = new Set(document.querySelectorAll('input[type="file"]'));
-    found.clip.click();
-    const opened = await ttmMacroWaitFor(() => {
-      const ni = Array.from(document.querySelectorAll('input[type="file"]')).find(i => !before.has(i)) || card.querySelector('input[type="file"]');
-      if (ni) return { input: ni };
-      const dlg = Array.from(document.querySelectorAll('mat-dialog-container, [role="dialog"]'))
-        .find(d => d.querySelector('[class*="drop"], [class*="upload"], [class*="file"]'));
-      return dlg ? { zone: dlg.querySelector('[class*="drop"], [class*="upload"], [class*="file"]') } : null;
-    }, 4000);
-    if (opened && opened.input) input = opened.input;
-    else if (opened && opened.zone) ttmSimulateFileDrop(opened.zone, files);
-    else ttmSimulateFileDrop(found.clip, files);
-  }
-  if (input) ttmPutFilesIntoInput(input, files);
+  console.log('[TTM Content] 📎 форма комментария найдена:', found.input ? 'input' : found.clip ? 'скрепка' : 'зона', found.scope);
 
-  // Кнопки загрузки/подтверждения не жмём — успех = имя файла видно в форме комментария
   const baseNames = files.map(f => f.name.replace(/\.[^.]+$/, '')).filter(n => n.length >= 3);
-  const visible = await ttmMacroWaitFor(() => {
-    const roots = [card, document.querySelector('.cdk-overlay-container')];
-    return roots.some(r => r && (files.some(f => (r.textContent || '').includes(f.name)) || baseNames.some(n => (r.textContent || '').includes(n)))) ? true : null;
-  }, 5000);
-  ttmMacroToast(visible
-    ? `📎 Файл в форме комментария: ${names}. Напиши комментарий и нажми «Добавить» сам`
-    : `⚠️ Положил файл в форму комментария, но не вижу его в списке: ${names}. Проверь и подтверди сам`, !visible, visible ? 8000 : 10000);
-  return !!visible;
+  const nameVisible = () => {
+    const roots = [liveCard(), document.querySelector('.cdk-overlay-container'), newDialog()];
+    return roots.some(r => r && (files.some(f => (r.textContent || '').includes(f.name)) || baseNames.some(n => (r.textContent || '').includes(n))));
+  };
+  const waitName = (ms) => ttmMacroWaitFor(() => nameVisible() ? true : null, ms);
+
+  // «Прикрепить»/«Загрузить»/«Добавить»/«ВЫПОЛНИТЬ» НЕ жмём — успех = имя файла видно в форме
+  let ok = false;
+  const scope = found.scope || liveCard();
+
+  if (found.input) {
+    ttmPutFilesIntoInput(found.input, files);
+    ok = !!(await waitName(4000));
+    if (!ok) console.log('[TTM Content] 📎 поле файла в форме комментария не отреагировало — пробую скрепку формы');
+  }
+
+  // Поле не отреагировало (скрытое «служебное» поле) либо его не было — скрепка внутри формы:
+  // клик → новый input или зона загрузки; в крайнем случае имитируем бросок на саму скрепку/зону
+  if (!ok) {
+    const clip = found.clip || findClip(scope) || findClip(liveCard()) || findClip(newDialog());
+    if (clip && ttmClickNotPickup(clip)) {
+      const before = new Set(document.querySelectorAll('input[type="file"]'));
+      const opened = await ttmMacroWaitFor(() => {
+        const ni = Array.from(document.querySelectorAll('input[type="file"]')).find(i => !before.has(i));
+        if (ni) return { input: ni };
+        const dlg = newDialog() || clip.closest('mat-dialog-container, [role="dialog"]');
+        const zone = dlg && dlg.querySelector('[class*="drop"], [class*="upload"], [class*="file"]');
+        return zone ? { zone } : null;
+      }, 4000);
+      if (opened && opened.input) {
+        ttmPutFilesIntoInput(opened.input, files);
+        ok = !!(await waitName(4000));
+      } else if (opened && opened.zone) {
+        ttmSimulateFileDrop(opened.zone, files);
+        ok = !!(await waitName(4000));
+      } else {
+        ttmSimulateFileDrop(clip, files);
+        ok = !!(await waitName(4000));
+      }
+    } else if (found.zone) {
+      ttmSimulateFileDrop(found.zone, files);
+      ok = !!(await waitName(4000));
+    }
+  }
+
+  ttmMacroToast(ok
+    ? `📎 Файл в форме комментария: ${names}. Напиши комментарий и подтверди сам`
+    : `⚠️ Не вижу файл в форме комментария: ${names}. Прикрепи вручную и подтверди сам`, !ok, ok ? 8000 : 10000);
+  return ok;
 }
 
 // ============ СЛУШАТЕЛИ ============
@@ -5817,7 +5769,7 @@ if (isTtmSite()) {
     lastContentRenderAt = Date.now();
     setTimeout(() => runScan(), 1000);
     setTimeout(syncAuthToken, 1500);
-    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); updateLiveStatusIndicator(); }, 1200);
+    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); updateLiveStatusIndicator(); }, 1200);
 
     if (awaitingNewTicketRegistration) {
       awaitingNewTicketRegistration = false;
@@ -5905,7 +5857,7 @@ function refreshToolbarButtons() {
   ensureFavoriteToolbarButton();
   ensureMuteToolbarButton();
   ensureToolbarBellButton();
-  ensureTerminationChip();
+  if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks();
   updateToolbarBellBadge();
   ensureToolbarCallButton();
   ensureToolbarSettingsButton();
@@ -6001,7 +5953,7 @@ if (isTtmSite()) {
 
 function init() {
   createPanel(); // сама подгружает и рисует уже сохранённый журнал — новый скан НЕ запускается
-  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureTerminationChip(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
+  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
   updateLiveStatusIndicator();
   domObserver.observe(document.body, { childList: true, subtree: true });
   syncAuthToken();
@@ -8090,6 +8042,7 @@ function ttmMacroSaveEntryRecord({ ticket, name, org, phrase }, onDone) {
 
     if (idx > -1) log[idx] = record;
     else log.unshift(record);
+    if (log.length > 2000) log.length = 2000; // тот же лимит истории, что и в callsSave
 
     chrome.storage.local.set({ callLog: log }, () => {
       const err = chrome.runtime && chrome.runtime.lastError;

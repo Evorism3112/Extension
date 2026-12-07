@@ -930,6 +930,165 @@ function setupCuratorSearch() {
   });
 }
 
+// ============ Оптимизатор браузера (секция настроек в попапе) ============
+let optimizerWhitelist = [];
+
+function optimizerStatus(text, isErr) {
+  const el = document.getElementById('optimizerStatus');
+  if (!el) return;
+  el.textContent = text || '';
+  el.style.color = isErr ? '#d46060' : '#5b8def';
+}
+
+function optimizerSaveSettings() {
+  chrome.runtime.sendMessage({
+    action: 'optimizerSaveSettings',
+    idleMinutes: Number(document.getElementById('optimizerIdleSelect').value) || 30,
+    whitelist: optimizerWhitelist
+  });
+}
+
+function optimizerRenderWhitelist() {
+  const box = document.getElementById('optimizerWhitelistChips');
+  if (!box) return;
+  box.innerHTML = '';
+  optimizerWhitelist.forEach((domain, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'curator-chip';
+    const name = document.createElement('span');
+    name.className = 'chip-name';
+    name.textContent = domain;
+    const rm = document.createElement('span');
+    rm.className = 'remove-chip';
+    rm.title = 'Убрать';
+    rm.textContent = '✕';
+    rm.addEventListener('click', () => {
+      optimizerWhitelist.splice(i, 1);
+      optimizerRenderWhitelist();
+      optimizerSaveSettings();
+    });
+    chip.appendChild(name);
+    chip.appendChild(rm);
+    box.appendChild(chip);
+  });
+}
+
+function optimizerRenderDups(groups) {
+  const box = document.getElementById('optimizerDupsList');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!groups.length) {
+    optimizerStatus('Дублей вкладок не найдено');
+    return;
+  }
+  optimizerStatus(`Найдено групп дублей: ${groups.length}`);
+  groups.forEach(g => {
+    const row = document.createElement('div');
+    row.className = 'ff-row';
+    row.style.cursor = 'default';
+    const text = document.createElement('div');
+    text.className = 'ff-text';
+    const title = document.createElement('div');
+    title.className = 'ff-title';
+    title.textContent = g.title;
+    title.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    const desc = document.createElement('div');
+    desc.className = 'ff-desc';
+    desc.textContent = `${g.count} вкл. · ${g.url}`;
+    desc.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+    text.appendChild(title);
+    text.appendChild(desc);
+    const btn = document.createElement('button');
+    btn.className = 'btn-add-manual';
+    btn.style.whiteSpace = 'nowrap';
+    btn.textContent = `Закрыть ${g.closeIds.length}`;
+    btn.title = 'Оставить одну вкладку (активную или последнюю использованную), остальные закрыть';
+    btn.addEventListener('click', () => {
+      chrome.runtime.sendMessage({ action: 'optimizerCloseTabs', tabIds: g.closeIds }, () => {
+        chrome.runtime.sendMessage({ action: 'optimizerFindDuplicates' }, (resp) => optimizerRenderDups((resp && resp.groups) || []));
+      });
+    });
+    row.appendChild(text);
+    row.appendChild(btn);
+    box.appendChild(row);
+  });
+}
+
+// Для выгрузки и поиска дублей нужны URL всех вкладок — это опциональное разрешение «tabs»,
+// запрашиваем только по явному действию пользователя (тумблер / кнопка), не при обновлении
+async function optimizerEnsureTabsPermission() {
+  const has = await chrome.permissions.contains({ permissions: ['tabs'] });
+  if (has) return true;
+  try {
+    return await chrome.permissions.request({ permissions: ['tabs'] });
+  } catch (e) {
+    return false;
+  }
+}
+
+function initOptimizer() {
+  const toggle = document.getElementById('optimizerEnabled');
+  const idleSel = document.getElementById('optimizerIdleSelect');
+  if (!toggle || !idleSel) return;
+
+  chrome.storage.local.get({ optimizerEnabled: false, optimizerIdleMinutes: 30, optimizerWhitelist: [], optimizerStats: null }, (d) => {
+    toggle.checked = !!d.optimizerEnabled;
+    idleSel.value = String(d.optimizerIdleMinutes || 30);
+    optimizerWhitelist = Array.isArray(d.optimizerWhitelist) ? d.optimizerWhitelist.slice() : [];
+    optimizerRenderWhitelist();
+    if (d.optimizerStats && d.optimizerStats.total) {
+      optimizerStatus(`Выгружено вкладок за всё время: ${d.optimizerStats.total}`);
+    }
+  });
+
+  toggle.addEventListener('change', async () => {
+    if (toggle.checked && !(await optimizerEnsureTabsPermission())) {
+      toggle.checked = false;
+      optimizerStatus('Без разрешения «tabs» оптимизатор не видит URL вкладок и не может выгружать', true);
+      return;
+    }
+    chrome.runtime.sendMessage({ action: 'optimizerSetEnabled', enabled: toggle.checked }, () => {
+      optimizerStatus(toggle.checked ? 'Оптимизатор включён — проверка каждые 5 минут' : 'Оптимизатор выключен');
+    });
+  });
+
+  idleSel.addEventListener('change', optimizerSaveSettings);
+
+  const wlInput = document.getElementById('optimizerWhitelistInput');
+  const wlAdd = () => {
+    const v = (wlInput.value || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    if (!v) return;
+    if (!optimizerWhitelist.includes(v)) optimizerWhitelist.push(v);
+    wlInput.value = '';
+    optimizerRenderWhitelist();
+    optimizerSaveSettings();
+  };
+  document.getElementById('optimizerWhitelistAdd').addEventListener('click', wlAdd);
+  wlInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') wlAdd(); });
+
+  document.getElementById('optimizerRunNow').addEventListener('click', () => {
+    if (!toggle.checked) {
+      optimizerStatus('Сначала включи оптимизатор тумблером выше', true);
+      return;
+    }
+    chrome.runtime.sendMessage({ action: 'optimizerRunNow' }, (resp) => {
+      if (resp && typeof resp.discarded === 'number') {
+        optimizerStatus(resp.discarded ? `Выгружено вкладок: ${resp.discarded}` : 'Подходящих вкладок нет — все активны, защищены или не достигли порога');
+      } else {
+        optimizerStatus('Не удалось выполнить выгрузку', true);
+      }
+    });
+  });
+
+  document.getElementById('optimizerFindDups').addEventListener('click', async () => {
+    if (!(await optimizerEnsureTabsPermission())) {
+      optimizerStatus('Без разрешения «tabs» не видно URL вкладок — дубли не найти', true);
+      return;
+    }
+    chrome.runtime.sendMessage({ action: 'optimizerFindDuplicates' }, (resp) => optimizerRenderDups((resp && resp.groups) || []));
+  });
+}
+
 // Инициализация
 document.addEventListener('DOMContentLoaded', () => {
   console.log("[Popup] Popup загружен");
@@ -945,6 +1104,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadSettingsIntoForm();
   setupCuratorSearch();
   setupStatusPicker();
+  initOptimizer();
 
   // Ручное добавление куратора по ФИО/UUID (когда поиск недоступен)
   document.getElementById('addManualCurator').addEventListener('click', () => {
@@ -1048,7 +1208,10 @@ document.addEventListener('DOMContentLoaded', () => {
       departurePhone: '+7-800-181-18-44',
       departureExt: '0000',
       departureCurator: '',
-      customMacroTemplates: []
+      customMacroTemplates: [],
+      optimizerEnabled: false,
+      optimizerIdleMinutes: 30,
+      optimizerWhitelist: []
     }, (data) => {
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);

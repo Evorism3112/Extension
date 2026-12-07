@@ -254,6 +254,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     if (BATCH_NOTIFICATIONS_ENABLED) applyBatchAlarmState();
   }
 
+  // Оптимизатор мог включиться не только сообщением из попапа, но и импортом настроек
+  if (changes.optimizerEnabled) {
+    console.log('[TTM Background] 🧹 Оптимизатор:', changes.optimizerEnabled.newValue ? 'включён' : 'выключен');
+    ensureOptimizerAlarm();
+  }
+
   // Журнал изменился (например, из content script) — держим бейдж иконки в актуальном состоянии
   if (changes.unreadCount) {
     updateBadgeFromUnread(changes.unreadCount.newValue || 0);
@@ -270,6 +276,7 @@ loadSettings(() => {
   settingsReadyResolve();
   applyBatchAlarmState();
   ensureApiAlarm();
+  ensureOptimizerAlarm();
 });
 
 // Будильник проверки создаём ТОЛЬКО если его нет или сменился интервал: chrome.alarms.create
@@ -448,6 +455,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     }
     if (alarm.name === BATCH_FLUSH_ALARM && BATCH_NOTIFICATIONS_ENABLED) {
       flushBatchNotifications();
+    }
+    if (alarm.name === OPTIMIZER_ALARM) {
+      runOptimizerSweep();
     }
   });
 });
@@ -1457,16 +1467,16 @@ async function lookupOrganization(query) {
   }
 }
 
-// ============ Терминация услуги (BPE + порт) из MRTG ============
+// ============ Строки MRTG (роутеры + порты) для блоков MRTG-хелпера ============
 // Content script не может сходить на mrtg.ip.rt.ru со страницы ТТМ (CORS), поэтому ходим из фона
 // с cookies корпоративной сессии. Кэш на 10 минут — терминация меняется редко
 const TERM_CACHE_TTL = 10 * 60 * 1000;
-// Терминация, разобранная на самой вкладке MRTG/Grafana (term.js), живёт дольше: она из сессии пользователя
+// Строки, разобранные на самой вкладке MRTG/Grafana (term.js), живут дольше: они из сессии пользователя
 const TERM_TAB_TTL = 6 * 60 * 60 * 1000;
 // Не открывать фоновые вкладки чаще раза в 10 минут на один заказ
 const TERM_TAB_ATTEMPT_TTL = 10 * 60 * 1000;
 
-async function lookupTermination(url, grafanaUrl) {
+async function lookupMrtg(url, grafanaUrl) {
   let q = '';
   try { q = new URL(url).searchParams.get('q') || ''; } catch (e) { q = ''; }
   if (!q) return { status: 'notfound' };
@@ -1474,11 +1484,11 @@ async function lookupTermination(url, grafanaUrl) {
   const { termLookupCache = {}, termByQuery = {} } = await chrome.storage.local.get({ termLookupCache: {}, termByQuery: {} });
   const tab = termByQuery[q];
   if (tab && tab.terms && tab.terms.length && Date.now() - tab.at < TERM_TAB_TTL) {
-    return { status: 'ok', terms: tab.terms, source: tab.source };
+    return { status: 'ok', rows: tab.terms, source: tab.source };
   }
   const cached = termLookupCache[q];
-  if (cached && cached.terms && cached.terms.length && Date.now() - cached.at < TERM_CACHE_TTL) {
-    return { status: 'ok', terms: cached.terms, cached: true };
+  if (cached && cached.rows && cached.rows.length && Date.now() - cached.at < TERM_CACHE_TTL) {
+    return { status: 'ok', rows: cached.rows, source: 'mrtg', cached: true };
   }
 
   // Запрос MRTG: сначала как есть, потом с cookies вручную (SameSite может не пускать их из фона)
@@ -1493,34 +1503,34 @@ async function lookupTermination(url, grafanaUrl) {
     const res = await fetch(url, { credentials: 'include', headers });
     if (!res.ok) return { status: 'error', message: `MRTG HTTP ${res.status}` };
     const html = await res.text();
-    const rows = (html.match(/class="ifname"/g) || []).length;
+    const rowCount = (html.match(/class="ifname"/g) || []).length;
     // Стена авторизации: редирект на чужой хост или страница входа без таблицы
-    const wall = !rows && (
+    const wall = !rowCount && (
       new URL(res.url).hostname !== new URL(url).hostname ||
       /login|password|sso|авторизац|sign\s*in|auth|вход/i.test(html)
     );
     if (wall) return { status: 'noauth', message: 'MRTG требует авторизации' };
-    const terms = ttmParseMrtgTermination(html);
-    console.log('[TTM Background] 🔚 MRTG', q, '| cookies:', withCookies, '| строк:', rows, '| BPE:', terms.length);
-    return { status: 'ok', terms, rows };
+    const rows = ttmParseMrtgRows(html);
+    console.log('[TTM Background] MRTG', q, '| cookies:', withCookies, '| строк:', rowCount, '| разобрано:', rows.length);
+    return { status: 'ok', rows, rowCount };
   };
 
   try {
     let r = await attempt(false);
-    if (!r.terms || !r.terms.length) {
+    if (!r.rows || !r.rows.length) {
       const r2 = await attempt(true);
-      if (r2.terms && r2.terms.length) r = r2;
+      if (r2.rows && r2.rows.length) r = r2;
       else if (r.status === 'ok' && r2.status !== 'ok') r = r2;
     }
-    if (r.terms && r.terms.length) {
-      const result = { terms: r.terms, at: Date.now() };
+    if (r.rows && r.rows.length) {
+      const result = { rows: r.rows, at: Date.now() };
       const entries = Object.entries({ ...termLookupCache, [q]: result })
         .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 200);
       chrome.storage.local.set({ termLookupCache: Object.fromEntries(entries) });
-      return { status: 'ok', terms: r.terms, rows: r.rows };
+      return { status: 'ok', rows: r.rows, source: 'mrtg' };
     }
     // Фон не смог (авторизация/пусто) — открываем НЕактивные фоновые вкладки MRTG и Grafana:
-    // там сессия пользователя, term.js разберёт страницу и закроет вкладку сам, чип обновится live
+    // там сессия пользователя, term.js разберёт страницу и закроет вкладку сам, блоки обновятся live
     if (r.status === 'error') return r;
     const { termTabAttempts = {} } = await chrome.storage.local.get({ termTabAttempts: {} });
     if (Date.now() - (termTabAttempts[q] || 0) < TERM_TAB_ATTEMPT_TTL) return r;
@@ -1528,11 +1538,96 @@ async function lookupTermination(url, grafanaUrl) {
     const mark = (u) => u + (u.includes('?') ? '&' : '?') + 'ttmterm=' + Date.now();
     chrome.tabs.create({ url: mark(url), active: false });
     if (grafanaUrl) chrome.tabs.create({ url: mark(grafanaUrl), active: false });
-    console.log('[TTM Background] 🔚 открыл фоновые вкладки MRTG/Grafana для', q);
-    return { status: 'pending', terms: [] };
+    console.log('[TTM Background] открыл фоновые вкладки MRTG/Grafana для', q);
+    return { status: 'pending', rows: [] };
   } catch (e) {
     return { status: 'error', message: e.message };
   }
+}
+
+// ============ Оптимизатор браузера: выгрузка неактивных вкладок + дубли ============
+// В Chrome/Edge есть встроенная экономия памяти, но она не знает наши рабочие домены.
+// Модуль выгружает вкладки через chrome.tabs.discard по своим правилам: ТТМ и рабочие сайты
+// не трогаются никогда, закреплённые/звучащие/активные — тоже. Включается в попапе, по умолчанию выключен.
+
+const OPTIMIZER_ALARM = 'ttm-optimizer';
+const OPTIMIZER_CHECK_MINUTES = 5;
+// Рабочие домены защищены всегда: мониторинг и вспомогательные страницы не должны терять content script
+const OPTIMIZER_PROTECTED_SUFFIXES = ['rt.ru', 'rt.company.ru'];
+const OPTIMIZER_PROTECTED_HOSTS = ['localhost', '127.0.0.1'];
+
+function optimizerHostProtected(hostname, whitelist) {
+  const h = (hostname || '').toLowerCase();
+  if (!h) return true; // нет хоста — не трогаем
+  if (OPTIMIZER_PROTECTED_HOSTS.includes(h)) return true;
+  if (OPTIMIZER_PROTECTED_SUFFIXES.some(s => h === s || h.endsWith('.' + s))) return true;
+  return (whitelist || []).some(w => {
+    const d = String(w || '').toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+    return d && (h === d || h.endsWith('.' + d));
+  });
+}
+
+function ensureOptimizerAlarm() {
+  chrome.storage.local.get({ optimizerEnabled: false }, (d) => {
+    if (d.optimizerEnabled) ensureAlarm(OPTIMIZER_ALARM, OPTIMIZER_CHECK_MINUTES);
+    else chrome.alarms.clear(OPTIMIZER_ALARM);
+  });
+}
+
+async function runOptimizerSweep() {
+  const cfg = await chrome.storage.local.get({ optimizerEnabled: false, optimizerIdleMinutes: 30, optimizerWhitelist: [] });
+  if (!cfg.optimizerEnabled) return { discarded: 0 };
+  const idleMs = Math.max(5, Number(cfg.optimizerIdleMinutes) || 30) * 60 * 1000;
+  const tabs = await chrome.tabs.query({});
+  const now = Date.now();
+  let discarded = 0;
+  for (const tab of tabs) {
+    if (tab.active || tab.pinned || tab.audible || tab.discarded) continue;
+    const url = tab.url || '';
+    if (!/^https?:\/\//i.test(url)) continue; // chrome://, страницы расширений и т.п. — не трогаем
+    let host = '';
+    try { host = new URL(url).hostname; } catch (e) { continue; }
+    if (optimizerHostProtected(host, cfg.optimizerWhitelist)) continue;
+    // lastAccessed есть в Chrome 121+/Edge; если браузер не сообщил — не выгружаем вслепую
+    if (typeof tab.lastAccessed !== 'number') continue;
+    if (now - tab.lastAccessed < idleMs) continue;
+    try {
+      await chrome.tabs.discard(tab.id);
+      discarded++;
+    } catch (e) { /* вкладка уже закрылась или не выгружается — пропускаем */ }
+  }
+  if (discarded) {
+    const st = await chrome.storage.local.get({ optimizerStats: { total: 0, lastAt: 0, lastCount: 0 } });
+    const stats = st.optimizerStats || { total: 0, lastAt: 0, lastCount: 0 };
+    await chrome.storage.local.set({ optimizerStats: { total: (stats.total || 0) + discarded, lastAt: now, lastCount: discarded } });
+    console.log(`[TTM Optimizer] 🧹 Выгружено вкладок: ${discarded}`);
+  }
+  return { discarded };
+}
+
+// Дубли: http(s)-вкладки с одинаковым URL. Оставляем активную, иначе — последнюю использованную
+async function optimizerFindDuplicates() {
+  const tabs = await chrome.tabs.query({});
+  const byUrl = new Map();
+  for (const tab of tabs) {
+    const url = tab.url || '';
+    if (!/^https?:\/\//i.test(url)) continue;
+    if (!byUrl.has(url)) byUrl.set(url, []);
+    byUrl.get(url).push(tab);
+  }
+  const groups = [];
+  byUrl.forEach((list, url) => {
+    if (list.length < 2) return;
+    const keep = list.slice().sort((a, b) => (b.active - a.active) || ((b.lastAccessed || 0) - (a.lastAccessed || 0)))[0];
+    groups.push({
+      url,
+      title: keep.title || url,
+      count: list.length,
+      keepId: keep.id,
+      closeIds: list.filter(t => t.id !== keep.id).map(t => t.id)
+    });
+  });
+  return groups;
 }
 
 // ============ Горячие клавиши ============
@@ -1584,10 +1679,17 @@ function handleRuntimeMessage(request, sender, sendResponse) {
       .catch((err) => sendResponse({ status: 'error', message: err.message }));
     return true;
   }
-  if (request.action === 'lookupTermination') {
-    lookupTermination(request.url || '', request.grafanaUrl || '')
-      .then(sendResponse)
-      .catch((err) => sendResponse({ status: 'error', message: err.message }));
+  if (request.action === 'fetchMRTG') {
+    // MRTG-хелпер (mrtg-helper.js): все строки выдачи MRTG для синих блоков в карточке ТТ
+    lookupMrtg(request.url || '', request.grafanaUrl || '')
+      .then((r) => {
+        if (r.status === 'ok') sendResponse({ success: true, rows: r.rows || [], source: r.source || 'mrtg' });
+        else if (r.status === 'pending') sendResponse({ success: false, pending: true });
+        else if (r.status === 'noauth') sendResponse({ success: false, noauth: true, message: r.message });
+        else if (r.status === 'notfound') sendResponse({ success: true, rows: [] });
+        else sendResponse({ success: false, error: r.message || 'запрос MRTG не удался' });
+      })
+      .catch((err) => sendResponse({ success: false, error: err.message }));
     return true;
   }
   if (request.action === 'termDone') {
@@ -1698,6 +1800,40 @@ function handleRuntimeMessage(request, sender, sendResponse) {
       .then(results => sendResponse({ status: "ok", results }))
       .catch(err => sendResponse({ status: "error", message: err.message }));
     return true; // ответ асинхронный
+  }
+
+  if (request.action === 'optimizerSetEnabled') {
+    chrome.storage.local.set({ optimizerEnabled: !!request.enabled }, () => {
+      ensureOptimizerAlarm();
+      sendResponse({ status: 'ok' });
+    });
+    return true;
+  }
+  if (request.action === 'optimizerSaveSettings') {
+    chrome.storage.local.set({
+      optimizerIdleMinutes: Number(request.idleMinutes) || 30,
+      optimizerWhitelist: Array.isArray(request.whitelist) ? request.whitelist : []
+    }, () => sendResponse({ status: 'ok' }));
+    return true;
+  }
+  if (request.action === 'optimizerRunNow') {
+    runOptimizerSweep()
+      .then(sendResponse)
+      .catch(err => sendResponse({ status: 'error', message: err.message }));
+    return true;
+  }
+  if (request.action === 'optimizerFindDuplicates') {
+    optimizerFindDuplicates()
+      .then(groups => sendResponse({ groups }))
+      .catch(() => sendResponse({ groups: [] }));
+    return true;
+  }
+  if (request.action === 'optimizerCloseTabs') {
+    const ids = (request.tabIds || []).filter(id => typeof id === 'number');
+    chrome.tabs.remove(ids)
+      .then(() => sendResponse({ status: 'ok' }))
+      .catch(err => sendResponse({ status: 'error', message: err.message }));
+    return true;
   }
 
   if (request.action === "dataUpdated") {

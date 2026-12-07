@@ -1337,6 +1337,36 @@
       <div class="settings-hint">Каждый шаблон появляется отдельным пунктом в меню макросов → «Сообщения коллегам», рядом с готовыми «Выезд», «ДЭФИР», «ВЫЕЗД (ЗЛТП)» и «МО авария». Выбор пункта просто вставляет текст в открытое поле комментария — отправка остаётся за тобой.</div>
     </div>
     <div class="settings-divider"></div>
+    <div class="settings-field" id="optimizerSection">
+      <label>🧹 Оптимизатор браузера (Chrome / Edge)</label>
+      <label class="ff-row">
+        <div class="ff-text">
+          <div class="ff-title">Выгружать неактивные вкладки из памяти</div>
+          <div class="ff-desc">Вкладка без доступа дольше порога освобождает RAM; клик по ней — перезагрузка. ТТМ и рабочие сайты не трогаются никогда</div>
+        </div>
+        <span class="ff-switch"><input type="checkbox" id="optimizerEnabled"><span class="ff-slider"></span></span>
+      </label>
+      <div class="settings-hours-row">
+        <span style="font-size:11px; color:#999; white-space:nowrap;">Порог:</span>
+        <select id="optimizerIdleSelect" style="flex:1;">
+          <option value="15">15 минут</option>
+          <option value="30" selected>30 минут</option>
+          <option value="60">1 час</option>
+          <option value="120">2 часа</option>
+        </select>
+        <button class="btn-add-manual" id="optimizerRunNow" style="white-space:nowrap;">Выгрузить сейчас</button>
+      </div>
+      <div class="curator-chips" id="optimizerWhitelistChips" style="margin-top:8px;"></div>
+      <div class="manual-add-row">
+        <input type="text" id="optimizerWhitelistInput" placeholder="Сайт, который не выгружать (например: mail.ru)">
+        <button class="btn-add-manual" id="optimizerWhitelistAdd">+ Добавить</button>
+      </div>
+      <div class="settings-hint">ТТМ, MRTG, Grafana, Dataport защищены всегда. Осторожно: выгрузка теряет несохранённый ввод в формах — порог лучше не занижать. Встроенная экономия памяти браузера (chrome://settings/performance) работает независимо — этот модуль поверх неё, со своими правилами.</div>
+      <div class="settings-status" id="optimizerStatus"></div>
+      <button class="btn-add-manual" id="optimizerFindDups" style="width:100%; margin-top:6px;">🔍 Найти дубли вкладок</button>
+      <div id="optimizerDupsList" style="display:flex; flex-direction:column; gap:6px; margin-top:6px;"></div>
+    </div>
+    <div class="settings-divider"></div>
     <div style="display:flex; gap:6px;">
       <button class="btn-add-manual" id="exportSettings" style="flex:1;">⬇ Экспорт настроек</button>
       <button class="btn-add-manual" id="importSettingsBtn" style="flex:1;">⬆ Импорт настроек</button>

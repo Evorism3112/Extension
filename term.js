@@ -1,6 +1,6 @@
 // term.js — работает на самих страницах MRTG и Grafana (в сессии пользователя).
-// Разбирает терминацию (BPE + порт) из уже отрисованной страницы и кладёт в chrome.storage:
-// чип терминации на ТТМ подхватывает её без фоновых запросов — обходя CORS и авторизацию,
+// Разбирает строки выдачи (роутеры + порты) из уже отрисованной страницы и кладёт в chrome.storage:
+// блоки MRTG-хелпера на ТТМ подхватывают их без фоновых запросов — обходя CORS и авторизацию,
 // которые мешают фону сходить в MRTG/Grafana напрямую.
 (function () {
   const url = new URL(location.href);
@@ -24,10 +24,10 @@
     });
   };
 
-  // MRTG: таблица интерфейсов уже в DOM (и на боевом, и на моке стенда)
+  // MRTG: таблица интерфейсов уже в DOM (и на боевом, и на моке стенда) — берём все строки
   if (/mrtg\./.test(url.hostname) || /mrtg-test\.html/.test(url.pathname)) {
     const q = url.searchParams.get('q') || '';
-    save(q, ttmParseMrtgTermination(document.documentElement.outerHTML), 'mrtg');
+    save(q, ttmParseMrtgRows(document.documentElement.outerHTML), 'mrtg');
     return;
   }
 
