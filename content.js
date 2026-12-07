@@ -5868,6 +5868,7 @@ function refreshToolbarButtons() {
 }
 const domObserver = new MutationObserver((mutations) => {
   if (isTtmSite()) checkRegistrationSnackbar(mutations);
+  if (isTtmSite()) ttmWatchFileContacts(mutations); // письмо прикрепили любым способом → галочки контактов
 
   // Отмечаем время реального обновления контента ТТМ (внутри app-root, не наших панелей),
   // чтобы отличать свежий DOM от устаревшей вкладки при переключении между вкладками
@@ -7379,10 +7380,13 @@ async function ttmMacroPressUpload(input, scope, clip, waitMs = 8000) {
 // внутренние адреса Ростелекома в контакты не берём. Строки появляются по мере разбора письма,
 // поэтому сканируем несколько раз; каждую строку трогаем один раз и не спорим с ручной правкой
 let ttmFileContactScanTimer = null;
+// Строки, которые уже трогали, — навсегда (WeakSet не держит удалённые из DOM строки).
+// Общий для всех запусков: новую строку отметим, а ручную правку старых не перетираем
+const ttmFileContactProcessed = new WeakSet();
 function ttmAutoSelectFileContacts() {
   if (!FEATURE_FLAGS.fileContactChecks || !isTtmSite()) return;
   if (ttmFileContactScanTimer) return; // сканирование уже идёт — новые строки подхватит оно
-  const processed = new WeakSet();
+  const processed = ttmFileContactProcessed;
   const started = Date.now();
   let lastProgress = Date.now();
   let checked = 0, skippedRt = 0;
@@ -7425,6 +7429,26 @@ function ttmAutoSelectFileContacts() {
     // новых строк нет 6 секунд (письмо разобрано) или общий лимит 30 секунд — сворачиваемся
     if (Date.now() - lastProgress > 6000 || Date.now() - started > 30000) finish();
   }, 700);
+}
+
+// Таблица «Выбрать из письма» могла появиться от РУЧНОГО прикрепления письма (скрепка,
+// нативный выбор файла, вставка) — не только от нашего сценария. Ловим появление её ячеек
+// в мутациях DOM и запускаем автоотметку; кто прикрепил письмо — не важно
+let ttmFileContactWatchAt = 0;
+function ttmWatchFileContacts(mutations) {
+  if (!FEATURE_FLAGS.fileContactChecks || ttmFileContactScanTimer) return;
+  const now = Date.now();
+  if (now - ttmFileContactWatchAt < 1000) return; // мутаций у Angular сотни — смотрим не чаще раза в секунду
+  ttmFileContactWatchAt = now;
+  const hit = mutations.some(m => {
+    for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if ((n.matches && n.matches('[data-qa-id^="ttm-ticket-contact-from-file-email-cell-"]')) ||
+          (n.querySelector && n.querySelector('[data-qa-id^="ttm-ticket-contact-from-file-email-cell-"]'))) return true;
+    }
+    return false;
+  });
+  if (hit) ttmAutoSelectFileContacts();
 }
 
 // Положить файлы в input[type=file] / имитировать бросок файлов на зону — общие для
