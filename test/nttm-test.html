@@ -465,6 +465,26 @@ document.addEventListener('click', (e) => {
       '<button type="button" style="align-self:flex-start;">Добавить</button>';
     form.querySelector('input[type="file"]').addEventListener('change', (ev) => {
       form.querySelector('.ttm-stand-file-list').textContent = Array.from(ev.target.files).map(f => '📎 ' + f.name).join(', ');
+      // Мок таблицы «Выбрать из письма»: ТТМ разбирает адреса из письма и показывает контакты
+      // с галочками (qa-id как в боевом ТТМ). Расширение должно отметить все, кроме rt.ru
+      if (!form.querySelector('.ttm-stand-from-file')) {
+        const tbl = document.createElement('div');
+        tbl.className = 'ttm-stand-from-file';
+        tbl.style.cssText = 'margin-top:8px;border-top:1px solid #3a404b;padding-top:6px;';
+        const rows = [
+          ['1Line.NOC@x5.ru', 'Письмо X5 NOC.msg'],
+          ['top.support@rt.ru', 'Ответ РТК.msg'],
+          ['DIS.NOC.INS@x5.ru', 'Письмо X5 DIS.msg']
+        ];
+        tbl.innerHTML = '<div style="font:600 11px \'Segoe UI\',Arial;color:#8b929c;margin-bottom:4px;">Выбрать из письма</div>' +
+          '<table style="width:100%;border-collapse:collapse;font-size:11.5px;">' +
+          rows.map((r, i) => '<tr>' +
+            '<td style="padding:2px 4px;"><mat-checkbox data-qa-id="select-row-' + i + '-checkbox"><input type="checkbox" aria-label="контакт ' + i + '"></mat-checkbox></td>' +
+            '<td data-qa-id="ttm-ticket-contact-from-file-email-cell-' + i + '" style="padding:2px 4px;color:#e6e8eb;">' + r[0] + '</td>' +
+            '<td data-qa-id="ttm-ticket-contact-from-file-file-name-cell-' + i + '" style="padding:2px 4px;color:#8b929c;">' + r[1] + '</td>' +
+            '</tr>').join('') + '</table>';
+        form.appendChild(tbl);
+      }
     });
     if (STATE.commentDialog) {
       // Вариант «форма в диалоге»: форма открывается в оверлее ВНЕ карточки задания

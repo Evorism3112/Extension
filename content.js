@@ -17,6 +17,7 @@ ttmLoadHotkeys((h) => { HOTKEYS = h; });
 const DEFAULT_FEATURE_FLAGS = {
   dragContactEmail: true,     // Перетаскивание файла → «Добавить» контакт и вкладка «Выбрать из письма»
   dragAttachFile: true,       // Файл, брошенный на блок задания, прикрепляется к нему сам
+  fileContactChecks: true,    // После прикрепления письма отмечает контакты из таблицы, кроме адресов rt.ru
   autoFavoriteRegister: true, // Автодобавление нового тикета в избранное при регистрации
   macroF2: true,              // Меню быстрых макросов по клавише F2
   hotkeyCtrlQ: true,          // Горячая клавиша Ctrl+Q для панели звонков
@@ -60,7 +61,8 @@ const FEATURE_ITEMS_META = [
     group: '📎 Перетаскивание файлов',
     items: [
       { key: 'dragContactEmail', title: 'Перетаскивание → «Выбрать из письма»', desc: 'При перетаскивании файла на страницу сам открывает «Добавить контакт» и вкладку «Выбрать из письма»' },
-      { key: 'dragAttachFile', title: 'Перетаскивание файла на задание', desc: 'Бросьте файл на любое место блока задания — прикрепится сам, вместе с нажатием «Загрузить»' }
+      { key: 'dragAttachFile', title: 'Перетаскивание файла на задание', desc: 'Бросьте файл на любое место блока задания — прикрепится сам, вместе с нажатием «Загрузить»' },
+      { key: 'fileContactChecks', title: 'Галочки контактов из письма', desc: 'После прикрепления письма сам отмечает контакты в таблице «Выбрать из письма», кроме адресов на rt.ru — внутренние в контакты не берём' }
     ]
   },
   {
@@ -5511,6 +5513,7 @@ async function ttmAttachViaCommentMenu(card, files) {
     }
   }
 
+  if (ok) ttmAutoSelectFileContacts(); // письмо в форме → отметить контакты, кроме rt.ru
   ttmMacroToast(ok
     ? `📎 Файл в форме комментария: ${names}. Напиши комментарий и подтверди сам`
     : `⚠️ Не вижу файл в форме комментария: ${names}. Прикрепи вручную и подтверди сам`, !ok, ok ? 8000 : 10000);
@@ -7370,6 +7373,60 @@ async function ttmMacroPressUpload(input, scope, clip, waitMs = 8000) {
   return gone ? 'clicked' : 'stuck';
 }
 
+// После прикрепления письма ТТМ разбирает адреса из него и показывает таблицу контактов
+// «Выбрать из письма» (ячейки ttm-ticket-contact-from-file-email-cell-N, чекбоксы строк
+// select-row-N-checkbox). Правило пользователя: отметить все контакты, КРОМЕ адресов на rt.ru —
+// внутренние адреса Ростелекома в контакты не берём. Строки появляются по мере разбора письма,
+// поэтому сканируем несколько раз; каждую строку трогаем один раз и не спорим с ручной правкой
+let ttmFileContactScanTimer = null;
+function ttmAutoSelectFileContacts() {
+  if (!FEATURE_FLAGS.fileContactChecks || !isTtmSite()) return;
+  if (ttmFileContactScanTimer) return; // сканирование уже идёт — новые строки подхватит оно
+  const processed = new WeakSet();
+  const started = Date.now();
+  let lastProgress = Date.now();
+  let checked = 0, skippedRt = 0;
+
+  const scan = () => {
+    document.querySelectorAll('[data-qa-id^="ttm-ticket-contact-from-file-email-cell-"]').forEach(cell => {
+      const row = cell.closest('tr');
+      if (!row || processed.has(row)) return;
+      const input = row.querySelector('input[type="checkbox"]');
+      if (!input) return;
+      const m = (cell.textContent || '').match(/[^\s;,<>]+@[^\s;,<>]+/);
+      if (!m) return; // адрес ещё не отрисовался — подождём следующего скана
+      processed.add(row);
+      lastProgress = Date.now();
+      const domain = m[0].split('@').pop().toLowerCase();
+      const isRt = domain === 'rt.ru' || domain.endsWith('.rt.ru');
+      const wrap = row.querySelector('mat-checkbox');
+      const isChecked = input.checked || !!(wrap && wrap.classList.contains('mat-checkbox-checked'));
+      if (isRt) {
+        skippedRt++;
+        if (isChecked) input.click(); // внутренний адрес не должен остаться отмеченным
+      } else if (!isChecked) {
+        input.click();
+        checked++;
+      }
+    });
+  };
+
+  const finish = () => {
+    clearInterval(ttmFileContactScanTimer);
+    ttmFileContactScanTimer = null;
+    if (checked || skippedRt) {
+      ttmMacroToast(`✅ Контакты из письма: отмечено ${checked}, rt.ru пропущено ${skippedRt}`, false, 7000);
+    }
+  };
+
+  scan();
+  ttmFileContactScanTimer = setInterval(() => {
+    scan();
+    // новых строк нет 6 секунд (письмо разобрано) или общий лимит 30 секунд — сворачиваемся
+    if (Date.now() - lastProgress > 6000 || Date.now() - started > 30000) finish();
+  }, 700);
+}
+
 // Положить файлы в input[type=file] / имитировать бросок файлов на зону — общие для
 // прикрепления к заданию и для формы «Добавить комментарий» у непринятого задания
 function ttmFilesDataTransfer(files) {
@@ -7405,6 +7462,12 @@ function ttmSimulateFileDrop(target, files) {
 }
 
 async function ttmMacroAttachFilesToCard(card, files) {
+  const ok = await ttmMacroAttachFilesToCardInner(card, files);
+  if (ok) ttmAutoSelectFileContacts(); // письмо прикреплено → отметить контакты из него, кроме rt.ru
+  return ok;
+}
+
+async function ttmMacroAttachFilesToCardInner(card, files) {
   const fileNames = files.map(f => f.name);
   const baseNames = fileNames.map(n => n.replace(/\.[^.]+$/, '')).filter(n => n.length >= 3);
 
