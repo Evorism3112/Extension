@@ -62,7 +62,7 @@ const FEATURE_ITEMS_META = [
     items: [
       { key: 'dragContactEmail', title: 'Перетаскивание → «Выбрать из письма»', desc: 'При перетаскивании файла на страницу сам открывает «Добавить контакт» и вкладку «Выбрать из письма»' },
       { key: 'dragAttachFile', title: 'Перетаскивание файла на задание', desc: 'Бросьте файл на любое место блока задания — прикрепится сам, вместе с нажатием «Загрузить»' },
-      { key: 'fileContactChecks', title: 'Галочки контактов из письма', desc: 'После прикрепления письма сам отмечает контакты в таблице «Выбрать из письма», кроме адресов на rt.ru — внутренние в контакты не берём' }
+      { key: 'fileContactChecks', title: 'Галочки контактов из письма', desc: 'Бросил письмо в «Создание контакта» → «Выбрать из письма» (или прикрепил к заданию) — сам отмечает контакты, кроме адресов на rt.ru; если не получилось — покажет предупреждение' }
     ]
   },
   {
@@ -5322,7 +5322,16 @@ if (isTtmSite()) {
   document.addEventListener('drop', (e) => {
     if (!e.isTrusted) return; // наши же имитации перетаскивания внутри прикрепления
     ttmDropHighlight(null);
-    if (!FEATURE_FLAGS.dragAttachFile || !e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+    if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+    // Бросок в зону «Выбрать из письма» модалки «Создание контакта»: файл принимает сам ТТМ,
+    // мы лишь ждём таблицу контактов и отмечаем всех, кроме rt.ru (с сообщением, если не вышло)
+    const zone = e.target.closest && e.target.closest('[data-qa-id="drop-file-area"]');
+    const zoneDialog = zone && zone.closest('mat-dialog-container, [role="dialog"]');
+    if (zoneDialog && zoneDialog.querySelector('[data-qa-id="contact-action-parse-attachment-contact-toggle-btn"]')) {
+      if (Array.from(e.dataTransfer.files).some(f => /\.(msg|eml)$/i.test(f.name))) ttmAutoSelectFileContacts(true);
+      return; // не мешаем ТТМ принять файл
+    }
+    if (!FEATURE_FLAGS.dragAttachFile) return;
     if (document.getElementById('ttm-macro-backdrop')) return;
     const card = ttmDropCardAt(e.target);
     if (!card) return;
@@ -7379,32 +7388,41 @@ async function ttmMacroPressUpload(input, scope, clip, waitMs = 8000) {
 // select-row-N-checkbox). Правило пользователя: отметить все контакты, КРОМЕ адресов на rt.ru —
 // внутренние адреса Ростелекома в контакты не берём. Строки появляются по мере разбора письма,
 // поэтому сканируем несколько раз; каждую строку трогаем один раз и не спорим с ручной правкой
+const TTM_FILE_CONTACT_CELL_SEL = '[data-qa-id^="ttm-ticket-contact-from-file-email-cell-"]';
 let ttmFileContactScanTimer = null;
 // Строки, которые уже трогали, — навсегда (WeakSet не держит удалённые из DOM строки).
 // Общий для всех запусков: новую строку отметим, а ручную правку старых не перетираем
 const ttmFileContactProcessed = new WeakSet();
-function ttmAutoSelectFileContacts() {
+let ttmFileContactHandled = 0;
+// expectLetter=true — письмо точно прикреплено (наш сценарий): дольше ждём таблицу и
+// обязательно сообщаем, если она не появилась или галочки не нашлись (молчание = непонятно)
+function ttmAutoSelectFileContacts(expectLetter = false) {
   if (!FEATURE_FLAGS.fileContactChecks || !isTtmSite()) return;
   if (ttmFileContactScanTimer) return; // сканирование уже идёт — новые строки подхватит оно
   const processed = ttmFileContactProcessed;
   const started = Date.now();
   let lastProgress = Date.now();
-  let checked = 0, skippedRt = 0;
+  let checked = 0, skippedRt = 0, rowsSeen = 0;
+  const idleLimit = expectLetter ? 20000 : 6000;
+  const hardLimit = expectLetter ? 60000 : 30000;
 
   const scan = () => {
-    document.querySelectorAll('[data-qa-id^="ttm-ticket-contact-from-file-email-cell-"]').forEach(cell => {
+    document.querySelectorAll(TTM_FILE_CONTACT_CELL_SEL).forEach(cell => {
       const row = cell.closest('tr');
       if (!row || processed.has(row)) return;
       const input = row.querySelector('input[type="checkbox"]');
-      if (!input) return;
+      if (!input) { console.log('[TTM Content] 📎 контакт из письма: в строке нет чекбокса', row); return; }
       const m = (cell.textContent || '').match(/[^\s;,<>]+@[^\s;,<>]+/);
       if (!m) return; // адрес ещё не отрисовался — подождём следующего скана
       processed.add(row);
+      ttmFileContactHandled++;
+      rowsSeen++;
       lastProgress = Date.now();
       const domain = m[0].split('@').pop().toLowerCase();
       const isRt = domain === 'rt.ru' || domain.endsWith('.rt.ru');
       const wrap = row.querySelector('mat-checkbox');
       const isChecked = input.checked || !!(wrap && wrap.classList.contains('mat-checkbox-checked'));
+      console.log('[TTM Content] 📎 контакт из письма:', m[0], isRt ? 'rt.ru — пропускаем' : 'отмечаем', isChecked ? '(уже отмечен)' : '');
       if (isRt) {
         skippedRt++;
         if (isChecked) input.click(); // внутренний адрес не должен остаться отмеченным
@@ -7418,16 +7436,24 @@ function ttmAutoSelectFileContacts() {
   const finish = () => {
     clearInterval(ttmFileContactScanTimer);
     ttmFileContactScanTimer = null;
+    const cellsNow = document.querySelectorAll(TTM_FILE_CONTACT_CELL_SEL).length;
+    console.log('[TTM Content] 📎 автоотметка контактов итог:', { checked, skippedRt, rowsSeen, cellsNow, expectLetter });
     if (checked || skippedRt) {
       ttmMacroToast(`✅ Контакты из письма: отмечено ${checked}, rt.ru пропущено ${skippedRt}`, false, 7000);
+    } else if (rowsSeen || (cellsNow && ttmFileContactHandled >= cellsNow)) {
+      ttmMacroToast('✅ Контакты из письма: галочки уже стоят', false, 5000);
+    } else if (cellsNow) {
+      ttmMacroToast(`⚠️ Таблица контактов из письма есть (строк: ${cellsNow}), но галочки не нашлись — отметь вручную`, true, 9000);
+    } else if (expectLetter) {
+      ttmMacroToast('⚠️ Письмо прикреплено, но таблица «Выбрать из письма» не появилась — галочки не проставлены', true, 9000);
     }
   };
 
   scan();
   ttmFileContactScanTimer = setInterval(() => {
     scan();
-    // новых строк нет 6 секунд (письмо разобрано) или общий лимит 30 секунд — сворачиваемся
-    if (Date.now() - lastProgress > 6000 || Date.now() - started > 30000) finish();
+    // новых строк нет idleLimit (письмо разобрано) или общий лимит — сворачиваемся
+    if (Date.now() - lastProgress > idleLimit || Date.now() - started > hardLimit) finish();
   }, 700);
 }
 
@@ -7443,12 +7469,15 @@ function ttmWatchFileContacts(mutations) {
   const hit = mutations.some(m => {
     for (const n of m.addedNodes) {
       if (n.nodeType !== 1) continue;
-      if ((n.matches && n.matches('[data-qa-id^="ttm-ticket-contact-from-file-email-cell-"]')) ||
-          (n.querySelector && n.querySelector('[data-qa-id^="ttm-ticket-contact-from-file-email-cell-"]'))) return true;
+      if ((n.matches && n.matches(TTM_FILE_CONTACT_CELL_SEL)) ||
+          (n.querySelector && n.querySelector(TTM_FILE_CONTACT_CELL_SEL))) return true;
     }
     return false;
   });
-  if (hit) ttmAutoSelectFileContacts();
+  if (hit) {
+    console.log('[TTM Content] 📎 появилась таблица «Выбрать из письма» — автоотметка контактов');
+    ttmAutoSelectFileContacts();
+  }
 }
 
 // Положить файлы в input[type=file] / имитировать бросок файлов на зону — общие для

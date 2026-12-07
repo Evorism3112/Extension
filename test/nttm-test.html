@@ -512,6 +512,95 @@ document.addEventListener('click', (e) => {
   }
 });
 
+/* ================= Модалка «Создание контакта» (как в боевом ТТМ) ================= */
+function standContactTableHTML() {
+  const rows = [
+    ['1Line.NOC@x5.ru', 'Письмо X5 NOC.msg'],
+    ['top.support@rt.ru', 'Ответ РТК.msg'],
+    ['DIS.NOC.INS@x5.ru', 'Письмо X5 DIS.msg']
+  ];
+  return '<div style="font:600 11px \'Segoe UI\',Arial;color:#8b929c;margin:8px 0 4px;">Выбрать из письма</div>' +
+    '<table style="width:100%;border-collapse:collapse;font-size:11.5px;">' +
+    rows.map((r, i) => '<tr>' +
+      '<td style="padding:2px 4px;"><mat-checkbox data-qa-id="select-row-' + i + '-checkbox"><input type="checkbox" aria-label="контакт ' + i + '"></mat-checkbox></td>' +
+      '<td data-qa-id="ttm-ticket-contact-from-file-email-cell-' + i + '" style="padding:2px 4px;color:#e6e8eb;">' + r[0] + '</td>' +
+      '<td data-qa-id="ttm-ticket-contact-from-file-file-name-cell-' + i + '" style="padding:2px 4px;color:#8b929c;">' + r[1] + '</td>' +
+      '</tr>').join('') + '</table>';
+}
+function switchStandContactTab(which) {
+  const dlg = document.querySelector('.ttm-stand-contact-dialog');
+  if (!dlg) return;
+  const create = dlg.querySelector('[data-qa-id="contact-action-create-contact-toggle-btn"]');
+  const parse = dlg.querySelector('[data-qa-id="contact-action-parse-attachment-contact-toggle-btn"]');
+  create.classList.toggle('mat-button-toggle-checked', which === 'create');
+  parse.classList.toggle('mat-button-toggle-checked', which === 'parse');
+  dlg.querySelector('.ttm-stand-contact-create').style.display = which === 'create' ? '' : 'none';
+  dlg.querySelector('.ttm-stand-contact-parse').style.display = which === 'parse' ? '' : 'none';
+}
+function closeStandContactDialog() {
+  const dlg = document.querySelector('.ttm-stand-contact-dialog');
+  if (dlg) dlg.remove();
+}
+function openStandContactDialog() {
+  if (document.querySelector('.ttm-stand-contact-dialog')) return;
+  let ov = document.querySelector('.cdk-overlay-container');
+  if (!ov) { ov = document.createElement('div'); ov.className = 'cdk-overlay-container'; document.body.appendChild(ov); }
+  const dlg = document.createElement('mat-dialog-container');
+  dlg.className = 'mat-dialog-container ttm-stand-contact-dialog';
+  dlg.setAttribute('role', 'dialog');
+  dlg.style.cssText = 'position:fixed;left:50%;top:10%;transform:translateX(-50%);z-index:1000006;background:#20242b;border:1px solid #3a404b;border-radius:10px;padding:16px;min-width:420px;max-width:92vw;box-shadow:0 18px 48px rgba(0,0,0,0.5);display:block;color:#e6e8eb;font:13px \'Segoe UI\',Arial,sans-serif;';
+  const tabStyle = 'padding:5px 12px;border:1px solid #3a404b;border-radius:6px;background:#2a2f38;color:#e6e8eb;cursor:pointer;font:600 12px \'Segoe UI\',Arial,sans-serif;';
+  dlg.innerHTML =
+    '<h1 style="font:600 15px \'Segoe UI\',Arial;margin:0 0 10px;">Создание контакта</h1>' +
+    '<div style="display:flex;gap:6px;margin-bottom:10px;">' +
+      '<mat-button-toggle data-qa-id="contact-action-create-contact-toggle-btn" class="mat-button-toggle-checked" style="' + tabStyle + '">Создать контакт</mat-button-toggle>' +
+      '<mat-button-toggle data-qa-id="contact-action-parse-attachment-contact-toggle-btn" style="padding:0;border:none;background:none;"><button type="button" style="' + tabStyle + '">Выбрать из письма</button></mat-button-toggle>' +
+    '</div>' +
+    '<div class="ttm-stand-contact-create" style="color:#8b929c;padding:10px 0;">Поля создания контакта (мок): ФИО, телефон, e-mail…</div>' +
+    '<div class="ttm-stand-contact-parse" style="display:none;">' +
+      '<div ngfdrop class="well drop-zone" data-qa-id="drop-file-area" style="border:2px dashed #5b8def;border-radius:8px;padding:18px;text-align:center;background:rgba(91,141,239,0.08);">' +
+        '<button type="button" data-qa-id="load-file-btn" class="btn btn-primary">Добавьте</button> <span style="color:#8b929c;">либо перенесите файлы сюда</span>' +
+        '<label style="visibility:hidden;position:absolute;width:0;height:0;overflow:hidden;">upload<input type="file" multiple="true"></label>' +
+      '</div>' +
+      '<div class="ttm-stand-contact-files" style="margin-top:8px;color:#8b929c;"></div>' +
+      '<div class="ttm-stand-contact-table"></div>' +
+    '</div>' +
+    '<div class="ttm-stand-contact-note" style="margin-top:8px;color:#d4b062;font-size:12px;"></div>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;">' +
+      '<button type="button" class="btn btn-primary" data-qa-id="contact-actionsave-btn">Сохранить</button>' +
+      '<button type="button" class="btn btn-secondary" data-qa-id="contact-actioncancel-btn">Отмена</button>' +
+    '</div>';
+  ov.appendChild(dlg);
+  const input = dlg.querySelector('input[type="file"]');
+  const onFiles = (files) => {
+    if (!files || !files.length) return;
+    dlg.querySelector('.ttm-stand-contact-files').textContent = Array.from(files).map(f => '📎 ' + f.name).join(', ');
+    const box = dlg.querySelector('.ttm-stand-contact-table');
+    if (!box.querySelector('table')) box.innerHTML = standContactTableHTML();
+  };
+  input.addEventListener('change', () => onFiles(input.files));
+  const zone = dlg.querySelector('[data-qa-id="drop-file-area"]');
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) onFiles(e.dataTransfer.files);
+  });
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-qa-id="ticket-contacts-add-contact-btn"]')) { openStandContactDialog(); return; }
+  if (e.target.closest('.ttm-stand-contact-dialog [data-qa-id="contact-action-parse-attachment-contact-toggle-btn"] button')) { switchStandContactTab('parse'); return; }
+  if (e.target.closest('.ttm-stand-contact-dialog [data-qa-id="contact-action-create-contact-toggle-btn"]')) { switchStandContactTab('create'); return; }
+  if (e.target.closest('.ttm-stand-contact-dialog [data-qa-id="contact-actionsave-btn"]')) {
+    const dlg = document.querySelector('.ttm-stand-contact-dialog');
+    const checked = dlg ? dlg.querySelectorAll('.ttm-stand-contact-table input[type="checkbox"]:checked').length : 0;
+    if (dlg) dlg.querySelector('.ttm-stand-contact-note').textContent = 'СТЕНД: «Сохранить» нажата вручную (расширение её не жмёт). Отмечено контактов: ' + checked;
+    return;
+  }
+  if (e.target.closest('.ttm-stand-contact-dialog [data-qa-id="contact-actioncancel-btn"]')) { closeStandContactDialog(); return; }
+  const loadBtn = e.target.closest('.ttm-stand-contact-dialog [data-qa-id="load-file-btn"]');
+  if (loadBtn) { loadBtn.closest('.ttm-stand-contact-dialog').querySelector('input[type="file"]').click(); return; }
+});
+
 /* ================= Вид: карточка тикета ================= */
 function renderTicket(id) {
   const tk = STATE.tickets[id];
@@ -594,6 +683,11 @@ function renderTicket(id) {
         <div class="card">
           <p class="sidebar-title">Сервисы</p>
           <span class="pre-line" style="white-space:pre-line;font-size:12.5px;line-height:1.5;">xe-0/0/1.0 20-278408 ## VPN: 20-278408 ## RD: 10.150.232.1:3483 ## to m7-bpe6</span>
+        </div>
+        <div class="card">
+          <p class="sidebar-title">Контакты</p>
+          <button type="button" class="btn btn-secondary" data-qa-id="ticket-contacts-add-contact-btn">Добавить</button>
+          <div class="stand-note" style="margin-top:6px;">Перетащите письмо на страницу — само откроется «Создание контакта» → «Выбрать из письма», галочки контактов проставятся автоматически (кроме rt.ru)</div>
         </div>
         <div class="card">
           <p class="sidebar-title">Клиент</p>
