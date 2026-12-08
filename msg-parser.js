@@ -228,6 +228,18 @@ function ttmMsgParseEml(raw) {
   return { subject, from, body };
 }
 
+// Компактный текст для комментария: в письмах Outlook много пустых и пробельных строк
+// («дыры» между строками) и пробелы на концах — для комментария ТТМ убираем их совсем
+function ttmMsgTidyText(text) {
+  return String(text || '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map(l => l.replace(/^[ \t\u00A0]+|[ \t\u00A0]+$/g, ''))
+    .filter(l => l.length > 0)
+    .join('\n')
+    .trim();
+}
+
 // Файл письма → { subject, from, body } с уже обрезанным до последнего ответа текстом.
 // Не письмо / не удалось разобрать → null
 async function ttmMsgParseFile(file) {
@@ -243,7 +255,7 @@ async function ttmMsgParseFile(file) {
       parsed = ttmMsgParseEml(new TextDecoder('utf-8').decode(buf));
     }
     if (!parsed || !parsed.body || !parsed.body.trim()) return null;
-    return { subject: parsed.subject || '', from: parsed.from || '', body: ttmMsgTrimReply(parsed.body) };
+    return { subject: parsed.subject || '', from: parsed.from || '', body: ttmMsgTidyText(ttmMsgTrimReply(parsed.body)) };
   } catch (e) {
     console.warn('[TTM] разбор письма:', e);
     return null;

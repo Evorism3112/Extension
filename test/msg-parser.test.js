@@ -118,6 +118,17 @@ const fileLike = (name, buf) => ({ name, size: buf.byteLength, arrayBuffer: asyn
     check('eml: multipart берёт text/plain', !!r && r.body === 'Текстовая часть');
   }
 
+  // ---- компактный текст: без пустых/пробельных строк и пробелов по краям ----
+  check('tidy: пустые строки убраны', ttmMsgTidyText('Добрый день!\n\n\nПроблема актуальна\n \nКоллеги, сроки?') === 'Добрый день!\nПроблема актуальна\nКоллеги, сроки?');
+  check('tidy: пробелы по краям строк убраны', ttmMsgTidyText('  Строка один  \n\tСтрока два\t') === 'Строка один\nСтрока два');
+  check('tidy: неразрывные пробелы тоже', ttmMsgTidyText('Текст\u00A0\n\u00A0\nЕщё') === 'Текст\nЕщё');
+  {
+    const body = 'Добрый день!\n\n \nПроблема актуальна\n\nКоллеги, просьба уточнить сроки. \n________________________________\n\nFrom: a@b.ru\n\nстарое';
+    const buf = buildMsg(body, 'RE: Тема', true);
+    const r = await ttmMsgParseFile(fileLike('letter.msg', buf));
+    check('msg file: итог компактный, без дыр', !!r && r.body === 'Добрый день!\nПроблема актуальна\nКоллеги, просьба уточнить сроки.');
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

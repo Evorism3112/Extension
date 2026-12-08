@@ -21,6 +21,7 @@ const DEFAULT_FEATURE_FLAGS = {
   letterTextAutoFill: true,   // Текст письма (.msg/.eml) сам вставляется в комментарий: закрытие по почте и регистрация
   contactAutoSave: true,      // После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта»
   opmDialog: true,            // Письмо на задачу «Ожидание провайдера» → окно ОПМ: комментарий + письмо, Запрос/Ответ ОПМ
+  regLetterAutoFinish: true,  // Регистрация по письму: после контактов погасить их колокольчики, «Сохранить и продолжить», заполнить как почту
   autoFavoriteRegister: true, // Автодобавление нового тикета в избранное при регистрации
   macroF2: true,              // Меню быстрых макросов по клавише F2
   hotkeyCtrlQ: true,          // Горячая клавиша Ctrl+Q для панели звонков
@@ -68,7 +69,8 @@ const FEATURE_ITEMS_META = [
       { key: 'fileContactChecks', title: 'Галочки контактов из письма', desc: 'Бросил письмо в «Создание контакта» → «Выбрать из письма» (или прикрепил к заданию) — сам отмечает контакты, кроме адресов на rt.ru; если не получилось — покажет предупреждение' },
       { key: 'letterTextAutoFill', title: 'Текст письма в комментарий', desc: 'Письмо .msg/.eml в окне «Закрыть по почте» или брошенное на регистрацию — последний ответ без форматирования сам вставляется в комментарий; при закрытии подтверждаешь сам' },
       { key: 'contactAutoSave', title: 'Сохранять контакты после галочек', desc: 'После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта» (разрешено тобой); выключи — будешь жать сам' },
-      { key: 'opmDialog', title: 'Окно ОПМ для ожидания провайдера', desc: 'Письмо на задачу «Ожидание провайдера» — окно комментарий+письмо с кнопками «Запрос ОПМ»/«Ответ ОПМ» и разделителем -------------------------; задача не закрывается, «Добавить» жмёшь сам' }
+      { key: 'opmDialog', title: 'Окно ОПМ для ожидания провайдера', desc: 'Письмо на задачу «Ожидание провайдера» — окно комментарий+письмо с кнопками «Запрос ОПМ»/«Ответ ОПМ» и разделителем -------------------------; задача не закрывается, «Добавить» жмёшь сам' },
+      { key: 'regLetterAutoFinish', title: 'Доводить регистрацию по письму', desc: 'После сохранения контактов из письма на регистрации: гасит колокольчики добавленных контактов (перечёркнутые), жмёт «Сохранить и продолжить» и заполняет как почту — куратор, канал E-mail, комментарий из письма' }
     ]
   },
   {
@@ -7345,19 +7347,22 @@ function ttmMacroOpmDialog(card, files) {
     const backdrop = document.createElement('div');
     backdrop.id = 'ttm-macro-backdrop';
     backdrop.className = 'ttm-macro-backdrop';
+    // Визуал один в один как у окна «Закрыть по почте»: стили макросов привязаны к id
     backdrop.innerHTML = `
-      <div class="ttm-macro-dialog" role="dialog" aria-label="ОПМ — комментарий и письмо">
+      <div class="ttm-macro-dialog" id="ttm-macro-dialog" role="dialog" aria-label="ОПМ — комментарий и письмо">
         <div class="ttm-macro-title">📨 ОПМ — ожидание провайдера${taskNum ? ' · ' + ttmEsc(taskNum) : ''}</div>
-        <div class="ttm-macro-sub">Комментарий + письмо. Задача НЕ закрывается; «Добавить» нажмёшь сам.</div>
-        <div class="ttm-macro-presets" style="margin-top:8px;">
-          <button type="button" class="ttm-macro-preset-chip" id="ttm-opm-req">Запрос ОПМ</button>
-          <button type="button" class="ttm-macro-preset-chip" id="ttm-opm-resp">Ответ ОПМ</button>
+        <div class="ttm-macro-sub">Комментарий + письмо, как при закрытии по почте. Задача НЕ закрывается; «Добавить» нажмёшь сам.</div>
+        <div class="ttm-macro-sub">Текст комментария (текст письма подставится сам):</div>
+        <textarea id="ttm-opm-text" placeholder="Текст комментария"></textarea>
+        <div class="ttm-macro-presets">
+          <button type="button" class="ttm-macro-preset-chip" id="ttm-opm-req" title="Подписать раздел «Запрос ОПМ» перед комментарием">Запрос ОПМ</button>
+          <button type="button" class="ttm-macro-preset-chip" id="ttm-opm-resp" title="Подписать раздел «Ответ ОПМ» перед комментарием">Ответ ОПМ</button>
         </div>
-        <textarea id="ttm-opm-text" placeholder="Текст комментария (текст письма подставится сам)" style="margin-top:6px;min-height:110px;"></textarea>
-        <div class="ttm-macro-sub" style="margin-top:10px;">Письмо — прикреплю сам:</div>
+        <div class="ttm-macro-sub" style="padding-top:6px;">Кнопки подписывают раздел перед комментарием; между «Запрос ОПМ» и «Ответ ОПМ» ставится -------------------------</div>
+        <div class="ttm-macro-sub" style="margin-top:6px;">Письмо — прикреплю сам:</div>
         <label class="ttm-macro-drop" id="ttm-opm-drop" tabindex="0">
           <input type="file" id="ttm-opm-file" multiple style="display:none;">
-          <span>Перетащи файл сюда, вставь Ctrl+V или нажми, чтобы выбрать</span>
+          <span>Перетащи файл письма сюда, вставь Ctrl+V или нажми, чтобы выбрать</span>
         </label>
         <div class="ttm-macro-files" id="ttm-opm-files"></div>
         <div class="ttm-macro-actions">
@@ -7373,8 +7378,19 @@ function ttmMacroOpmDialog(card, files) {
     let opmFiles = Array.from(files || []);
 
     const renderFiles = () => {
-      filesBox.innerHTML = opmFiles.map((f, i) => `<span class="ttm-macro-file-chip">📎 ${ttmEsc(f.name)} <b data-i="${i}" title="Убрать">×</b></span>`).join('');
-      filesBox.querySelectorAll('b').forEach(b => b.addEventListener('click', () => { opmFiles.splice(Number(b.dataset.i), 1); renderFiles(); }));
+      filesBox.innerHTML = '';
+      opmFiles.forEach((f, i) => {
+        const row = document.createElement('div');
+        row.className = 'ttm-macro-file-row';
+        row.innerHTML = `<span>📎 ${ttmEsc(f.name)}</span><span class="ttm-macro-file-size">${Math.max(1, Math.round(f.size / 1024))} КБ</span><span class="ttm-macro-file-del" title="Убрать">✕</span>`;
+        row.querySelector('.ttm-macro-file-del').addEventListener('click', (e) => {
+          e.preventDefault();
+          opmFiles.splice(i, 1);
+          renderFiles();
+        });
+        filesBox.appendChild(row);
+      });
+      dropZone.classList.toggle('has-files', opmFiles.length > 0);
     };
     const fillFromLetter = async (fl) => {
       if (!FEATURE_FLAGS.letterTextAutoFill) return;
@@ -7402,9 +7418,22 @@ function ttmMacroOpmDialog(card, files) {
     backdrop.querySelector('#ttm-opm-resp').addEventListener('click', () => applyHeader('Ответ ОПМ'));
 
     fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
-    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
-    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-    dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.classList.remove('dragover'); addFiles(e.dataTransfer && e.dataTransfer.files); });
+    ['dragenter', 'dragover'].forEach(evt => dropZone.addEventListener(evt, (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropZone.classList.add('drag');
+    }));
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dropZone.classList.remove('drag');
+      if (e.dataTransfer) addFiles(e.dataTransfer.files);
+    });
+    // файл мимо зоны — всё равно берём, пока окно открыто
+    backdrop.addEventListener('dragover', (e) => e.preventDefault());
+    backdrop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+    });
     backdrop.addEventListener('paste', (e) => {
       const fl = e.clipboardData && e.clipboardData.files;
       if (fl && fl.length) { e.preventDefault(); addFiles(fl); }
@@ -7603,11 +7632,15 @@ let ttmFileContactScanTimer = null;
 // Общий для всех запусков: новую строку отметим, а ручную правку старых не перетираем
 const ttmFileContactProcessed = new WeakSet();
 let ttmFileContactHandled = 0;
+// Адреса, отмеченные нами из письма (кроме rt.ru) — по ним потом гасим колокольчики
+// добавленных контактов на регистрации
+const ttmFileContactCheckedEmails = new Set();
 // expectLetter=true — письмо точно прикреплено (наш сценарий): дольше ждём таблицу и
 // обязательно сообщаем, если она не появилась или галочки не нашлись (молчание = непонятно)
 function ttmAutoSelectFileContacts(expectLetter = false) {
   if (!FEATURE_FLAGS.fileContactChecks || !isTtmSite()) return;
   if (ttmFileContactScanTimer) return; // сканирование уже идёт — новые строки подхватит оно
+  if (expectLetter) ttmFileContactCheckedEmails.clear(); // новое письмо — новый список контактов
   const processed = ttmFileContactProcessed;
   const started = Date.now();
   let lastProgress = Date.now();
@@ -7635,9 +7668,12 @@ function ttmAutoSelectFileContacts(expectLetter = false) {
       if (isRt) {
         skippedRt++;
         if (isChecked) input.click(); // внутренний адрес не должен остаться отмеченным
-      } else if (!isChecked) {
-        input.click();
-        checked++;
+      } else {
+        if (!isChecked) {
+          input.click();
+          checked++;
+        }
+        ttmFileContactCheckedEmails.add(m[0].toLowerCase());
       }
     });
   };
@@ -7707,6 +7743,78 @@ async function ttmSaveParsedContacts() {
   if (ttmClickNotPickup(btn)) {
     console.log('[TTM Content] 📎 контакты из письма: нажал «Сохранить»');
     ttmMacroToast('💾 Контакты из письма сохранены', false, 6000);
+    if (FEATURE_FLAGS.regLetterAutoFinish) ttmRegFinishLetterFlow().catch(e => console.warn('[TTM Content] 🔔 доводка регистрации:', e));
+  }
+}
+
+// Регистрация по письму, после сохранения контактов: погасить колокольчики ДОБАВЛЕННЫХ
+// контактов (уведомления не нужны — они всегда внизу списка, узнаём их по адресам из письма),
+// нажать «СОХРАНИТЬ И ПРОДОЛЖИТЬ» и заполнить регистрацию как почту (куратор/канал/комментарий).
+// Разрешено пользователем 2026-12-08. На странице тикета (не регистрация) не работаем.
+async function ttmRegFinishLetterFlow() {
+  const regHere = /createticket/i.test(location.hash || location.href)
+    || document.querySelector('quill-editor[data-qa-id="petition-reason-close-comment-input"]');
+  if (!regHere) return;
+  const emails = [...ttmFileContactCheckedEmails];
+  if (!emails.length) return;
+
+  // ждём, пока модалка контакта закроется и контакты появятся в списке регистрации
+  await ttmMacroWaitFor(() => document.querySelector('[data-qa-id="contact-actionsave-btn"]') ? null : true, 6000);
+
+  // гасим колокольчики: иконка notifications_active → notifications_off (перечёркнутый).
+  // Строки ищем по email из письма, а не по позиции — так не заденем чужие контакты
+  const bellState = new Map();
+  const deadline = Date.now() + 10000;
+  const findOurBells = () => {
+    const out = [];
+    document.querySelectorAll('[data-qa-id*="contacts-contact-"][data-qa-id$="-email"]').forEach(cell => {
+      const email = (cell.textContent || '').trim().toLowerCase();
+      if (!emails.includes(email)) return;
+      const row = cell.closest('tr');
+      const btn = row && row.querySelector('[data-qa-id*="contacts-subscribe-contact-"]');
+      if (btn) out.push({ email, btn });
+    });
+    return out;
+  };
+  while (Date.now() < deadline) {
+    const bells = findOurBells();
+    const allOff = bells.length >= emails.length && bells.every(({ btn }) =>
+      /notifications_off/.test((btn.querySelector('mat-icon') || {}).textContent || ''));
+    if (allOff) break;
+    for (const { email, btn } of bells) {
+      const icon = (btn.querySelector('mat-icon') || {}).textContent || '';
+      if (/notifications_off/.test(icon)) continue; // уже перечёркнут
+      if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue; // ждём активности
+      const st = bellState.get(email) || { clicks: 0, last: 0 };
+      if (st.clicks < 2 && Date.now() - st.last > 1500) {
+        ttmClickNotPickup(btn);
+        st.clicks++;
+        st.last = Date.now();
+        bellState.set(email, st);
+        console.log('[TTM Content] 🔔 гашу колокольчик контакта из письма:', email);
+      }
+    }
+    await ttmMacroSleep(300);
+  }
+  const bellsAfter = findOurBells();
+  const off = bellsAfter.filter(({ btn }) => /notifications_off/.test((btn.querySelector('mat-icon') || {}).textContent || '')).length;
+  const missed = emails.length - off;
+  ttmMacroToast(missed
+    ? `🔔 Колокольчики погашены: ${off}, не вышло: ${missed} — проверь вручную`
+    : `🔔 Колокольчики добавленных контактов погашены: ${off}`, missed > 0, 7000);
+
+  // «СОХРАНИТЬ И ПРОДОЛЖИТЬ» — ждём активности (форма должна стать валидной)
+  const nextBtn = await ttmMacroWaitFor(() => {
+    const b = document.querySelector('[data-qa-id="save-and-next-btn"]');
+    return b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' ? b : null;
+  }, 8000);
+  if (nextBtn && ttmClickNotPickup(nextBtn)) {
+    console.log('[TTM Content] 🔔 нажал «Сохранить и продолжить»');
+    ttmMacroToast('💾 «Сохранить и продолжить» нажата — заполняю как почту', false, 6000);
+    await ttmMacroSleep(900); // шаг регистрации переключается
+    callsFillCuratorAndComment('E-mail');
+  } else {
+    ttmMacroToast('⚠️ «Сохранить и продолжить» не найдена или не активна — нажми сам, потом «Заполнить почта»', true, 9000);
   }
 }
 
