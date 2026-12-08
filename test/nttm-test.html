@@ -593,7 +593,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('.ttm-stand-contact-dialog [data-qa-id="contact-actionsave-btn"]')) {
     const dlg = document.querySelector('.ttm-stand-contact-dialog');
     const checked = dlg ? dlg.querySelectorAll('.ttm-stand-contact-table input[type="checkbox"]:checked').length : 0;
-    if (dlg) dlg.querySelector('.ttm-stand-contact-note').textContent = 'СТЕНД: «Сохранить» нажата вручную (расширение её не жмёт). Отмечено контактов: ' + checked;
+    if (dlg) dlg.querySelector('.ttm-stand-contact-note').textContent = 'СТЕНД: «Сохранить» нажата (после автогалочек расширение жмёт само). Отмечено контактов: ' + checked;
     return;
   }
   if (e.target.closest('.ttm-stand-contact-dialog [data-qa-id="contact-actioncancel-btn"]')) { closeStandContactDialog(); return; }

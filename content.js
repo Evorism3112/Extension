@@ -19,6 +19,7 @@ const DEFAULT_FEATURE_FLAGS = {
   dragAttachFile: true,       // Файл, брошенный на блок задания, прикрепляется к нему сам
   fileContactChecks: true,    // После прикрепления письма отмечает контакты из таблицы, кроме адресов rt.ru
   letterTextAutoFill: true,   // Текст письма (.msg/.eml) сам вставляется в комментарий: закрытие по почте и регистрация
+  contactAutoSave: true,      // После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта»
   autoFavoriteRegister: true, // Автодобавление нового тикета в избранное при регистрации
   macroF2: true,              // Меню быстрых макросов по клавише F2
   hotkeyCtrlQ: true,          // Горячая клавиша Ctrl+Q для панели звонков
@@ -64,7 +65,8 @@ const FEATURE_ITEMS_META = [
       { key: 'dragContactEmail', title: 'Перетаскивание → «Выбрать из письма»', desc: 'При перетаскивании файла на страницу сам открывает «Добавить контакт» и вкладку «Выбрать из письма»' },
       { key: 'dragAttachFile', title: 'Перетаскивание файла на задание', desc: 'Бросьте файл на любое место блока задания — прикрепится сам, вместе с нажатием «Загрузить»' },
       { key: 'fileContactChecks', title: 'Галочки контактов из письма', desc: 'Бросил письмо в «Создание контакта» → «Выбрать из письма» (или прикрепил к заданию) — сам отмечает контакты, кроме адресов на rt.ru; если не получилось — покажет предупреждение' },
-      { key: 'letterTextAutoFill', title: 'Текст письма в комментарий', desc: 'Письмо .msg/.eml в окне «Закрыть по почте» или брошенное на регистрацию — последний ответ без форматирования сам вставляется в комментарий; при закрытии подтверждаешь сам' }
+      { key: 'letterTextAutoFill', title: 'Текст письма в комментарий', desc: 'Письмо .msg/.eml в окне «Закрыть по почте» или брошенное на регистрацию — последний ответ без форматирования сам вставляется в комментарий; при закрытии подтверждаешь сам' },
+      { key: 'contactAutoSave', title: 'Сохранять контакты после галочек', desc: 'После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта» (разрешено тобой); выключи — будешь жать сам' }
     ]
   },
   {
@@ -3319,15 +3321,22 @@ async function callsFillCuratorAndComment(channel) {
     const chRes = await ttmSelectMatOption(TTM_SEL_CHANNEL, { match: [channel], search: channel, label: `Шаг 3: канал «${channel}»` });
     if (!chRes.ok && chRes.reason !== 'nofield') problems.push(ttmSelectProblemText(chRes, 'Канал обращения', channel));
 
-    // Шаг 4: комментарий (для почты не вставляем — только куратор и канал)
-    if (channel !== 'E-mail') {
+    // Шаг 4: комментарий. Звонок — шаблон панели. Почта — ТОЛЬКО текст брошенного письма
+    // (шаблон панели для почты не нужен — это почта); письма не было — поле не трогаем.
+    // Уже вставленный текст не дублируем и не перетираем правки оператора
+    const commentFillText = channel === 'E-mail' ? ttmRegLetterText : commentText;
+    if (commentFillText) {
       callsShowStatus('🔄 Шаг 4: комментарий…', '');
       const quillEditor = document.querySelector('quill-editor[data-qa-id="petition-reason-close-comment-input"] .ql-editor')
         || document.querySelector('.ql-editor');
       if (quillEditor) {
-        quillEditor.innerHTML = commentText.split('\n').map(line => `<p>${line ? ttmEsc(line) : '<br>'}</p>`).join('');
-        quillEditor.classList.remove('ql-blank');
-        quillEditor.dispatchEvent(new Event('input', { bubbles: true }));
+        const current = (quillEditor.textContent || '').trim();
+        if (!current.includes(commentFillText.slice(0, 80))) {
+          quillEditor.innerHTML = commentFillText.split('\n').map(line => `<p>${line ? ttmEsc(line) : '<br>'}</p>`).join('');
+          quillEditor.classList.remove('ql-blank');
+          quillEditor.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        if (channel === 'E-mail') ttmRegLetterText = ''; // письмо использовано — одно на регистрацию
       } else {
         problems.push('Комментарий: поле на странице не найдено');
       }
@@ -3338,7 +3347,10 @@ async function callsFillCuratorAndComment(channel) {
     if (problems.length) {
       setTimeout(() => callsShowStatus('⚠️ ' + problems.join(' · '), 'err'), 300);
     } else {
-      setTimeout(() => callsShowStatus('✅ Группа, куратор, канал и комментарий заполнены, звонок сохранён', 'ok'), 300);
+      const okMsg = commentFillText
+        ? '✅ Группа, куратор, канал и комментарий заполнены, звонок сохранён'
+        : '✅ Группа, куратор и канал заполнены; комментарий для почты — текст письма (брось .msg/.eml на страницу)';
+      setTimeout(() => callsShowStatus(okMsg, 'ok'), 300);
     }
   } finally {
     callsFillBusy = false;
@@ -5327,8 +5339,11 @@ if (isTtmSite()) {
     if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
     // Регистрация по почте: письмо, брошенное на странице «Создание ТТ», — последний ответ
     // без форматирования идёт в комментарий регистрации (туда же, куда «Заполнить Звонок»).
+    // Форма регистрации может быть в iframe со своим URL — узнаём её и по полю комментария.
     // Сам файл при этом принимает ТТМ (контакты из письма) — событие не перехватываем
-    if (FEATURE_FLAGS.letterTextAutoFill && /createticket/i.test(location.hash || location.href)) {
+    const regHere = /createticket/i.test(location.hash || location.href)
+      || document.querySelector('quill-editor[data-qa-id="petition-reason-close-comment-input"]');
+    if (FEATURE_FLAGS.letterTextAutoFill && regHere) {
       const letter = Array.from(e.dataTransfer.files).find(f => /\.(msg|eml)$/i.test(f.name || ''));
       if (letter) ttmRegFillLetterText(letter);
     }
@@ -5409,12 +5424,20 @@ function ttmDropHighlight(card) {
 
 async function ttmAttachDroppedFiles(card, files) {
   const names = files.map(f => f.name).join(', ');
-  if (ttmCardIsUnaccepted(card)) return ttmAttachViaCommentMenu(card, files);
-  ttmMacroToast(`📎 Прикрепляю: ${names}…`, false, 4000);
-  const ok = await ttmMacroAttachFilesToCard(card, files);
-  ttmMacroToast(ok
-    ? `✅ Прикреплено к заданию: ${names}`
-    : `⚠️ Не удалось подтвердить прикрепление «${names}». Проверь вложения в блоке задания`, !ok, ok ? 5000 : 9000);
+  try {
+    if (ttmCardIsUnaccepted(card)) return await ttmAttachViaCommentMenu(card, files);
+    ttmMacroToast(`📎 Прикрепляю: ${names}…`, false, 4000);
+    const ok = await ttmMacroAttachFilesToCard(card, files);
+    ttmMacroToast(ok
+      ? `✅ Прикреплено к заданию: ${names}`
+      : `⚠️ Не удалось подтвердить прикрепление «${names}». Проверь вложения в блоке задания`, !ok, ok ? 5000 : 9000);
+    return ok;
+  } catch (e) {
+    // неожиданная ошибка не должна молча обрывать сценарий — показываем причину
+    console.error('[TTM Content] 📎 ошибка прикрепления:', e);
+    ttmMacroToast(`⚠️ Ошибка прикрепления «${names}»: ${e.message}. Прикрепи вручную`, true, 10000);
+    return false;
+  }
 }
 
 // Страховка жёсткого запрета пользователя: «ПРИНЯТЬ В РАБОТУ» нельзя нажимать НИКОГДА.
@@ -5499,27 +5522,37 @@ async function ttmAttachViaCommentMenu(card, files) {
   const dialogsBefore = new Set(document.querySelectorAll('mat-dialog-container, [role="dialog"]'));
   ttmClickNotPickup(item);
 
-  const found = await ttmMacroWaitFor(() => ttmFindCommentForm(liveCard, inputsBefore, dialogsBefore), 8000);
+  // 15 с: при первом открытии ТТМ может догружать модуль формы (ленивая загрузка)
+  const found = await ttmMacroWaitFor(() => ttmFindCommentForm(liveCard, inputsBefore, dialogsBefore), 15000);
   if (!found) {
     ttmMacroToast('⚠️ Форма комментария открылась без поля файла — прикрепи вручную', true, 8000);
     return false;
   }
-  console.log('[TTM Content] 📎 форма комментария найдена:', found.input ? 'input' : found.clip ? 'скрепка' : 'зона', found.scope);
+  console.log('[TTM Content] 📎 форма комментария найдена:', found.input ? 'input' : found.clip ? 'скрепка' : 'зона');
 
   const baseNames = files.map(f => f.name.replace(/\.[^.]+$/, '')).filter(n => n.length >= 3);
   const nameVisible = () => {
-    const roots = [liveCard(), document.querySelector('.cdk-overlay-container'), newDialog()];
+    const roots = [liveCard(), document.querySelector('.cdk-overlay-container'), found.dialog];
     return roots.some(r => r && (files.some(f => (r.textContent || '').includes(f.name)) || baseNames.some(n => (r.textContent || '').includes(n))));
   };
   const waitName = (ms) => ttmMacroWaitFor(() => nameVisible() ? true : null, ms);
+  // Angular мог ещё не привязать обработчик к только что созданному полю (первое открытие
+  // формы) — событие теряется. Кладём файл и при отсутствии имени повторяем отправку
+  const putAndWait = async (input) => {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      ttmPutFilesIntoInput(input, files);
+      if (await waitName(attempt === 1 ? 1500 : 1200)) return true;
+      console.log('[TTM Content] 📎 имя файла не появилось — повторная отправка в поле, попытка', attempt + 1);
+    }
+    return false;
+  };
 
   // «Прикрепить»/«Загрузить»/«Добавить»/«ВЫПОЛНИТЬ» НЕ жмём — успех = имя файла видно в форме
   let ok = false;
   const scope = found.scope || liveCard();
 
   if (found.input) {
-    ttmPutFilesIntoInput(found.input, files);
-    ok = !!(await waitName(4000));
+    ok = await putAndWait(found.input);
     if (!ok) console.log('[TTM Content] 📎 поле файла в форме комментария не отреагировало — пробую скрепку формы');
   }
 
@@ -5539,8 +5572,7 @@ async function ttmAttachViaCommentMenu(card, files) {
           return zone ? { zone } : null;
         }, 4000);
         if (opened && opened.input) {
-          ttmPutFilesIntoInput(opened.input, files);
-          ok = !!(await waitName(4000));
+          ok = await putAndWait(opened.input);
         } else if (opened && opened.zone) {
           ttmSimulateFileDrop(opened.zone, files);
           ok = !!(await waitName(4000));
@@ -5555,9 +5587,13 @@ async function ttmAttachViaCommentMenu(card, files) {
     }
   }
 
-  if (ok) ttmAutoSelectFileContacts(); // письмо в форме → отметить контакты, кроме rt.ru
+  let plus = false;
+  if (ok) {
+    ttmAutoSelectFileContacts(); // письмо в форме → отметить контакты, кроме rt.ru
+    plus = ttmPlusIfEmptyComment(found.dialog || scope); // пустой комментарий → «+», чтобы «Добавить» стала активной
+  }
   ttmMacroToast(ok
-    ? `📎 Файл в форме комментария: ${names}. Напиши комментарий и подтверди сам`
+    ? `📎 Файл в форме комментария: ${names}.${plus ? ' Комментарий был пуст — вписал «+».' : ''} Нажми «Добавить» сам`
     : `⚠️ Не вижу файл в форме комментария: ${names}. Прикрепи вручную и подтверди сам`, !ok, ok ? 8000 : 10000);
   return ok;
 }
@@ -7474,6 +7510,7 @@ function ttmAutoSelectFileContacts(expectLetter = false) {
     ttmFileContactScanTimer = null;
     const cellsNow = document.querySelectorAll(TTM_FILE_CONTACT_CELL_SEL).length;
     console.log('[TTM Content] 📎 автоотметка контактов итог:', { checked, skippedRt, rowsSeen, cellsNow, expectLetter });
+    if (checked && FEATURE_FLAGS.contactAutoSave) ttmSaveParsedContacts();
     if (checked || skippedRt) {
       ttmMacroToast(`✅ Контакты из письма: отмечено ${checked}, rt.ru пропущено ${skippedRt}`, false, 7000);
     } else if (rowsSeen || (cellsNow && ttmFileContactHandled >= cellsNow)) {
@@ -7513,6 +7550,26 @@ function ttmWatchFileContacts(mutations) {
   if (hit) {
     console.log('[TTM Content] 📎 появилась таблица «Выбрать из письма» — автоотметка контактов');
     ttmAutoSelectFileContacts();
+  }
+}
+
+// После автоотметки контактов — «Сохранить» в модалке «Создание контакта».
+// Разрешено пользователем 2026-12-08: «на этапе после выбора галочек можешь нажимать сохранить».
+// Остальные подтверждающие кнопки («ПРИНЯТЬ В РАБОТУ», «Добавить», «Загрузить», «ВЫПОЛНИТЬ»)
+// по-прежнему НЕ нажимаются
+async function ttmSaveParsedContacts() {
+  if (!document.querySelector('[data-qa-id="contact-actionsave-btn"]')) return; // не сценарий контактов
+  const btn = await ttmMacroWaitFor(() => {
+    const b = document.querySelector('[data-qa-id="contact-actionsave-btn"]');
+    return b && ttmElVisible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' ? b : null;
+  }, 4000);
+  if (!btn) {
+    ttmMacroToast('⚠️ Галочки проставлены, но «Сохранить» не найдена или не активна — нажми сам', true, 8000);
+    return;
+  }
+  if (ttmClickNotPickup(btn)) {
+    console.log('[TTM Content] 📎 контакты из письма: нажал «Сохранить»');
+    ttmMacroToast('💾 Контакты из письма сохранены', false, 6000);
   }
 }
 
@@ -8124,6 +8181,29 @@ function ttmMacroFillQuill(editor, text) {
   editor.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
+// Пустой комментарий блокирует «Добавить» (кнопка disabled) — вписываем «+» в пустое поле,
+// чтобы оператор мог сразу нажать «Добавить» сам и письмо прикрепилось. Саму кнопку НЕ жмём.
+// Непустое поле не трогаем. Возвращает true, если «+» вписан
+function ttmPlusIfEmptyComment(scope) {
+  const root = scope || document;
+  const editor = root.querySelector('.ql-editor');
+  if (editor) {
+    if ((editor.textContent || '').trim()) return false;
+    ttmMacroFillQuill(editor, '+');
+    return true;
+  }
+  const ta = root.querySelector('textarea');
+  if (ta && !ta.value.trim()) {
+    ttmMacroFillControl(ta, '+');
+    return true;
+  }
+  return false;
+}
+
+// Текст последнего письма, брошенного на регистрацию: сохраняем сразу при броске,
+// чтобы «Заполнить почта» вставила его в комментарий, даже если поля тогда ещё не было
+let ttmRegLetterText = '';
+
 // Регистрация по почте: текст письма (.msg/.eml) в комментарий регистрации — то же поле,
 // куда «Заполнить Звонок» вставляет текст звонка. Пустое поле — вставляем; непустое —
 // дописываем в конец, написанное оператором не стираем. Подтверждает оператор сам
@@ -8134,13 +8214,15 @@ async function ttmRegFillLetterText(file) {
       ttmMacroToast('⚠️ Не удалось прочитать текст письма — впиши комментарий вручную', true, 7000);
       return;
     }
+    ttmRegLetterText = parsed.body; // пригодится для «Заполнить почта», даже если поля сейчас нет
     const editor = document.querySelector('quill-editor[data-qa-id="petition-reason-close-comment-input"] .ql-editor')
       || document.querySelector('.ql-editor');
     if (!editor) {
-      ttmMacroToast('⚠️ Не нашёл поле комментария на регистрации — текст письма не вставлен', true, 8000);
+      ttmMacroToast('📧 Текст письма сохранён — вставлю в комментарий при «Заполнить почта»', false, 8000);
       return;
     }
     const existing = (editor.textContent || '').trim();
+    if (existing.includes(parsed.body.slice(0, 80))) return; // уже вставлен — не дублируем
     ttmMacroFillQuill(editor, existing ? existing + '\n\n' + parsed.body : parsed.body);
     ttmMacroToast('📧 Текст письма в комментарии регистрации (последний ответ, без форматирования). Проверь перед сохранением', false, 8000);
   } catch (e) {
