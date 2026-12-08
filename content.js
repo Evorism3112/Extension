@@ -20,6 +20,7 @@ const DEFAULT_FEATURE_FLAGS = {
   fileContactChecks: true,    // После прикрепления письма отмечает контакты из таблицы, кроме адресов rt.ru
   letterTextAutoFill: true,   // Текст письма (.msg/.eml) сам вставляется в комментарий: закрытие по почте и регистрация
   contactAutoSave: true,      // После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта»
+  opmDialog: true,            // Письмо на задачу «Ожидание провайдера» → окно ОПМ: комментарий + письмо, Запрос/Ответ ОПМ
   autoFavoriteRegister: true, // Автодобавление нового тикета в избранное при регистрации
   macroF2: true,              // Меню быстрых макросов по клавише F2
   hotkeyCtrlQ: true,          // Горячая клавиша Ctrl+Q для панели звонков
@@ -66,7 +67,8 @@ const FEATURE_ITEMS_META = [
       { key: 'dragAttachFile', title: 'Перетаскивание файла на задание', desc: 'Бросьте файл на любое место блока задания — прикрепится сам, вместе с нажатием «Загрузить»' },
       { key: 'fileContactChecks', title: 'Галочки контактов из письма', desc: 'Бросил письмо в «Создание контакта» → «Выбрать из письма» (или прикрепил к заданию) — сам отмечает контакты, кроме адресов на rt.ru; если не получилось — покажет предупреждение' },
       { key: 'letterTextAutoFill', title: 'Текст письма в комментарий', desc: 'Письмо .msg/.eml в окне «Закрыть по почте» или брошенное на регистрацию — последний ответ без форматирования сам вставляется в комментарий; при закрытии подтверждаешь сам' },
-      { key: 'contactAutoSave', title: 'Сохранять контакты после галочек', desc: 'После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта» (разрешено тобой); выключи — будешь жать сам' }
+      { key: 'contactAutoSave', title: 'Сохранять контакты после галочек', desc: 'После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта» (разрешено тобой); выключи — будешь жать сам' },
+      { key: 'opmDialog', title: 'Окно ОПМ для ожидания провайдера', desc: 'Письмо на задачу «Ожидание провайдера» — окно комментарий+письмо с кнопками «Запрос ОПМ»/«Ответ ОПМ» и разделителем -------------------------; задача не закрывается, «Добавить» жмёшь сам' }
     ]
   },
   {
@@ -5425,6 +5427,11 @@ function ttmDropHighlight(card) {
 async function ttmAttachDroppedFiles(card, files) {
   const names = files.map(f => f.name).join(', ');
   try {
+    // Письмо на задачу «Ожидание провайдера» → окно ОПМ (комментарий + письмо, без закрытия)
+    const letterFile = files.find(f => /\.(msg|eml)$/i.test(f.name || ''));
+    if (letterFile && FEATURE_FLAGS.opmDialog && ttmCardIsWaitingProvider(card)) {
+      return await ttmMacroOpmDialog(card, files);
+    }
     if (ttmCardIsUnaccepted(card)) return await ttmAttachViaCommentMenu(card, files);
     ttmMacroToast(`📎 Прикрепляю: ${names}…`, false, 4000);
     const ok = await ttmMacroAttachFilesToCard(card, files);
@@ -5497,30 +5504,36 @@ function ttmFindCommentForm(liveCard, inputsBefore, dialogsBefore) {
 // Непринятое задание: ⋮ → «Добавить комментарий» → кладём файл в открывшуюся форму.
 // «ПРИНЯТЬ В РАБОТУ», «Добавить», «Загрузить» и «ВЫПОЛНИТЬ» НЕ нажимаем: комментарий
 // оператор пишет сам и сам подтверждает — файл просто ждёт его в форме
-async function ttmAttachViaCommentMenu(card, files) {
+// commentText — если задан (окно ОПМ), вписываем его в комментарий формы вместо «+»
+async function ttmAttachViaCommentMenu(card, files, commentText) {
   const names = files.map(f => f.name).join(', ');
   const menuBtn = card.querySelector('[data-qa-id="task-action-menu-open-btn"]');
-  if (!menuBtn) {
-    ttmMacroToast('⚠️ Не нашёл «три точки» в шапке непринятого задания — прикрепи файл вручную', true, 8000);
+  const clipBtn = card.querySelector('[data-qa-id*="attach-file-btn"]');
+  if (!menuBtn && !clipBtn) {
+    ttmMacroToast('⚠️ Не нашёл ни «три точки», ни скрепку в шапке задания — прикрепи файл вручную', true, 8000);
     return false;
   }
   ttmMacroToast(`📎 Открываю «Добавить комментарий» и кладу файл: ${names}…`, false, 4000);
-  ttmClickNotPickup(menuBtn);
-  const item = await ttmMacroWaitFor(() => Array.from(document.querySelectorAll('.cdk-overlay-container .mat-menu-item, .cdk-overlay-container [role="menuitem"]'))
-    .find(el => ttmElVisible(el) && /добавить\s+комментарий/i.test(el.textContent || '')), 4000);
-  if (!item) {
-    ttmMacroToast('⚠️ В меню задания нет пункта «Добавить комментарий» — прикрепи файл вручную', true, 8000);
-    return false;
+  let item = null;
+  if (menuBtn) {
+    ttmClickNotPickup(menuBtn);
+    item = await ttmMacroWaitFor(() => Array.from(document.querySelectorAll('.cdk-overlay-container .mat-menu-item, .cdk-overlay-container [role="menuitem"]'))
+      .find(el => ttmElVisible(el) && /добавить\s+комментарий/i.test(el.textContent || '')), 4000);
   }
 
-  // Снимок «до» — ДО клика по пункту меню (диалог создаётся синхронно внутри клика);
+  // Снимок «до» — ДО клика, открывающего форму (диалог создаётся синхронно внутри клика);
   // карточку перечитываем по qa-id: Angular мог перерисовать её после клика
   const cardQa = card.getAttribute('data-qa-id') || '';
   const liveCard = () => (card.isConnected ? card : null)
     || (cardQa ? document.querySelector(`[data-qa-id="${cardQa}"]`) : null) || card;
   const inputsBefore = new Set(document.querySelectorAll('input[type="file"]'));
   const dialogsBefore = new Set(document.querySelectorAll('mat-dialog-container, [role="dialog"]'));
-  ttmClickNotPickup(item);
+  if (item) ttmClickNotPickup(item);
+  else if (clipBtn) ttmClickNotPickup(clipBtn); // принятое задание: форма комментария через скрепку
+  else {
+    ttmMacroToast('⚠️ В меню задания нет пункта «Добавить комментарий» — прикрепи файл вручную', true, 8000);
+    return false;
+  }
 
   // 15 с: при первом открытии ТТМ может догружать модуль формы (ленивая загрузка)
   const found = await ttmMacroWaitFor(() => ttmFindCommentForm(liveCard, inputsBefore, dialogsBefore), 15000);
@@ -5590,10 +5603,23 @@ async function ttmAttachViaCommentMenu(card, files) {
   let plus = false;
   if (ok) {
     ttmAutoSelectFileContacts(); // письмо в форме → отметить контакты, кроме rt.ru
-    plus = ttmPlusIfEmptyComment(found.dialog || scope); // пустой комментарий → «+», чтобы «Добавить» стала активной
+    if (commentText) {
+      // окно ОПМ: текст комментария в редактор формы; «Добавить» жмёт оператор
+      const root = found.dialog || scope;
+      const ed = root && root.querySelector('.ql-editor');
+      if (ed) ttmMacroFillQuill(ed, commentText);
+      else {
+        const ta = root && root.querySelector('textarea');
+        if (ta) ttmMacroFillControl(ta, commentText);
+      }
+    } else {
+      plus = ttmPlusIfEmptyComment(found.dialog || scope); // пустой комментарий → «+», чтобы «Добавить» стала активной
+    }
   }
   ttmMacroToast(ok
-    ? `📎 Файл в форме комментария: ${names}.${plus ? ' Комментарий был пуст — вписал «+».' : ''} Нажми «Добавить» сам`
+    ? (commentText
+      ? `📎 Письмо и комментарий в форме: ${names}. Проверь и нажми «Добавить» сам`
+      : `📎 Файл в форме комментария: ${names}.${plus ? ' Комментарий был пуст — вписал «+».' : ''} Нажми «Добавить» сам`)
     : `⚠️ Не вижу файл в форме комментария: ${names}. Прикрепи вручную и подтверди сам`, !ok, ok ? 8000 : 10000);
   return ok;
 }
@@ -7294,6 +7320,117 @@ function ttmMacroRecordClosedTicket(cardQa) {
 // и ТОЛЬКО ПОСЛЕ ЭТОГО открыть скрепку для прикрепления письма (иначе модалка вложения
 // перекрывала mat-select и ломала выбор «Результата»!). Как только оператор прикрепит письмо
 // и нажмёт «ВЫПОЛНИТЬ» → «ДА», тикет также автоматически засчитается в статистику закрытых.
+// ============ Окно ОПМ для задачи «Ожидание провайдера» ============
+// Письмо, брошенное на такую задачу, открывает окно «комментарий + письмо» (как при закрытии,
+// но БЕЗ закрытия задачи). Кнопки «Запрос ОПМ»/«Ответ ОПМ» подписывают раздел перед
+// комментарием и отделяют разделы строкой -------------------------. «Добавить» жмёт оператор.
+const TTM_OPM_SEPARATOR = '-------------------------';
+// Подписать раздел: пустое поле → заголовок; обычный текст (письмо) → заголовок перед ним;
+// уже подписанный раздел → новый заголовок + разделитель + старый текст
+function ttmOpmApplyHeader(text, header) {
+  const t = String(text || '');
+  if (!t.trim()) return header + '\n';
+  if (/^(Запрос|Ответ)\s+ОПМ/i.test(t.trim())) return header + '\n\n' + TTM_OPM_SEPARATOR + '\n' + t;
+  return header + '\n' + t;
+}
+
+function ttmCardIsWaitingProvider(card) {
+  const t = card && card.querySelector('.task__type-name');
+  return /ожидание\s+пров/i.test((t && t.textContent) || '');
+}
+
+function ttmMacroOpmDialog(card, files) {
+  return new Promise((resolve) => {
+    const taskNum = ((card.querySelector('.task__task-number') || {}).textContent || '').trim();
+    const backdrop = document.createElement('div');
+    backdrop.id = 'ttm-macro-backdrop';
+    backdrop.className = 'ttm-macro-backdrop';
+    backdrop.innerHTML = `
+      <div class="ttm-macro-dialog" role="dialog" aria-label="ОПМ — комментарий и письмо">
+        <div class="ttm-macro-title">📨 ОПМ — ожидание провайдера${taskNum ? ' · ' + ttmEsc(taskNum) : ''}</div>
+        <div class="ttm-macro-sub">Комментарий + письмо. Задача НЕ закрывается; «Добавить» нажмёшь сам.</div>
+        <div class="ttm-macro-presets" style="margin-top:8px;">
+          <button type="button" class="ttm-macro-preset-chip" id="ttm-opm-req">Запрос ОПМ</button>
+          <button type="button" class="ttm-macro-preset-chip" id="ttm-opm-resp">Ответ ОПМ</button>
+        </div>
+        <textarea id="ttm-opm-text" placeholder="Текст комментария (текст письма подставится сам)" style="margin-top:6px;min-height:110px;"></textarea>
+        <div class="ttm-macro-sub" style="margin-top:10px;">Письмо — прикреплю сам:</div>
+        <label class="ttm-macro-drop" id="ttm-opm-drop" tabindex="0">
+          <input type="file" id="ttm-opm-file" multiple style="display:none;">
+          <span>Перетащи файл сюда, вставь Ctrl+V или нажми, чтобы выбрать</span>
+        </label>
+        <div class="ttm-macro-files" id="ttm-opm-files"></div>
+        <div class="ttm-macro-actions">
+          <button type="button" class="ttm-macro-btn cancel">Отмена</button>
+          <button type="button" class="ttm-macro-btn primary ok">Отправить</button>
+        </div>
+      </div>`;
+    document.body.appendChild(backdrop);
+    const textInput = backdrop.querySelector('#ttm-opm-text');
+    const filesBox = backdrop.querySelector('#ttm-opm-files');
+    const fileInput = backdrop.querySelector('#ttm-opm-file');
+    const dropZone = backdrop.querySelector('#ttm-opm-drop');
+    let opmFiles = Array.from(files || []);
+
+    const renderFiles = () => {
+      filesBox.innerHTML = opmFiles.map((f, i) => `<span class="ttm-macro-file-chip">📎 ${ttmEsc(f.name)} <b data-i="${i}" title="Убрать">×</b></span>`).join('');
+      filesBox.querySelectorAll('b').forEach(b => b.addEventListener('click', () => { opmFiles.splice(Number(b.dataset.i), 1); renderFiles(); }));
+    };
+    const fillFromLetter = async (fl) => {
+      if (!FEATURE_FLAGS.letterTextAutoFill) return;
+      const letter = fl.find(f => /\.(msg|eml)$/i.test(f.name || ''));
+      if (!letter || textInput.value.trim()) return;
+      const parsed = await ttmMsgParseFile(letter);
+      if (parsed && parsed.body && !textInput.value.trim()) textInput.value = parsed.body;
+    };
+    const addFiles = (fl) => {
+      const added = Array.from(fl || []);
+      added.forEach(f => { if (!opmFiles.some(x => x.name === f.name && x.size === f.size)) opmFiles.push(f); });
+      renderFiles();
+      fillFromLetter(added).catch(() => {});
+    };
+    renderFiles();
+    fillFromLetter(opmFiles).catch(() => {});
+
+    const applyHeader = (header) => {
+      textInput.value = ttmOpmApplyHeader(textInput.value, header);
+      textInput.focus();
+      const pos = header.length + 1;
+      textInput.setSelectionRange(pos, pos);
+    };
+    backdrop.querySelector('#ttm-opm-req').addEventListener('click', () => applyHeader('Запрос ОПМ'));
+    backdrop.querySelector('#ttm-opm-resp').addEventListener('click', () => applyHeader('Ответ ОПМ'));
+
+    fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => { e.preventDefault(); dropZone.classList.remove('dragover'); addFiles(e.dataTransfer && e.dataTransfer.files); });
+    backdrop.addEventListener('paste', (e) => {
+      const fl = e.clipboardData && e.clipboardData.files;
+      if (fl && fl.length) { e.preventDefault(); addFiles(fl); }
+    });
+
+    const finish = (result) => { backdrop.remove(); resolve(result); };
+    backdrop.querySelector('.cancel').addEventListener('click', () => finish(false));
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) finish(false); });
+    backdrop.addEventListener('keydown', (e) => { if (e.key === 'Escape') finish(false); });
+    backdrop.querySelector('.ok').addEventListener('click', async () => {
+      const text = textInput.value.trim();
+      if (!text) {
+        ttmMacroToast('⚠️ Комментарий пуст — напиши текст или нажми «Запрос ОПМ»/«Ответ ОПМ»', true, 6000);
+        textInput.focus();
+        return;
+      }
+      const fs = opmFiles.slice();
+      backdrop.remove();
+      // форма комментария задания: файл + текст кладём, «Добавить» жмёт оператор; задачу не закрываем
+      const ok = await ttmAttachViaCommentMenu(card, fs, text);
+      resolve(ok);
+    });
+    textInput.focus();
+  });
+}
+
 async function ttmMacroEmailClosure(text, files, autoSubmit) {
   const clean = String(text || '').trim() || 'Согласовано закрытие заявки по почте';
   files = Array.from(files || []);
