@@ -18,6 +18,7 @@ const DEFAULT_FEATURE_FLAGS = {
   dragContactEmail: true,     // Перетаскивание файла → «Добавить» контакт и вкладка «Выбрать из письма»
   dragAttachFile: true,       // Файл, брошенный на блок задания, прикрепляется к нему сам
   fileContactChecks: true,    // После прикрепления письма отмечает контакты из таблицы, кроме адресов rt.ru
+  letterTextAutoFill: true,   // Текст письма (.msg/.eml) сам вставляется в комментарий: закрытие по почте и регистрация
   autoFavoriteRegister: true, // Автодобавление нового тикета в избранное при регистрации
   macroF2: true,              // Меню быстрых макросов по клавише F2
   hotkeyCtrlQ: true,          // Горячая клавиша Ctrl+Q для панели звонков
@@ -62,7 +63,8 @@ const FEATURE_ITEMS_META = [
     items: [
       { key: 'dragContactEmail', title: 'Перетаскивание → «Выбрать из письма»', desc: 'При перетаскивании файла на страницу сам открывает «Добавить контакт» и вкладку «Выбрать из письма»' },
       { key: 'dragAttachFile', title: 'Перетаскивание файла на задание', desc: 'Бросьте файл на любое место блока задания — прикрепится сам, вместе с нажатием «Загрузить»' },
-      { key: 'fileContactChecks', title: 'Галочки контактов из письма', desc: 'Бросил письмо в «Создание контакта» → «Выбрать из письма» (или прикрепил к заданию) — сам отмечает контакты, кроме адресов на rt.ru; если не получилось — покажет предупреждение' }
+      { key: 'fileContactChecks', title: 'Галочки контактов из письма', desc: 'Бросил письмо в «Создание контакта» → «Выбрать из письма» (или прикрепил к заданию) — сам отмечает контакты, кроме адресов на rt.ru; если не получилось — покажет предупреждение' },
+      { key: 'letterTextAutoFill', title: 'Текст письма в комментарий', desc: 'Письмо .msg/.eml в окне «Закрыть по почте» или брошенное на регистрацию — последний ответ без форматирования сам вставляется в комментарий; при закрытии подтверждаешь сам' }
     ]
   },
   {
@@ -5323,11 +5325,20 @@ if (isTtmSite()) {
     if (!e.isTrusted) return; // наши же имитации перетаскивания внутри прикрепления
     ttmDropHighlight(null);
     if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
+    // Регистрация по почте: письмо, брошенное на странице «Создание ТТ», — последний ответ
+    // без форматирования идёт в комментарий регистрации (туда же, куда «Заполнить Звонок»).
+    // Сам файл при этом принимает ТТМ (контакты из письма) — событие не перехватываем
+    if (FEATURE_FLAGS.letterTextAutoFill && /createticket/i.test(location.hash || location.href)) {
+      const letter = Array.from(e.dataTransfer.files).find(f => /\.(msg|eml)$/i.test(f.name || ''));
+      if (letter) ttmRegFillLetterText(letter);
+    }
     // Бросок в зону «Выбрать из письма» модалки «Создание контакта»: файл принимает сам ТТМ,
-    // мы лишь ждём таблицу контактов и отмечаем всех, кроме rt.ru (с сообщением, если не вышло)
+    // мы лишь ждём таблицу контактов и отмечаем всех, кроме rt.ru (с сообщением, если не вышло).
+    // Модалку узнаём по переключателю вкладок ИЛИ по заголовку — на регистрации разметка может отличаться
     const zone = e.target.closest && e.target.closest('[data-qa-id="drop-file-area"]');
     const zoneDialog = zone && zone.closest('mat-dialog-container, [role="dialog"]');
-    if (zoneDialog && zoneDialog.querySelector('[data-qa-id="contact-action-parse-attachment-contact-toggle-btn"]')) {
+    const zoneTitle = zoneDialog && ((zoneDialog.querySelector('h1, [mat-dialog-title]') || zoneDialog.firstElementChild || {}).textContent || '');
+    if (zoneDialog && (zoneDialog.querySelector('[data-qa-id="contact-action-parse-attachment-contact-toggle-btn"]') || /создание\s+контакта/i.test(zoneTitle))) {
       if (Array.from(e.dataTransfer.files).some(f => /\.(msg|eml)$/i.test(f.name))) ttmAutoSelectFileContacts(true);
       return; // не мешаем ТТМ принять файл
     }
@@ -5419,6 +5430,47 @@ function ttmClickNotPickup(el) {
   return true;
 }
 
+// Скрепка внутри формы/карточки: по qa-id или по иконке attach_file
+function ttmFindAttachClip(root) {
+  if (!root) return null;
+  const byQa = root.querySelector('[data-qa-id*="attach-file-btn"]');
+  if (byQa) return byQa;
+  const icon = Array.from(root.querySelectorAll('mat-icon')).find(i => ttmElVisible(i) && /attach_file|attachment/.test(i.textContent || ''));
+  return icon ? (icon.closest('button') || icon) : null;
+}
+
+// Поиск поля файла формы комментария. Снимки «до» (inputsBefore/dialogsBefore) обязаны быть
+// сделаны ДО клика по пункту меню: Angular Material создаёт DOM диалога синхронно внутри клика,
+// и снимок после клика уже содержит новый диалог с его input — поиск «нового» поля тогда
+// ничего не находил (первый бросок не срабатывал, со второго — да). Дополнительно ищем
+// уже существующий диалог «Добавить комментарий» по заголовку — для повторного броска
+function ttmFindCommentForm(liveCard, inputsBefore, dialogsBefore) {
+  const c = liveCard();
+  const dialogs = Array.from(document.querySelectorAll('mat-dialog-container, [role="dialog"]'));
+  const newDialog = dialogs.find(d => !dialogsBefore.has(d)) || null;
+  const commentDialog = dialogs.find(d => {
+    const titleEl = d.querySelector('h1, [mat-dialog-title]') || d.firstElementChild;
+    return /добавить\s+комментарий/i.test((titleEl && titleEl.textContent) || '') &&
+      (d.querySelector('input[type="file"]') || d.querySelector('[data-qa-id="drop-file-area"]'));
+  }) || null;
+  const dlg = newDialog || commentDialog;
+  const fresh = Array.from(document.querySelectorAll('input[type="file"]')).find(i => !inputsBefore.has(i));
+  if (fresh) return { input: fresh, scope: fresh.closest('mat-dialog-container, [role="dialog"]') || dlg || c, dialog: dlg };
+  const inCard = c.querySelector('input[type="file"]');
+  if (inCard) return { input: inCard, scope: c, dialog: dlg };
+  const dlgInput = dlg && dlg.querySelector('input[type="file"]');
+  if (dlgInput) return { input: dlgInput, scope: dlg, dialog: dlg };
+  const clip = ttmFindAttachClip(c) || ttmFindAttachClip(dlg);
+  if (clip) return { clip, scope: clip.closest('mat-dialog-container, [role="dialog"]') || c, dialog: dlg };
+  if (dlg) {
+    // сначала настоящая зона броска (ngfdrop слушает именно её), потом общие признаки
+    const zone = dlg.querySelector('[data-qa-id="drop-file-area"], [ngfdrop], [class*="drop-zone"]')
+      || dlg.querySelector('[class*="drop"], [class*="upload"], [class*="file"]');
+    if (zone) return { zone, scope: dlg, dialog: dlg };
+  }
+  return null;
+}
+
 // Непринятое задание: ⋮ → «Добавить комментарий» → кладём файл в открывшуюся форму.
 // «ПРИНЯТЬ В РАБОТУ», «Добавить», «Загрузить» и «ВЫПОЛНИТЬ» НЕ нажимаем: комментарий
 // оператор пишет сам и сам подтверждает — файл просто ждёт его в форме
@@ -5429,6 +5481,7 @@ async function ttmAttachViaCommentMenu(card, files) {
     ttmMacroToast('⚠️ Не нашёл «три точки» в шапке непринятого задания — прикрепи файл вручную', true, 8000);
     return false;
   }
+  ttmMacroToast(`📎 Открываю «Добавить комментарий» и кладу файл: ${names}…`, false, 4000);
   ttmClickNotPickup(menuBtn);
   const item = await ttmMacroWaitFor(() => Array.from(document.querySelectorAll('.cdk-overlay-container .mat-menu-item, .cdk-overlay-container [role="menuitem"]'))
     .find(el => ttmElVisible(el) && /добавить\s+комментарий/i.test(el.textContent || '')), 4000);
@@ -5436,40 +5489,17 @@ async function ttmAttachViaCommentMenu(card, files) {
     ttmMacroToast('⚠️ В меню задания нет пункта «Добавить комментарий» — прикрепи файл вручную', true, 8000);
     return false;
   }
-  ttmClickNotPickup(item);
 
-  // Форма комментария может открыться внутри карточки, а может — в диалоге/оверлее.
-  // Ищем поле файла в обоих местах (как в рабочем пути прикрепления к принятой задаче);
-  // карточку перечитываем по qa-id: Angular мог перерисовать её после клика по пункту меню
+  // Снимок «до» — ДО клика по пункту меню (диалог создаётся синхронно внутри клика);
+  // карточку перечитываем по qa-id: Angular мог перерисовать её после клика
   const cardQa = card.getAttribute('data-qa-id') || '';
   const liveCard = () => (card.isConnected ? card : null)
     || (cardQa ? document.querySelector(`[data-qa-id="${cardQa}"]`) : null) || card;
   const inputsBefore = new Set(document.querySelectorAll('input[type="file"]'));
   const dialogsBefore = new Set(document.querySelectorAll('mat-dialog-container, [role="dialog"]'));
-  const newDialog = () => Array.from(document.querySelectorAll('mat-dialog-container, [role="dialog"]')).find(d => !dialogsBefore.has(d)) || null;
-  const findClip = (root) => {
-    if (!root) return null;
-    const byQa = root.querySelector('[data-qa-id*="attach-file-btn"]');
-    if (byQa) return byQa;
-    const icon = Array.from(root.querySelectorAll('mat-icon')).find(i => ttmElVisible(i) && /attach_file|attachment/.test(i.textContent || ''));
-    return icon ? (icon.closest('button') || icon) : null;
-  };
+  ttmClickNotPickup(item);
 
-  const found = await ttmMacroWaitFor(() => {
-    const c = liveCard();
-    const dlg = newDialog();
-    const fresh = Array.from(document.querySelectorAll('input[type="file"]')).find(i => !inputsBefore.has(i));
-    if (fresh) return { input: fresh, scope: fresh.closest('mat-dialog-container, [role="dialog"]') || dlg || c };
-    const inCard = c.querySelector('input[type="file"]');
-    if (inCard) return { input: inCard, scope: c };
-    const clip = findClip(c) || findClip(dlg);
-    if (clip) return { clip, scope: clip.closest('mat-dialog-container, [role="dialog"]') || c };
-    if (dlg) {
-      const zone = dlg.querySelector('[class*="drop"], [class*="upload"], [class*="file"]');
-      if (zone) return { zone, scope: dlg };
-    }
-    return null;
-  }, 8000);
+  const found = await ttmMacroWaitFor(() => ttmFindCommentForm(liveCard, inputsBefore, dialogsBefore), 8000);
   if (!found) {
     ttmMacroToast('⚠️ Форма комментария открылась без поля файла — прикрепи вручную', true, 8000);
     return false;
@@ -5496,25 +5526,28 @@ async function ttmAttachViaCommentMenu(card, files) {
   // Поле не отреагировало (скрытое «служебное» поле) либо его не было — скрепка внутри формы:
   // клик → новый input или зона загрузки; в крайнем случае имитируем бросок на саму скрепку/зону
   if (!ok) {
-    const clip = found.clip || findClip(scope) || findClip(liveCard()) || findClip(newDialog());
-    if (clip && ttmClickNotPickup(clip)) {
-      const before = new Set(document.querySelectorAll('input[type="file"]'));
-      const opened = await ttmMacroWaitFor(() => {
-        const ni = Array.from(document.querySelectorAll('input[type="file"]')).find(i => !before.has(i));
-        if (ni) return { input: ni };
-        const dlg = newDialog() || clip.closest('mat-dialog-container, [role="dialog"]');
-        const zone = dlg && dlg.querySelector('[class*="drop"], [class*="upload"], [class*="file"]');
-        return zone ? { zone } : null;
-      }, 4000);
-      if (opened && opened.input) {
-        ttmPutFilesIntoInput(opened.input, files);
-        ok = !!(await waitName(4000));
-      } else if (opened && opened.zone) {
-        ttmSimulateFileDrop(opened.zone, files);
-        ok = !!(await waitName(4000));
-      } else {
-        ttmSimulateFileDrop(clip, files);
-        ok = !!(await waitName(4000));
+    const clip = found.clip || ttmFindAttachClip(scope) || ttmFindAttachClip(liveCard()) || ttmFindAttachClip(found.dialog);
+    if (clip) {
+      const before = new Set(document.querySelectorAll('input[type="file"]')); // снимок ДО клика по скрепке
+      if (ttmClickNotPickup(clip)) {
+        const opened = await ttmMacroWaitFor(() => {
+          const ni = Array.from(document.querySelectorAll('input[type="file"]')).find(i => !before.has(i));
+          if (ni) return { input: ni };
+          const dlg = found.dialog || clip.closest('mat-dialog-container, [role="dialog"]');
+          const zone = dlg && (dlg.querySelector('[data-qa-id="drop-file-area"], [ngfdrop], [class*="drop-zone"]')
+            || dlg.querySelector('[class*="drop"], [class*="upload"], [class*="file"]'));
+          return zone ? { zone } : null;
+        }, 4000);
+        if (opened && opened.input) {
+          ttmPutFilesIntoInput(opened.input, files);
+          ok = !!(await waitName(4000));
+        } else if (opened && opened.zone) {
+          ttmSimulateFileDrop(opened.zone, files);
+          ok = !!(await waitName(4000));
+        } else {
+          ttmSimulateFileDrop(clip, files);
+          ok = !!(await waitName(4000));
+        }
       }
     } else if (found.zone) {
       ttmSimulateFileDrop(found.zone, files);
@@ -7384,11 +7417,14 @@ async function ttmMacroPressUpload(input, scope, clip, waitMs = 8000) {
 }
 
 // После прикрепления письма ТТМ разбирает адреса из него и показывает таблицу контактов
-// «Выбрать из письма» (ячейки ttm-ticket-contact-from-file-email-cell-N, чекбоксы строк
-// select-row-N-checkbox). Правило пользователя: отметить все контакты, КРОМЕ адресов на rt.ru —
+// «Выбрать из письма» (ячейки …contact-from-file-email-cell-N — префикс зависит от страницы:
+// тикет или регистрация; чекбоксы строк select-row-N-checkbox).
+// Правило пользователя: отметить все контакты, КРОМЕ адресов на rt.ru —
 // внутренние адреса Ростелекома в контакты не берём. Строки появляются по мере разбора письма,
 // поэтому сканируем несколько раз; каждую строку трогаем один раз и не спорим с ручной правкой
-const TTM_FILE_CONTACT_CELL_SEL = '[data-qa-id^="ttm-ticket-contact-from-file-email-cell-"]';
+// Общая часть qa-id ячейки адреса: на карточке тикета префикс ttm-ticket-, на регистрации
+// («Создание ТТ») он другой — ищем по подстроке, чтобы галочки работали на обеих страницах
+const TTM_FILE_CONTACT_CELL_SEL = '[data-qa-id*="contact-from-file-email-cell"]';
 let ttmFileContactScanTimer = null;
 // Строки, которые уже трогали, — навсегда (WeakSet не держит удалённые из DOM строки).
 // Общий для всех запусков: новую строку отметим, а ручную правку старых не перетираем
@@ -7916,6 +7952,23 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
     const dropZone = backdrop.querySelector('#ttm-macro-drop');
     const filesBox = backdrop.querySelector('#ttm-macro-files');
     const autoSubmitBox = backdrop.querySelector('#ttm-macro-autosubmit');
+    // Текст письма (.msg/.eml) → в поле комментария: последний ответ, без форматирования.
+    // Комментарий сверяет и подтверждает оператор — авто-«ВЫПОЛНИТЬ» для письма из файла выключаем
+    const fillFromLetter = async (list) => {
+      if (!FEATURE_FLAGS.letterTextAutoFill || !emailInput) return;
+      const letter = Array.from(list || []).find(f => /\.(msg|eml)$/i.test(f.name || ''));
+      if (!letter) return;
+      const parsed = await ttmMsgParseFile(letter);
+      if (!parsed || !parsed.body) {
+        ttmMacroToast('⚠️ Не удалось прочитать текст письма — впиши комментарий вручную', true, 7000);
+        return;
+      }
+      if (emailInput.value.trim()) return; // оператор уже написал сам — не перетираем
+      emailInput.value = parsed.body;
+      if (autoSubmitBox) autoSubmitBox.checked = false;
+      emailInput.focus();
+      ttmMacroToast(`📧 Текст письма вставлен (последний ответ, ${parsed.body.length} симв.). Проверь и подтверди сам`, false, 8000);
+    };
     const renderFiles = () => {
       if (!filesBox) return;
       filesBox.innerHTML = '';
@@ -7937,6 +7990,7 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
         if (!emailFiles.some(x => x.name === f.name && x.size === f.size)) emailFiles.push(f);
       });
       renderFiles();
+      fillFromLetter(list).catch(() => {});
     };
     if (fileInput) fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
     if (dropZone) {
@@ -8068,6 +8122,30 @@ function ttmMacroFillQuill(editor, text) {
   editor.innerHTML = text.split('\n').map(line => `<p>${line ? esc(line) : '<br>'}</p>`).join('');
   editor.classList.remove('ql-blank'); // класс Quill для стиля "пусто/плейсхолдер"
   editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// Регистрация по почте: текст письма (.msg/.eml) в комментарий регистрации — то же поле,
+// куда «Заполнить Звонок» вставляет текст звонка. Пустое поле — вставляем; непустое —
+// дописываем в конец, написанное оператором не стираем. Подтверждает оператор сам
+async function ttmRegFillLetterText(file) {
+  try {
+    const parsed = await ttmMsgParseFile(file);
+    if (!parsed || !parsed.body) {
+      ttmMacroToast('⚠️ Не удалось прочитать текст письма — впиши комментарий вручную', true, 7000);
+      return;
+    }
+    const editor = document.querySelector('quill-editor[data-qa-id="petition-reason-close-comment-input"] .ql-editor')
+      || document.querySelector('.ql-editor');
+    if (!editor) {
+      ttmMacroToast('⚠️ Не нашёл поле комментария на регистрации — текст письма не вставлен', true, 8000);
+      return;
+    }
+    const existing = (editor.textContent || '').trim();
+    ttmMacroFillQuill(editor, existing ? existing + '\n\n' + parsed.body : parsed.body);
+    ttmMacroToast('📧 Текст письма в комментарии регистрации (последний ответ, без форматирования). Проверь перед сохранением', false, 8000);
+  } catch (e) {
+    console.warn('[TTM Content] 📧 текст письма на регистрации:', e);
+  }
 }
 
 // Обычное поле: Angular не заметит просто присвоенное .value - нужен нативный сеттер и события
