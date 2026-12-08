@@ -1,5 +1,5 @@
-// Тест подписей разделов окна ОПМ (ttmOpmApplyHeader): заголовок перед комментарием,
-// разделитель ------------------------- между «Запрос ОПМ» и «Ответ ОПМ».
+// Тест подписей разделов окна ОПМ (ttmOpmApplyHeader): каждый раздел начинается строкой
+// «Заголовок -------------------------» — видно, где запрос, а где ответ.
 // Запуск: node test/opm-header.test.js
 const fs = require('fs');
 const path = require('path');
@@ -12,13 +12,15 @@ let passed = 0, failed = 0;
 const check = (name, cond) => { if (cond) passed++; else failed++; console.log((cond ? 'PASS' : 'FAIL') + ' — ' + name); };
 
 const SEP = '-------------------------';
+const REQ = 'Запрос ОПМ ' + SEP;
+const RESP = 'Ответ ОПМ ' + SEP;
 
-check('пустое поле → заголовок', ttmOpmApplyHeader('', 'Запрос ОПМ') === 'Запрос ОПМ\n');
-check('пробелы → заголовок', ttmOpmApplyHeader('   \n ', 'Ответ ОПМ') === 'Ответ ОПМ\n');
-check('текст письма → заголовок перед ним', ttmOpmApplyHeader('Добрый день!\nПроблема актуальна', 'Ответ ОПМ') === 'Ответ ОПМ\nДобрый день!\nПроблема актуальна');
-check('второй раздел → разделитель между', ttmOpmApplyHeader('Запрос ОПМ\nтекст запроса', 'Ответ ОПМ') === 'Ответ ОПМ\n\n' + SEP + '\nЗапрос ОПМ\nтекст запроса');
-check('обратный порядок → разделитель между', ttmOpmApplyHeader('Ответ ОПМ\nтекст ответа', 'Запрос ОПМ') === 'Запрос ОПМ\n\n' + SEP + '\nОтвет ОПМ\nтекст ответа');
-check('регистр заголовка распознаётся', ttmOpmApplyHeader('ответ опм\nтекст', 'Запрос ОПМ').includes(SEP));
+check('пустое поле → строка-заголовок', ttmOpmApplyHeader('', 'Запрос ОПМ') === REQ + '\n');
+check('пробелы → строка-заголовок', ttmOpmApplyHeader('   \n ', 'Ответ ОПМ') === RESP + '\n');
+check('текст письма → заголовок над ним', ttmOpmApplyHeader('Добрый день!\nПроблема актуальна', 'Ответ ОПМ') === RESP + '\nДобрый день!\nПроблема актуальна');
+check('второй раздел → свой заголовок над старым', ttmOpmApplyHeader(REQ + '\nтекст запроса', 'Ответ ОПМ') === RESP + '\n' + REQ + '\nтекст запроса');
+check('обратный порядок', ttmOpmApplyHeader(RESP + '\nтекст ответа', 'Запрос ОПМ') === REQ + '\n' + RESP + '\nтекст ответа');
+check('заголовки обоих разделов видны в итоге', ttmOpmApplyHeader(REQ + '\nтекст', 'Ответ ОПМ').includes(RESP) && ttmOpmApplyHeader(REQ + '\nтекст', 'Ответ ОПМ').includes(REQ));
 check('разделитель ровно 25 дефисов', SEP.length === 25 && /^-+$/.test(SEP));
 
 console.log(`\n${passed} passed, ${failed} failed`);

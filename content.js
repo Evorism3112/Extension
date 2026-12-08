@@ -7324,16 +7324,18 @@ function ttmMacroRecordClosedTicket(cardQa) {
 // и нажмёт «ВЫПОЛНИТЬ» → «ДА», тикет также автоматически засчитается в статистику закрытых.
 // ============ Окно ОПМ для задачи «Ожидание провайдера» ============
 // Письмо, брошенное на такую задачу, открывает окно «комментарий + письмо» (как при закрытии,
-// но БЕЗ закрытия задачи). Кнопки «Запрос ОПМ»/«Ответ ОПМ» подписывают раздел перед
-// комментарием и отделяют разделы строкой -------------------------. «Добавить» жмёт оператор.
+// но БЕЗ закрытия задачи). Кнопки «Запрос ОПМ»/«Ответ ОПМ» добавляют строку-заголовок
+// «Запрос ОПМ -------------------------» перед текстом раздела — видно где запрос, где ответ.
+// «Добавить» жмёт оператор.
 const TTM_OPM_SEPARATOR = '-------------------------';
-// Подписать раздел: пустое поле → заголовок; обычный текст (письмо) → заголовок перед ним;
-// уже подписанный раздел → новый заголовок + разделитель + старый текст
+// Каждый раздел начинается строкой-заголовком с разделителем: «Ответ ОПМ -------------------------».
+// Так видно, где запрос, а где ответ: текст раздела идёт под его заголовком, следующий заголовок
+// открывает следующий раздел. Кнопка добавляет такую строку перед текущим текстом
 function ttmOpmApplyHeader(text, header) {
+  const line = header + ' ' + TTM_OPM_SEPARATOR;
   const t = String(text || '');
-  if (!t.trim()) return header + '\n';
-  if (/^(Запрос|Ответ)\s+ОПМ/i.test(t.trim())) return header + '\n\n' + TTM_OPM_SEPARATOR + '\n' + t;
-  return header + '\n' + t;
+  if (!t.trim()) return line + '\n';
+  return line + '\n' + t;
 }
 
 function ttmCardIsWaitingProvider(card) {
@@ -7360,7 +7362,7 @@ function ttmMacroOpmDialog(card, files) {
           <button type="button" class="ttm-macro-preset-chip" id="ttm-opm-req" title="Подписать раздел «Запрос ОПМ» перед комментарием">Запрос ОПМ</button>
           <button type="button" class="ttm-macro-preset-chip" id="ttm-opm-resp" title="Подписать раздел «Ответ ОПМ» перед комментарием">Ответ ОПМ</button>
         </div>
-        <div class="ttm-macro-sub" style="padding-top:6px;">Кнопки подписывают раздел перед комментарием; между «Запрос ОПМ» и «Ответ ОПМ» ставится -------------------------</div>
+        <div class="ttm-macro-sub" style="padding-top:6px;">Кнопки добавляют строку-заголовок «Запрос ОПМ -------------------------» / «Ответ ОПМ -------------------------» перед текстом — под заголовком текст этого раздела, так видно где запрос, где ответ</div>
         <div class="ttm-macro-sub" style="margin-top:6px;">Письмо — прикреплю сам:</div>
         <label class="ttm-macro-drop" id="ttm-opm-drop" tabindex="0">
           <input type="file" id="ttm-opm-file" multiple style="display:none;">
@@ -7413,7 +7415,7 @@ function ttmMacroOpmDialog(card, files) {
     const applyHeader = (header) => {
       textInput.value = ttmOpmApplyHeader(textInput.value, header);
       textInput.focus();
-      const pos = header.length + 1;
+      const pos = (header + ' ' + TTM_OPM_SEPARATOR).length + 1; // курсор на строке под заголовком
       textInput.setSelectionRange(pos, pos);
     };
     backdrop.querySelector('#ttm-opm-req').addEventListener('click', () => applyHeader('Запрос ОПМ'));
