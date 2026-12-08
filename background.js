@@ -1473,17 +1473,32 @@ async function lookupOrganization(query) {
 const TERM_CACHE_TTL = 10 * 60 * 1000;
 // Строки, разобранные на самой вкладке MRTG/Grafana (term.js), живут дольше: они из сессии пользователя
 const TERM_TAB_TTL = 6 * 60 * 60 * 1000;
-// Не открывать фоновые вкладки чаще раза в 10 минут на один заказ
+// Не открывать фоновые вкладки чаще раза в 10 минут на один заказ; при неудачах интервал
+// растёт (10 → 20 → 40 → 60 минут), чтобы MRTG/Grafana не открывались без остановки
 const TERM_TAB_ATTEMPT_TTL = 10 * 60 * 1000;
+const TERM_TAB_MAX_BACKOFF = 60 * 60 * 1000;
+// Заявки ищутся ПО ОЧЕРЕДИ (очередь), фоновые вкладки — только одна пара за раз:
+// следующая пара ждёт, пока term.js разберёт и закроет предыдущую
+let ttmMrtgQueue = Promise.resolve();
+let ttmTermTabsPending = 0;
+const TERM_TAB_PAIR_TIMEOUT = 60000;
+const TERM_TAB_PAIR_WAIT = 45000;
+
+function lookupMrtgQueued(url, grafanaUrl) {
+  const run = ttmMrtgQueue.then(() => lookupMrtg(url, grafanaUrl));
+  ttmMrtgQueue = run.catch(() => {});
+  return run;
+}
 
 async function lookupMrtg(url, grafanaUrl) {
   let q = '';
   try { q = new URL(url).searchParams.get('q') || ''; } catch (e) { q = ''; }
   if (!q) return { status: 'notfound' };
 
-  const { termLookupCache = {}, termByQuery = {} } = await chrome.storage.local.get({ termLookupCache: {}, termByQuery: {} });
+  const { termLookupCache = {}, termByQuery = {}, termTabFails = {} } = await chrome.storage.local.get({ termLookupCache: {}, termByQuery: {}, termTabFails: {} });
   const tab = termByQuery[q];
   if (tab && tab.terms && tab.terms.length && Date.now() - tab.at < TERM_TAB_TTL) {
+    if (termTabFails[q]) chrome.storage.local.set({ termTabFails: { ...termTabFails, [q]: 0 } }); // успех — сброс неудач
     return { status: 'ok', rows: tab.terms, source: tab.source };
   }
   const cached = termLookupCache[q];
@@ -1533,12 +1548,24 @@ async function lookupMrtg(url, grafanaUrl) {
     // там сессия пользователя, term.js разберёт страницу и закроет вкладку сам, блоки обновятся live
     if (r.status === 'error') return r;
     const { termTabAttempts = {} } = await chrome.storage.local.get({ termTabAttempts: {} });
-    if (Date.now() - (termTabAttempts[q] || 0) < TERM_TAB_ATTEMPT_TTL) return r;
-    chrome.storage.local.set({ termTabAttempts: { ...termTabAttempts, [q]: Date.now() } });
+    const fails = termTabFails[q] || 0;
+    const backoff = Math.min(TERM_TAB_MAX_BACKOFF, TERM_TAB_ATTEMPT_TTL * Math.pow(2, fails));
+    if (Date.now() - (termTabAttempts[q] || 0) < backoff) return r;
+    // ждём, пока разберётся предыдущая пара вкладок — не открываем несколько пар сразу
+    const waitStart = Date.now();
+    while (ttmTermTabsPending > 0 && Date.now() - waitStart < TERM_TAB_PAIR_WAIT) {
+      await new Promise(res => setTimeout(res, 400));
+    }
+    chrome.storage.local.set({
+      termTabAttempts: { ...termTabAttempts, [q]: Date.now() },
+      termTabFails: { ...termTabFails, [q]: fails + 1 }
+    });
     const mark = (u) => u + (u.includes('?') ? '&' : '?') + 'ttmterm=' + Date.now();
     chrome.tabs.create({ url: mark(url), active: false });
     if (grafanaUrl) chrome.tabs.create({ url: mark(grafanaUrl), active: false });
-    console.log('[TTM Background] открыл фоновые вкладки MRTG/Grafana для', q);
+    ttmTermTabsPending = grafanaUrl ? 2 : 1;
+    setTimeout(() => { ttmTermTabsPending = 0; }, TERM_TAB_PAIR_TIMEOUT); // страховка, если termDone не пришёл
+    console.log('[TTM Background] открыл фоновые вкладки MRTG/Grafana для', q, '| неудач подряд:', fails + 1);
     return { status: 'pending', rows: [] };
   } catch (e) {
     return { status: 'error', message: e.message };
@@ -1680,8 +1707,9 @@ function handleRuntimeMessage(request, sender, sendResponse) {
     return true;
   }
   if (request.action === 'fetchMRTG') {
-    // MRTG-хелпер (mrtg-helper.js): все строки выдачи MRTG для синих блоков в карточке ТТ
-    lookupMrtg(request.url || '', request.grafanaUrl || '')
+    // MRTG-хелпер (mrtg-helper.js): все строки выдачи MRTG для синих блоков в карточке ТТ.
+    // Через очередь: несколько открытых заявок ищутся по очереди, а не все сразу
+    lookupMrtgQueued(request.url || '', request.grafanaUrl || '')
       .then((r) => {
         if (r.status === 'ok') sendResponse({ success: true, rows: r.rows || [], source: r.source || 'mrtg' });
         else if (r.status === 'pending') sendResponse({ success: false, pending: true });
@@ -1693,7 +1721,9 @@ function handleRuntimeMessage(request, sender, sendResponse) {
     return true;
   }
   if (request.action === 'termDone') {
-    // term.js разобрал фоновую вкладку (или сдался) — закрываем её, чтобы не копились
+    // term.js разобрал фоновую вкладку (или сдался) — закрываем её, чтобы не копились;
+    // освобождаем очередь вкладок: следующая пара может открываться
+    ttmTermTabsPending = Math.max(0, ttmTermTabsPending - 1);
     if (sender.tab && sender.tab.id && /ttmterm=\d+/.test(sender.tab.url || '')) {
       chrome.tabs.remove(sender.tab.id).catch(() => {});
     }

@@ -7343,6 +7343,8 @@ function ttmCardIsWaitingProvider(card) {
 
 function ttmMacroOpmDialog(card, files) {
   return new Promise((resolve) => {
+    // стили макросов инжектируются лениво — без них окно белое и «в потоке» страницы
+    ttmMacroEnsureStyle();
     const taskNum = ((card.querySelector('.task__task-number') || {}).textContent || '').trim();
     const backdrop = document.createElement('div');
     backdrop.id = 'ttm-macro-backdrop';
