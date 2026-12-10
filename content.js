@@ -7695,8 +7695,9 @@ function ttmAutoSelectFileContacts(expectLetter = false) {
   const started = Date.now();
   let lastProgress = Date.now();
   let checked = 0, skippedRt = 0, rowsSeen = 0;
-  const idleLimit = expectLetter ? 20000 : 6000;
-  const hardLimit = expectLetter ? 60000 : 30000;
+  // v2.35.2: ускорено — простой после последней новой строки 4 с (было 20), общий лимит 20 с
+  const idleLimit = expectLetter ? 4000 : 3000;
+  const hardLimit = expectLetter ? 20000 : 15000;
 
   const scan = () => {
     document.querySelectorAll(TTM_FILE_CONTACT_CELL_SEL).forEach(cell => {
@@ -7814,7 +7815,7 @@ async function ttmRegFinishLetterFlow() {
   // гасим колокольчики: иконка notifications_active → notifications_off (перечёркнутый).
   // Строки ищем по email из письма, а не по позиции — так не заденем чужие контакты
   const bellState = new Map();
-  const deadline = Date.now() + 10000;
+  const deadline = Date.now() + 6000; // v2.35.2: было 10 с
   const findOurBells = () => {
     const out = [];
     document.querySelectorAll('[data-qa-id*="contacts-contact-"][data-qa-id$="-email"]').forEach(cell => {
@@ -7836,7 +7837,7 @@ async function ttmRegFinishLetterFlow() {
       if (/notifications_off/.test(icon)) continue; // уже перечёркнут
       if (btn.disabled || btn.getAttribute('aria-disabled') === 'true') continue; // ждём активности
       const st = bellState.get(email) || { clicks: 0, last: 0 };
-      if (st.clicks < 2 && Date.now() - st.last > 1500) {
+      if (st.clicks < 3 && Date.now() - st.last > 500) { // v2.35.2: быстрее повторные клики
         ttmClickNotPickup(btn);
         st.clicks++;
         st.last = Date.now();
@@ -7844,7 +7845,7 @@ async function ttmRegFinishLetterFlow() {
         console.log('[TTM Content] 🔔 гашу колокольчик контакта из письма:', email);
       }
     }
-    await ttmMacroSleep(300);
+    await ttmMacroSleep(150);
   }
   const bellsAfter = findOurBells();
   const off = bellsAfter.filter(({ btn }) => /notifications_off/.test((btn.querySelector('mat-icon') || {}).textContent || '')).length;
@@ -7860,8 +7861,13 @@ async function ttmRegFinishLetterFlow() {
   }, 8000);
   if (nextBtn && ttmClickNotPickup(nextBtn)) {
     console.log('[TTM Content] 🔔 нажал «Сохранить и продолжить»');
-    ttmMacroToast('💾 «Сохранить и продолжить» нажата — заполняю как почту', false, 6000);
-    await ttmMacroSleep(900); // шаг регистрации переключается
+    ttmMacroToast('💾 «Сохранить и продолжить» нажата — жду следующий шаг и заполняю как почту', false, 6000);
+    // v2.35.2: вместо фиксированной паузы ждём реального появления полей следующего шага
+    // (куратор/подразделение/канал) — иначе заполнение стартовало до отрисовки и молча не находило поля
+    await ttmMacroWaitFor(() => document.querySelector(
+      '[data-qa-id="ticket-curator-curator-unit-id-select-search"], [data-qa-id="ticket-curator-curator-id-select-search"], [data-qa-id="petition-reason-delivery-type-select-select-search"]'
+    ), 8000);
+    await ttmMacroSleep(250); // короткий шанс форме дорисоваться
     callsFillCuratorAndComment('E-mail');
   } else {
     ttmMacroToast('⚠️ «Сохранить и продолжить» не найдена или не активна — нажми сам, потом «Заполнить почта»', true, 9000);
