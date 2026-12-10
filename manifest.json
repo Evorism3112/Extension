@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Мониторинг ТТМ (Панченко Е.И.)",
-  "version": "2.31.0",
-  "version_name": "v 2.31.0",
+  "version": "2.32.0",
+  "version_name": "v 2.32.0",
   "description": "Автосбор и звуковое оповещение о задачах ТТМ с автофильтром.",
   "permissions": [
     "storage",

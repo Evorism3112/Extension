@@ -6479,7 +6479,8 @@ const TTM_MACRO_GROUPS = [
         waitTime: '01:00', askNoAnswerCount: true
       }) },
       { name: '✅ Закрытие заявки (пусто - телефон, текст из письма - почта)', run: () => ttmMacroConfirmClosure() },
-      { name: '🔁 Повторное обращение (открытое задание)', run: () => ttmMacroInsertComment({ title: '🔁 Повторное обращение', suffix: 'повторно обратился по тому же вопросу' }) }
+      { name: '🔁 Повторное обращение (открытое задание)', run: () => ttmMacroInsertComment({ title: '🔁 Повторное обращение', suffix: 'повторно обратился по тому же вопросу' }) },
+      { name: '⏳ Требуется ожидание: «+» в комментарий, выполнить и принять', run: () => ttmMacroEnsureWaitingTask() }
     ]
   },
   {
@@ -7170,21 +7171,6 @@ async function ttmMacroInsertComment({ title, suffix, taskType, resultOption, re
     name = typed.trim() || 'Клиент';
   }
 
-  // F2 → 1 → 2: проверяем, есть ли на тикете «Ожидание». Нет — создаём через последнее
-  // задание («Требуется ожидание» + «+» + «ВЫПОЛНИТЬ»); есть, но форма закрыта — открываем
-  if (taskType) {
-    const typeRe = new RegExp(taskType, 'i');
-    const waitingCards = Array.from(document.querySelectorAll('.task-card'))
-      .filter(c => typeRe.test(((c.querySelector('[data-qa-id$="-header-type-name"]') || {}).textContent || '')));
-    if (!waitingCards.length) {
-      await ttmMacroEnsureWaitingTask();
-    } else if (!ttmMacroFindCommentEditor(taskType)) {
-      const wc = waitingCards[waitingCards.length - 1];
-      const head = wc.querySelector('.task-top') || wc.querySelector('.task__task-number') || wc;
-      head.click();
-      await ttmMacroWaitFor(() => ttmMacroFindCommentEditor(taskType), 4000);
-    }
-  }
   const editor = ttmMacroFindCommentEditor(taskType);
   if (!editor) {
     ttmMacroToast(taskType
@@ -8476,10 +8462,9 @@ function ttmPlusIfEmptyComment(scope) {
   return false;
 }
 
-// F2 → 1 → 2 («Клиент не отвечает»): если на тикете нет задания «Ожидание» — создаём его
-// через последнее задание: открываем его форму, выбираем «Требуется ожидание», «+» в пустой
-// комментарий и «ВЫПОЛНИТЬ». После этого макрос продолжает как обычно — уже в «Ожидании».
-// Кнопка пути статусов (⏭ КНО и др.) убрана в v2.31.0 — сценарий переехал сюда
+// Пункт меню F2 → 1 → 5 «Требуется ожидание»: в текущей заявке открываем последнее задание,
+// выбираем «Требуется ожидание», «+» в пустой комментарий, жмём «ВЫПОЛНИТЬ» и «Принять в работу».
+// Отдельный пункт по явному запросу оператора — макрос F2 1 2 это сам НЕ делает (v2.32.0)
 async function ttmMacroEnsureWaitingTask() {
   const cards = Array.from(document.querySelectorAll('.task-card'));
   const card = cards[cards.length - 1];
@@ -8515,11 +8500,23 @@ async function ttmMacroEnsureWaitingTask() {
     ttmMacroToast('⚠️ Не нашёл «Требуется ожидание» в форме последнего задания — выбери сам', true, 8000);
   }
   ttmPlusIfEmptyComment(card);
-  const ok = await ttmMacroSubmitCardSafely(card, { text: '+', successText: '✅ «Ожидание» создано — продолжаю «Клиент не отвечает»' });
+  const ok = await ttmMacroSubmitCardSafely(card, { text: '+', successText: '✅ «ВЫПОЛНИТЬ» нажата' });
   if (!ok) return false;
-  const appeared = await ttmMacroWaitFor(() => ttmMacroFindCommentEditor('ожидани'), 8000);
-  if (!appeared) ttmMacroToast('⚠️ «Ожидание» не появилось после «ВЫПОЛНИТЬ» — проверь тикет', true, 8000);
-  return !!appeared;
+  // «Принять в работу» — разрешено пользователем в этом сценарии; ищем в списке заданий тикета
+  const scope = card.parentElement || document;
+  const pick = await ttmMacroWaitFor(() => {
+    const b = scope.querySelector('[data-qa-id$="-pick-up-btn"]')
+      || Array.from(scope.querySelectorAll('button')).find(x => /принять\s+в\s+работу/i.test(x.textContent || ''));
+    return b && ttmElVisible(b) && !b.disabled ? b : null;
+  }, 6000);
+  if (pick) {
+    pick.click();
+    console.log('[TTM Content] ⏳ нажал «Принять в работу» (сценарий «Требуется ожидание»)');
+    ttmMacroToast('✅ «Принять в работу» нажата', false, 5000);
+  } else {
+    ttmMacroToast('⚠️ «Принять в работу» не нашёл — прими сам', true, 7000);
+  }
+  return true;
 }
 
 // Текст последнего письма, брошенного на регистрацию: сохраняем сразу при броске,
