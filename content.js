@@ -8483,8 +8483,11 @@ function ttmPlusIfEmptyComment(scope) {
 // Отдельный пункт по явному запросу оператора — макрос F2 1 2 это сам НЕ делает (v2.32.0)
 async function ttmMacroEnsureWaitingTask() {
   const cards = Array.from(document.querySelectorAll('.task-card'));
-  const card = cards[cards.length - 1];
-  if (!card) { ttmMacroToast('⚠️ На тикете нет заданий — не могу создать «Ожидание»', true, 8000); return false; }
+  if (!cards.length) { ttmMacroToast('⚠️ На тикете нет заданий — не могу создать «Ожидание»', true, 8000); return false; }
+  // Принятое задание с уже открытой формой — приоритет (ничего открывать/принимать не надо);
+  // иначе последнее задание тикета
+  const openCards = cards.filter(c => c.querySelector('.ql-editor, textarea'));
+  const card = openCards[openCards.length - 1] || cards[cards.length - 1];
   let ed = card.querySelector('.ql-editor, textarea');
   if (!ed) {
     const head = card.querySelector('.task-top') || card.querySelector('.task__task-number') || card;
@@ -8498,16 +8501,19 @@ async function ttmMacroEnsureWaitingTask() {
       ed = await ttmMacroWaitFor(() => card.querySelector('.ql-editor, textarea'), 6000);
     }
   }
-  if (!ed) { ttmMacroToast('⚠️ Не открыл форму последнего задания — открой его сам и повтори F2 1 5', true, 9000); return false; }
-  ttmMacroToast('⏳ Форма последнего задания открыта — ставлю «+» и результат…', false, 3000);
+  if (!ed) { ttmMacroToast('⚠️ Не открыл форму задания — открой его сам и повтори F2 1 5', true, 9000); return false; }
+  ttmMacroToast('⏳ Форма задания открыта — ставлю «+» и результат…', false, 3000);
   ttmPlusIfEmptyComment(card);
   // «Требуется ожидание» — значение поля «Результат» (mat-select), как у недозвона
   const cardQa = card.getAttribute('data-qa-id') || '';
   await ttmWaitUiSettled(card, { quietMs: 200, timeout: 5000 });
-  const res = await ttmSelectMatOption(
-    `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`,
-    { match: ['Требуется ожидание'], search: 'Требуется ожидание', label: '', timeout: 8000 }
-  );
+  const opts = { match: ['Требуется ожидание'], search: 'Требуется ожидание', label: '', timeout: 8000 };
+  let res = await ttmSelectMatOption(
+    `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`, opts);
+  if (!res.ok && res.reason === 'nofield') {
+    // запасной селектор: любой селект результата внутри карточки (qa-id может отличаться)
+    res = await ttmSelectMatOption(`[data-qa-id^="${cardQa}-result-group-"] mat-select`, opts);
+  }
   console.log('[TTM Content] ⏳ результат «Требуется ожидание»: ', res);
   if (res.ok) {
     ttmMacroToast(`⏳ Результат: «${res.value || 'Требуется ожидание'}» — жму «ВЫПОЛНИТЬ»`, false, 4000);
