@@ -6494,7 +6494,9 @@ const TTM_MACRO_GROUPS = [
         });
       } },
       { name: '✅ Закрытие заявки (пусто - телефон, текст из письма - почта)', run: () => ttmMacroConfirmClosure() },
-      { name: '🔁 Повторное обращение (открытое задание)', run: () => ttmMacroInsertComment({ title: '🔁 Повторное обращение', suffix: 'повторно обратился по тому же вопросу' }) }
+      { name: '🔁 Повторное обращение (открытое задание)', run: () => ttmMacroInsertComment({ title: '🔁 Повторное обращение', suffix: 'повторно обратился по тому же вопросу' }) },
+      // отдельный пункт возвращён в v2.33.1 для проверки шага создания ожидания в isolation
+      { name: '⏳ Требуется ожидание: «+» в комментарий, выполнить и принять', run: () => ttmMacroEnsureWaitingTask() }
     ]
   },
   {
@@ -8497,6 +8499,7 @@ async function ttmMacroEnsureWaitingTask() {
     }
   }
   if (!ed) { ttmMacroToast('⚠️ Не открыл форму последнего задания — открой его сам и повтори F2 1 5', true, 9000); return false; }
+  ttmMacroToast('⏳ Форма последнего задания открыта — ставлю «+» и результат…', false, 3000);
   ttmPlusIfEmptyComment(card);
   // «Требуется ожидание» — значение поля «Результат» (mat-select), как у недозвона
   const cardQa = card.getAttribute('data-qa-id') || '';
@@ -8505,8 +8508,9 @@ async function ttmMacroEnsureWaitingTask() {
     `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`,
     { match: ['Требуется ожидание'], search: 'Требуется ожидание', label: '', timeout: 8000 }
   );
+  console.log('[TTM Content] ⏳ результат «Требуется ожидание»: ', res);
   if (res.ok) {
-    console.log('[TTM Content] ⏳ результат «Требуется ожидание» выбран');
+    ttmMacroToast(`⏳ Результат: «${res.value || 'Требуется ожидание'}» — жму «ВЫПОЛНИТЬ»`, false, 4000);
     await ttmWaitUiSettled(card, { quietMs: 250, timeout: 6000 });
   } else {
     // запасной путь: вдруг «Требуется ожидание» показан чекбоксом/пунктом, а не селектом
