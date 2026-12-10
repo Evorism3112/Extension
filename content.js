@@ -22,7 +22,6 @@ const DEFAULT_FEATURE_FLAGS = {
   contactAutoSave: true,      // После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта»
   opmDialog: true,            // Письмо на задачу «Ожидание провайдера» → окно ОПМ: комментарий + письмо, Запрос/Ответ ОПМ
   regLetterAutoFinish: true,  // Регистрация по письму: после контактов погасить их колокольчики, «Сохранить и продолжить», заполнить как почту
-  statusPathButton: true,     // Кнопка «⏭ следующий статус» на заданиях цепочки КНО → Н/О → Согласование → Ожидание → Ожидание клиента
   autoFavoriteRegister: true, // Автодобавление нового тикета в избранное при регистрации
   macroF2: true,              // Меню быстрых макросов по клавише F2
   hotkeyCtrlQ: true,          // Горячая клавиша Ctrl+Q для панели звонков
@@ -71,8 +70,7 @@ const FEATURE_ITEMS_META = [
       { key: 'letterTextAutoFill', title: 'Текст письма в комментарий', desc: 'Письмо .msg/.eml в окне «Закрыть по почте» или брошенное на регистрацию — последний ответ без форматирования сам вставляется в комментарий; при закрытии подтверждаешь сам' },
       { key: 'contactAutoSave', title: 'Сохранять контакты после галочек', desc: 'После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта» (разрешено тобой); выключи — будешь жать сам' },
       { key: 'opmDialog', title: 'Окно ОПМ для ожидания провайдера', desc: 'Письмо на задачу «Ожидание провайдера» — окно комментарий+письмо с кнопками «Запрос ОПМ»/«Ответ ОПМ» и разделителем -------------------------; задача не закрывается, «Добавить» жмёшь сам' },
-      { key: 'regLetterAutoFinish', title: 'Доводить регистрацию по письму', desc: 'После сохранения контактов из письма на регистрации: гасит колокольчики добавленных контактов (перечёркнутые), жмёт «Сохранить и продолжить» и заполняет как почту — куратор, канал E-mail, комментарий из письма' },
-      { key: 'statusPathButton', title: 'Кнопка пути статусов', desc: 'На заданиях цепочки КНО → Н/О → Согласование → Ожидание → Ожидание клиента → КНО: кнопка «⏭ следующий» переводит задание в следующий статус через ⋮ меню (один клик — один шаг)' }
+      { key: 'regLetterAutoFinish', title: 'Доводить регистрацию по письму', desc: 'После сохранения контактов из письма на регистрации: гасит колокольчики добавленных контактов (перечёркнутые), жмёт «Сохранить и продолжить» и заполняет как почту — куратор, канал E-mail, комментарий из письма' }
     ]
   },
   {
@@ -5880,7 +5878,7 @@ if (isTtmSite()) {
     lastContentRenderAt = Date.now();
     setTimeout(() => runScan(), 1000);
     setTimeout(syncAuthToken, 1500);
-    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureStatusPathButtons(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); updateLiveStatusIndicator(); }, 1200);
+    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); updateLiveStatusIndicator(); }, 1200);
 
     if (awaitingNewTicketRegistration) {
       awaitingNewTicketRegistration = false;
@@ -5972,7 +5970,6 @@ function refreshToolbarButtons() {
   updateToolbarBellBadge();
   ensureToolbarCallButton();
   ensureToolbarSettingsButton();
-  ensureStatusPathButtons();
   updateLiveStatusIndicator();
 }
 const domObserver = new MutationObserver((mutations) => {
@@ -6066,7 +6063,7 @@ if (isTtmSite()) {
 
 function init() {
   createPanel(); // сама подгружает и рисует уже сохранённый журнал — новый скан НЕ запускается
-  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureStatusPathButtons(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
+  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
   updateLiveStatusIndicator();
   domObserver.observe(document.body, { childList: true, subtree: true });
   syncAuthToken();
@@ -7173,6 +7170,21 @@ async function ttmMacroInsertComment({ title, suffix, taskType, resultOption, re
     name = typed.trim() || 'Клиент';
   }
 
+  // F2 → 1 → 2: проверяем, есть ли на тикете «Ожидание». Нет — создаём через последнее
+  // задание («Требуется ожидание» + «+» + «ВЫПОЛНИТЬ»); есть, но форма закрыта — открываем
+  if (taskType) {
+    const typeRe = new RegExp(taskType, 'i');
+    const waitingCards = Array.from(document.querySelectorAll('.task-card'))
+      .filter(c => typeRe.test(((c.querySelector('[data-qa-id$="-header-type-name"]') || {}).textContent || '')));
+    if (!waitingCards.length) {
+      await ttmMacroEnsureWaitingTask();
+    } else if (!ttmMacroFindCommentEditor(taskType)) {
+      const wc = waitingCards[waitingCards.length - 1];
+      const head = wc.querySelector('.task-top') || wc.querySelector('.task__task-number') || wc;
+      head.click();
+      await ttmMacroWaitFor(() => ttmMacroFindCommentEditor(taskType), 4000);
+    }
+  }
   const editor = ttmMacroFindCommentEditor(taskType);
   if (!editor) {
     ttmMacroToast(taskType
@@ -8464,123 +8476,50 @@ function ttmPlusIfEmptyComment(scope) {
   return false;
 }
 
-// ============ Путь статусов задания ============
-// Цепочка (замкнутая): КНО → Н/О → Согласование → Ожидание → Ожидание клиента → КНО.
-// На карточке задания из цепочки — кнопка «⏭ <следующий статус>»: один клик оператора =
-// перевод в следующий статус через ⋮ меню. Сама цепочка ничего не нажимает
-const TTM_STATUS_PATH = [
-  { key: 'КНО', re: /кно/i },
-  { key: 'Н/О', re: /н\/о|не отвечает/i },
-  { key: 'Согласование', re: /согласован/i },
-  { key: 'Ожидание', re: /^ожидание$/i },
-  { key: 'Ожидание клиента', re: /ожидание клиента/i }
-];
-function ttmStatusPathIndex(typeText) {
-  const t = String(typeText || '').trim();
-  if (!t) return -1;
-  for (let i = 0; i < TTM_STATUS_PATH.length; i++) if (TTM_STATUS_PATH[i].re.test(t)) return i;
-  return -1;
-}
-function ttmStatusPathNext(typeText) {
-  const t = String(typeText || '').trim();
-  if (!t) return null;
-  const i = ttmStatusPathIndex(t);
-  // Тип вне цепочки (Диагностика, Подтверждение и тд) — вход в цепочку через КНО
-  return i === -1 ? TTM_STATUS_PATH[0] : TTM_STATUS_PATH[(i + 1) % TTM_STATUS_PATH.length];
-}
-
-function ensureStatusPathButtons() {
-  if (!isTtmSite() || !FEATURE_FLAGS.statusPathButton) return;
-  document.querySelectorAll('.task-card').forEach(card => {
-    const typeEl = card.querySelector('.task__type-name');
-    const next = ttmStatusPathNext(typeEl && typeEl.textContent);
-    const menuBtn = card.querySelector('[data-qa-id="task-action-menu-open-btn"]');
-    let btn = card.querySelector('.ttm-status-path-btn');
-    if (!next || !menuBtn) { if (btn) btn.remove(); return; }
-    if (btn && btn.isConnected && btn.dataset.next === next.key) return;
-    if (btn) btn.remove();
-    btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'ttm-status-path-btn';
-    btn.dataset.next = next.key;
-    btn.textContent = '⏭ ' + next.key;
-    btn.title = 'Путь: КНО → Н/О → Согласование → Ожидание → Ожидание клиента → КНО. Клик — перевести задание в «' + next.key + '» через ⋮ меню' +
-      (next.key === 'КНО' ? ' (сам выберет «Требуется ожидание», «+» в пустой комментарий, «Выполнить» и «Принять в работу»)' : '');
-    btn.style.cssText = 'margin-left:6px;padding:1px 7px;border-radius:999px;border:1px solid rgba(91,141,239,0.45);background:rgba(91,141,239,0.14);color:#c5d5f8;font:600 11px "Segoe UI",Inter,Arial,sans-serif;cursor:pointer;white-space:nowrap;';
-    btn.addEventListener('click', (e) => { e.stopPropagation(); ttmStatusPathAdvance(card, next); });
-    menuBtn.insertAdjacentElement('beforebegin', btn);
-  });
-}
-
-async function ttmStatusPathAdvance(card, next) {
-  const menuBtn = card.querySelector('[data-qa-id="task-action-menu-open-btn"]');
-  if (!menuBtn) { ttmMacroToast('⚠️ Не нашёл ⋮ меню задания — переведи вручную', true, 7000); return; }
-  ttmMacroToast(`⏭ Перевожу в «${next.key}»…`, false, 4000);
-  ttmClickNotPickup(menuBtn);
-  const item = await ttmMacroWaitFor(() => Array.from(document.querySelectorAll('.cdk-overlay-container .mat-menu-item, .cdk-overlay-container [role="menuitem"]'))
-    .find(el => ttmElVisible(el) && next.re.test((el.textContent || '').trim())), 4000);
-  if (!item) {
-    ttmMacroToast(`⚠️ В ⋮ меню нет пункта «${next.key}» — переведи вручную`, true, 8000);
-    return;
+// F2 → 1 → 2 («Клиент не отвечает»): если на тикете нет задания «Ожидание» — создаём его
+// через последнее задание: открываем его форму, выбираем «Требуется ожидание», «+» в пустой
+// комментарий и «ВЫПОЛНИТЬ». После этого макрос продолжает как обычно — уже в «Ожидании».
+// Кнопка пути статусов (⏭ КНО и др.) убрана в v2.31.0 — сценарий переехал сюда
+async function ttmMacroEnsureWaitingTask() {
+  const cards = Array.from(document.querySelectorAll('.task-card'));
+  const card = cards[cards.length - 1];
+  if (!card) { ttmMacroToast('⚠️ На тикете нет заданий — не могу создать «Ожидание»', true, 8000); return false; }
+  let ed = card.querySelector('.ql-editor, textarea');
+  if (!ed) {
+    const head = card.querySelector('.task-top') || card.querySelector('.task__task-number') || card;
+    head.click();
+    ed = await ttmMacroWaitFor(() => card.querySelector('.ql-editor, textarea'), 4000);
   }
-  ttmClickNotPickup(item);
-  // При переводе в КНО ТТМ спрашивает «Требуется ожидание» — выбираем его сами,
-  // дальше всё как раньше: ждём смену типа и сообщаем результат
-  if (next.key === 'КНО') {
-    const overlay = () => document.querySelector('.cdk-overlay-container');
-    const waitOpt = await ttmMacroWaitFor(() => {
-      const roots = [overlay(), document];
-      for (const root of roots) {
-        if (!root) continue;
-        const el = Array.from(root.querySelectorAll('button, mat-checkbox, mat-option, mat-radio-button, [role="checkbox"], [role="option"], label'))
-          .find(e => ttmElVisible(e) && /требуется\s+ожидание/i.test(e.textContent || ''));
-        if (el) return el;
-      }
-      return null;
-    }, 4000);
-    if (waitOpt) {
-      const cb = waitOpt.querySelector && waitOpt.querySelector('input[type="checkbox"]');
-      if (cb) { if (!cb.checked) ttmClickNotPickup(cb); }
-      else ttmClickNotPickup(waitOpt);
-      console.log('[TTM Content] ⏭ КНО: выбрал «Требуется ожидание»');
-    }
-    // пустой комментарий диалога → «+», иначе кнопка подтверждения может быть заблокирована
-    ttmPlusIfEmptyComment(overlay() || document);
-    // «Выполнить» — разрешено пользователем в сценарии пути в КНО (2026-12-10)
-    const doneBtn = await ttmMacroWaitFor(() => {
-      const root = overlay() || document;
-      return Array.from(root.querySelectorAll('button'))
-        .find(b => ttmElVisible(b) && !b.disabled && /^выполнить/i.test((b.textContent || '').trim())) || null;
-    }, 4000);
-    if (doneBtn) {
-      ttmClickNotPickup(doneBtn);
-      console.log('[TTM Content] ⏭ КНО: нажал «Выполнить»');
-    } else {
-      ttmMacroToast('⚠️ КНО: не нашёл активную «Выполнить» — нажми сам', true, 7000);
-    }
-    // «Принять в работу» — ЯВНО разрешено пользователем только в этом сценарии (2026-12-10);
-    // ищем в списке заданий этого тикета (карточка могла перерисоваться после «Выполнить»)
-    const scope = card.parentElement || document;
-    const pickBtn = await ttmMacroWaitFor(() => {
-      const b = scope.querySelector('[data-qa-id$="-pick-up-btn"]')
-        || Array.from(scope.querySelectorAll('button')).find(x => /принять\s+в\s+работу/i.test(x.textContent || ''));
-      return b && ttmElVisible(b) && !b.disabled ? b : null;
-    }, 6000);
-    if (pickBtn) {
-      pickBtn.click(); // прямой клик: ttmClickNotPickup заблокировал бы pick-up, здесь он разрешён
-      console.log('[TTM Content] ⏭ КНО: нажал «Принять в работу» (разрешено в сценарии пути)');
-    } else {
-      ttmMacroToast('⚠️ КНО: «Принять в работу» не нашёл — прими сам', true, 7000);
+  if (!ed) {
+    const pick = card.querySelector('[data-qa-id$="-pick-up-btn"]');
+    if (pick && ttmElVisible(pick)) {
+      pick.click(); // задание не принято — без принятия форму не открыть (разрешено в этом сценарии)
+      ed = await ttmMacroWaitFor(() => card.querySelector('.ql-editor, textarea'), 6000);
     }
   }
-  // ждём смену типа на карточке; если ТТМ спросит комментарий/подтверждение — оператор подтверждает сам
-  const changed = await ttmMacroWaitFor(() => {
-    const t = ((card.querySelector('.task__type-name') || {}).textContent || '').trim();
-    return next.re.test(t) ? true : null;
-  }, 8000);
-  ttmMacroToast(changed
-    ? `✅ Задание переведено в «${next.key}»`
-    : `⚠️ Нажал «${next.key}» в меню, но тип не сменился — если ТТМ просит комментарий/подтверждение, подтверди сам`, !changed, changed ? 5000 : 9000);
+  if (!ed) { ttmMacroToast('⚠️ Не открыл форму последнего задания — открой его сам и повтори F2 1 2', true, 9000); return false; }
+  const opt = await ttmMacroWaitFor(() => {
+    for (const root of [card, document.querySelector('.cdk-overlay-container')]) {
+      if (!root) continue;
+      const el = Array.from(root.querySelectorAll('button, mat-checkbox, mat-option, mat-radio-button, [role="checkbox"], [role="option"], label'))
+        .find(e => ttmElVisible(e) && /требуется\s+ожидание/i.test(e.textContent || ''));
+      if (el) return el;
+    }
+    return null;
+  }, 4000);
+  if (opt) {
+    const cb = opt.querySelector && opt.querySelector('input[type="checkbox"]');
+    if (cb) { if (!cb.checked) cb.click(); } else opt.click();
+    console.log('[TTM Content] 📵 выбрал «Требуется ожидание» в последнем задании');
+  } else {
+    ttmMacroToast('⚠️ Не нашёл «Требуется ожидание» в форме последнего задания — выбери сам', true, 8000);
+  }
+  ttmPlusIfEmptyComment(card);
+  const ok = await ttmMacroSubmitCardSafely(card, { text: '+', successText: '✅ «Ожидание» создано — продолжаю «Клиент не отвечает»' });
+  if (!ok) return false;
+  const appeared = await ttmMacroWaitFor(() => ttmMacroFindCommentEditor('ожидани'), 8000);
+  if (!appeared) ttmMacroToast('⚠️ «Ожидание» не появилось после «ВЫПОЛНИТЬ» — проверь тикет', true, 8000);
+  return !!appeared;
 }
 
 // Текст последнего письма, брошенного на регистрацию: сохраняем сразу при броске,
