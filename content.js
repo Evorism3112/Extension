@@ -8482,8 +8482,11 @@ function ttmStatusPathIndex(typeText) {
   return -1;
 }
 function ttmStatusPathNext(typeText) {
-  const i = ttmStatusPathIndex(typeText);
-  return i === -1 ? null : TTM_STATUS_PATH[(i + 1) % TTM_STATUS_PATH.length];
+  const t = String(typeText || '').trim();
+  if (!t) return null;
+  const i = ttmStatusPathIndex(t);
+  // Тип вне цепочки (Диагностика, Подтверждение и тд) — вход в цепочку через КНО
+  return i === -1 ? TTM_STATUS_PATH[0] : TTM_STATUS_PATH[(i + 1) % TTM_STATUS_PATH.length];
 }
 
 function ensureStatusPathButtons() {
@@ -8501,7 +8504,8 @@ function ensureStatusPathButtons() {
     btn.className = 'ttm-status-path-btn';
     btn.dataset.next = next.key;
     btn.textContent = '⏭ ' + next.key;
-    btn.title = 'Путь: КНО → Н/О → Согласование → Ожидание → Ожидание клиента → КНО. Клик — перевести задание в «' + next.key + '» через ⋮ меню';
+    btn.title = 'Путь: КНО → Н/О → Согласование → Ожидание → Ожидание клиента → КНО. Клик — перевести задание в «' + next.key + '» через ⋮ меню' +
+      (next.key === 'КНО' ? ' (сам выберет «Требуется ожидание», «+» в пустой комментарий, «Выполнить» и «Принять в работу»)' : '');
     btn.style.cssText = 'margin-left:6px;padding:1px 7px;border-radius:999px;border:1px solid rgba(91,141,239,0.45);background:rgba(91,141,239,0.14);color:#c5d5f8;font:600 11px "Segoe UI",Inter,Arial,sans-serif;cursor:pointer;white-space:nowrap;';
     btn.addEventListener('click', (e) => { e.stopPropagation(); ttmStatusPathAdvance(card, next); });
     menuBtn.insertAdjacentElement('beforebegin', btn);
@@ -8523,8 +8527,9 @@ async function ttmStatusPathAdvance(card, next) {
   // При переводе в КНО ТТМ спрашивает «Требуется ожидание» — выбираем его сами,
   // дальше всё как раньше: ждём смену типа и сообщаем результат
   if (next.key === 'КНО') {
+    const overlay = () => document.querySelector('.cdk-overlay-container');
     const waitOpt = await ttmMacroWaitFor(() => {
-      const roots = [document.querySelector('.cdk-overlay-container'), document];
+      const roots = [overlay(), document];
       for (const root of roots) {
         if (!root) continue;
         const el = Array.from(root.querySelectorAll('button, mat-checkbox, mat-option, mat-radio-button, [role="checkbox"], [role="option"], label'))
@@ -8538,6 +8543,34 @@ async function ttmStatusPathAdvance(card, next) {
       if (cb) { if (!cb.checked) ttmClickNotPickup(cb); }
       else ttmClickNotPickup(waitOpt);
       console.log('[TTM Content] ⏭ КНО: выбрал «Требуется ожидание»');
+    }
+    // пустой комментарий диалога → «+», иначе кнопка подтверждения может быть заблокирована
+    ttmPlusIfEmptyComment(overlay() || document);
+    // «Выполнить» — разрешено пользователем в сценарии пути в КНО (2026-12-10)
+    const doneBtn = await ttmMacroWaitFor(() => {
+      const root = overlay() || document;
+      return Array.from(root.querySelectorAll('button'))
+        .find(b => ttmElVisible(b) && !b.disabled && /^выполнить/i.test((b.textContent || '').trim())) || null;
+    }, 4000);
+    if (doneBtn) {
+      ttmClickNotPickup(doneBtn);
+      console.log('[TTM Content] ⏭ КНО: нажал «Выполнить»');
+    } else {
+      ttmMacroToast('⚠️ КНО: не нашёл активную «Выполнить» — нажми сам', true, 7000);
+    }
+    // «Принять в работу» — ЯВНО разрешено пользователем только в этом сценарии (2026-12-10);
+    // ищем в списке заданий этого тикета (карточка могла перерисоваться после «Выполнить»)
+    const scope = card.parentElement || document;
+    const pickBtn = await ttmMacroWaitFor(() => {
+      const b = scope.querySelector('[data-qa-id$="-pick-up-btn"]')
+        || Array.from(scope.querySelectorAll('button')).find(x => /принять\s+в\s+работу/i.test(x.textContent || ''));
+      return b && ttmElVisible(b) && !b.disabled ? b : null;
+    }, 6000);
+    if (pickBtn) {
+      pickBtn.click(); // прямой клик: ttmClickNotPickup заблокировал бы pick-up, здесь он разрешён
+      console.log('[TTM Content] ⏭ КНО: нажал «Принять в работу» (разрешено в сценарии пути)');
+    } else {
+      ttmMacroToast('⚠️ КНО: «Принять в работу» не нашёл — прими сам', true, 7000);
     }
   }
   // ждём смену типа на карточке; если ТТМ спросит комментарий/подтверждение — оператор подтверждает сам
