@@ -6473,14 +6473,28 @@ const TTM_MACRO_GROUPS = [
     name: '📞 Клиент',
     items: [
       { name: '📞 Обращение клиента: уточнял по заявке', run: () => ttmMacroClientRequestFill('уточнял по заявке') },
-      { name: '📵 Клиент не отвечает (ожидание 1 час)', run: () => ttmMacroInsertComment({
-        title: '📵 Клиент не отвечает', suffix: 'Н/О', taskType: 'ожидани',
-        resultOption: 'Клиент не отвечает на звонки/электронные письма', resultSearchText: 'Клиент не отвечает',
-        waitTime: '01:00', askNoAnswerCount: true
-      }) },
+      { name: '📵 Клиент не отвечает (ожидание 1 час)', run: async () => {
+        // Объединено (v2.33.0): сначала «Требуется ожидание» (создать ожидание через
+        // последнее задание), потом сам недозвон. Если ожидание уже есть — только открыть
+        const waitingCards = Array.from(document.querySelectorAll('.task-card'))
+          .filter(c => /ожидани/i.test(((c.querySelector('[data-qa-id$="-header-type-name"]') || {}).textContent || '')));
+        if (!waitingCards.length) {
+          const ok = await ttmMacroEnsureWaitingTask();
+          if (!ok) return;
+        } else if (!ttmMacroFindCommentEditor('ожидани')) {
+          const wc = waitingCards[waitingCards.length - 1];
+          const head = wc.querySelector('.task-top') || wc.querySelector('.task__task-number') || wc;
+          head.click();
+          await ttmMacroWaitFor(() => ttmMacroFindCommentEditor('ожидани'), 4000);
+        }
+        return ttmMacroInsertComment({
+          title: '📵 Клиент не отвечает', suffix: 'Н/О', taskType: 'ожидани',
+          resultOption: 'Клиент не отвечает на звонки/электронные письма', resultSearchText: 'Клиент не отвечает',
+          waitTime: '01:00', askNoAnswerCount: true
+        });
+      } },
       { name: '✅ Закрытие заявки (пусто - телефон, текст из письма - почта)', run: () => ttmMacroConfirmClosure() },
-      { name: '🔁 Повторное обращение (открытое задание)', run: () => ttmMacroInsertComment({ title: '🔁 Повторное обращение', suffix: 'повторно обратился по тому же вопросу' }) },
-      { name: '⏳ Требуется ожидание: «+» в комментарий, выполнить и принять', run: () => ttmMacroEnsureWaitingTask() }
+      { name: '🔁 Повторное обращение (открытое задание)', run: () => ttmMacroInsertComment({ title: '🔁 Повторное обращение', suffix: 'повторно обратился по тому же вопросу' }) }
     ]
   },
   {
@@ -8482,24 +8496,37 @@ async function ttmMacroEnsureWaitingTask() {
       ed = await ttmMacroWaitFor(() => card.querySelector('.ql-editor, textarea'), 6000);
     }
   }
-  if (!ed) { ttmMacroToast('⚠️ Не открыл форму последнего задания — открой его сам и повтори F2 1 2', true, 9000); return false; }
-  const opt = await ttmMacroWaitFor(() => {
-    for (const root of [card, document.querySelector('.cdk-overlay-container')]) {
-      if (!root) continue;
-      const el = Array.from(root.querySelectorAll('button, mat-checkbox, mat-option, mat-radio-button, [role="checkbox"], [role="option"], label'))
-        .find(e => ttmElVisible(e) && /требуется\s+ожидание/i.test(e.textContent || ''));
-      if (el) return el;
-    }
-    return null;
-  }, 4000);
-  if (opt) {
-    const cb = opt.querySelector && opt.querySelector('input[type="checkbox"]');
-    if (cb) { if (!cb.checked) cb.click(); } else opt.click();
-    console.log('[TTM Content] 📵 выбрал «Требуется ожидание» в последнем задании');
-  } else {
-    ttmMacroToast('⚠️ Не нашёл «Требуется ожидание» в форме последнего задания — выбери сам', true, 8000);
-  }
+  if (!ed) { ttmMacroToast('⚠️ Не открыл форму последнего задания — открой его сам и повтори F2 1 5', true, 9000); return false; }
   ttmPlusIfEmptyComment(card);
+  // «Требуется ожидание» — значение поля «Результат» (mat-select), как у недозвона
+  const cardQa = card.getAttribute('data-qa-id') || '';
+  await ttmWaitUiSettled(card, { quietMs: 200, timeout: 5000 });
+  const res = await ttmSelectMatOption(
+    `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`,
+    { match: ['Требуется ожидание'], search: 'Требуется ожидание', label: '', timeout: 8000 }
+  );
+  if (res.ok) {
+    console.log('[TTM Content] ⏳ результат «Требуется ожидание» выбран');
+    await ttmWaitUiSettled(card, { quietMs: 250, timeout: 6000 });
+  } else {
+    // запасной путь: вдруг «Требуется ожидание» показан чекбоксом/пунктом, а не селектом
+    const opt = await ttmMacroWaitFor(() => {
+      for (const root of [card, document.querySelector('.cdk-overlay-container')]) {
+        if (!root) continue;
+        const el = Array.from(root.querySelectorAll('button, mat-checkbox, mat-option, mat-radio-button, [role="checkbox"], [role="option"], label'))
+          .find(e => ttmElVisible(e) && /требуется\s+ожидание/i.test(e.textContent || ''));
+        if (el) return el;
+      }
+      return null;
+    }, 2000);
+    if (opt) {
+      const cb = opt.querySelector && opt.querySelector('input[type="checkbox"]');
+      if (cb) { if (!cb.checked) cb.click(); } else opt.click();
+    } else {
+      ttmMacroToast(`⚠️ «Результат»: ${ttmSelectProblemText(res, '«Результат»', 'Требуется ожидание')} — выбери сам, потом «ВЫПОЛНИТЬ» и «Принять»`, true, 9000);
+      return false;
+    }
+  }
   const ok = await ttmMacroSubmitCardSafely(card, { text: '+', successText: '✅ «ВЫПОЛНИТЬ» нажата' });
   if (!ok) return false;
   // «Принять в работу» — разрешено пользователем в этом сценарии; ищем в списке заданий тикета
