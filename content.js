@@ -6471,8 +6471,10 @@ const TTM_DEFAULT_TEMPLATES = [
 const TTM_MACRO_GROUPS = [
   {
     name: '📞 Клиент',
+    // Список по просьбе оператора (v2.35.0): 1 Закрытие, 2 Автоподтверждение, 3 Клиент не отвечает
     items: [
-      { name: '📞 Обращение клиента: уточнял по заявке', run: () => ttmMacroClientRequestFill('уточнял по заявке') },
+      { name: '✅ Закрытие заявки (пусто - телефон, текст из письма - почта)', run: () => ttmMacroConfirmClosure() },
+      { name: '🤖 Автоподтверждение', run: () => ttmMacroAutoConfirm() },
       { name: '📵 Клиент не отвечает (ожидание 1 час)', run: async () => {
         // Объединено (v2.33.0): сначала «Требуется ожидание» на ПРИНЯТОЙ открытой задаче,
         // потом сам недозвон. Пропускаем создание только если принятая открытая задача
@@ -6495,9 +6497,7 @@ const TTM_MACRO_GROUPS = [
           resultOption: 'Клиент не отвечает на звонки/электронные письма', resultSearchText: 'Клиент не отвечает',
           waitTime: '01:00', askNoAnswerCount: true
         });
-      } },
-      { name: '✅ Закрытие заявки (пусто - телефон, текст из письма - почта)', run: () => ttmMacroConfirmClosure() },
-      { name: '🔁 Повторное обращение (открытое задание)', run: () => ttmMacroInsertComment({ title: '🔁 Повторное обращение', suffix: 'повторно обратился по тому же вопросу' }) }
+      } }
     ]
   },
   {
@@ -7269,14 +7269,19 @@ async function ttmMacroInsertComment({ title, suffix, taskType, resultOption, re
 //    "Ожидание оценки LP" - жмём "ДА" (data-qa-id="confirm-dialog-accept-btn", подтверждён вживую).
 // Поле "Результат" ищем ИМЕННО в той карточке, где поле комментария - по её собственному
 // data-qa-id как префиксу, чтобы не задеть результат другого открытого задания на той же странице
-async function ttmMacroConfirmClosure() {
+async function ttmMacroConfirmClosure(opts = {}) {
+  // opts: phrase (фраза в комментарии), title, successLabel — для «Автоподтверждения»
+  // тот же сценарий, что у закрытия, только фраза другая (v2.35.1)
+  const phrase = opts.phrase || 'согласовано закрытие заявки';
+  const title = opts.title || '✅ Закрытие заявки';
+  const successLabel = opts.successLabel || 'Закрытие подтверждено';
   // Номер и имя в одном окошке сразу, а не два окошка подряд. Известные контакты (панель
   // звонков, сам тикет) показаны списком снизу - клик подставляет их в поля, можно поправить
   const known = ttmMacroGetAllContacts();
 
   const answer = await ttmMacroAskPhoneAndName({
-    title: '✅ Закрытие заявки',
-    hint: 'Телефон и имя - закрытие по телефону. Или вставь текст из письма ниже - закрытие по почте',
+    title,
+    hint: 'Телефон и имя - по телефону. Или вставь текст из письма ниже - по почте',
     knownContacts: known,
     emailField: true
   });
@@ -7298,7 +7303,7 @@ async function ttmMacroConfirmClosure() {
     return;
   }
 
-  const text = phone ? `${ttmMacroPhoneNo7(phone)} - ${name} согласовано закрытие заявки` : `${name} согласовано закрытие заявки`;
+  const text = phone ? `${ttmMacroPhoneNo7(phone)} - ${name} ${phrase}` : `${name} ${phrase}`;
   ttmMacroFillControl(editor, text);
 
   // "Результат" здесь нужно выбрать явно - в отличие от "Запроса клиента", где он уже стоит по
@@ -7308,7 +7313,7 @@ async function ttmMacroConfirmClosure() {
     card,
     cardQa,
     text,
-    successText: `✅ Закрытие подтверждено: «${text}»`,
+    successText: `✅ ${successLabel}: «${text}»`,
     resultOption: 'Решение инцидента подтверждено предст. клиента',
     resultSearchText: 'Решение инцидента подтверждено'
   });
@@ -7323,6 +7328,17 @@ async function ttmMacroConfirmClosure() {
       });
     }
   }
+}
+
+// «Автоподтверждение» (F2 → 1 → 2): тот же сценарий, что у закрытия (телефон/почта,
+// текст из письма, результат, «ВЫПОЛНИТЬ» + «ДА»), только фраза в комментарии —
+// «автоподтверждение» вместо «согласовано закрытие заявки» (v2.35.1)
+async function ttmMacroAutoConfirm() {
+  return ttmMacroConfirmClosure({
+    phrase: 'автоподтверждение',
+    title: '🤖 Автоподтверждение',
+    successLabel: 'Автоподтверждение выполнено'
+  });
 }
 
 function ttmMacroRecordClosedTicket(cardQa) {
