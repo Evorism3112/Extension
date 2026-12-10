@@ -8520,6 +8520,26 @@ async function ttmStatusPathAdvance(card, next) {
     return;
   }
   ttmClickNotPickup(item);
+  // При переводе в КНО ТТМ спрашивает «Требуется ожидание» — выбираем его сами,
+  // дальше всё как раньше: ждём смену типа и сообщаем результат
+  if (next.key === 'КНО') {
+    const waitOpt = await ttmMacroWaitFor(() => {
+      const roots = [document.querySelector('.cdk-overlay-container'), document];
+      for (const root of roots) {
+        if (!root) continue;
+        const el = Array.from(root.querySelectorAll('button, mat-checkbox, mat-option, mat-radio-button, [role="checkbox"], [role="option"], label'))
+          .find(e => ttmElVisible(e) && /требуется\s+ожидание/i.test(e.textContent || ''));
+        if (el) return el;
+      }
+      return null;
+    }, 4000);
+    if (waitOpt) {
+      const cb = waitOpt.querySelector && waitOpt.querySelector('input[type="checkbox"]');
+      if (cb) { if (!cb.checked) ttmClickNotPickup(cb); }
+      else ttmClickNotPickup(waitOpt);
+      console.log('[TTM Content] ⏭ КНО: выбрал «Требуется ожидание»');
+    }
+  }
   // ждём смену типа на карточке; если ТТМ спросит комментарий/подтверждение — оператор подтверждает сам
   const changed = await ttmMacroWaitFor(() => {
     const t = ((card.querySelector('.task__type-name') || {}).textContent || '').trim();
