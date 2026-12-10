@@ -6494,9 +6494,7 @@ const TTM_MACRO_GROUPS = [
         });
       } },
       { name: '✅ Закрытие заявки (пусто - телефон, текст из письма - почта)', run: () => ttmMacroConfirmClosure() },
-      { name: '🔁 Повторное обращение (открытое задание)', run: () => ttmMacroInsertComment({ title: '🔁 Повторное обращение', suffix: 'повторно обратился по тому же вопросу' }) },
-      // отдельный пункт возвращён в v2.33.1 для проверки шага создания ожидания в isolation
-      { name: '⏳ Требуется ожидание: «+» в комментарий, выполнить и принять', run: () => ttmMacroEnsureWaitingTask() }
+      { name: '🔁 Повторное обращение (открытое задание)', run: () => ttmMacroInsertComment({ title: '🔁 Повторное обращение', suffix: 'повторно обратился по тому же вопросу' }) }
     ]
   },
   {
@@ -8036,16 +8034,20 @@ function ttmTtmErrorText() {
 
 // «ВЫПОЛНИТЬ» → (если есть) «Подтверждение» → «ДА», каждое — после паузы и проверки.
 // Возвращает true, если ТТМ действие принял
-async function ttmMacroSubmitCardSafely(card, { text, successText }) {
+async function ttmMacroSubmitCardSafely(card, { text, successText, submitText }) {
+  // submitText — regexp текста кнопки (например «ВЫПОЛНИТЬ И ПРИНЯТЬ»); без него — qa-id -submit-btn
+  const submitEl = () => submitText
+    ? (Array.from(card.querySelectorAll('button')).find(b => submitText.test((b.textContent || '').trim())) || null)
+    : card.querySelector('[data-qa-id$="-submit-btn"]');
   await ttmWaitUiSettled(card, { quietMs: 250, timeout: 8000 });
 
   // кнопка может быть временно неактивной, пока форма проверяет поля
   const submitBtn = await ttmMacroWaitFor(() => {
-    const b = card.querySelector('[data-qa-id$="-submit-btn"]');
+    const b = submitEl();
     return ttmBtnReady(b) ? b : null;
   }, 6000);
   if (!submitBtn) {
-    const b = card.querySelector('[data-qa-id$="-submit-btn"]');
+    const b = submitEl();
     ttmMacroToast(`✅ Текст вписан: «${text}». Кнопка «ВЫПОЛНИТЬ» ${b ? 'так и не стала активной — проверь обязательные поля' : 'не найдена'} и нажми вручную`, true, 9000);
     return false;
   }
@@ -8065,7 +8067,7 @@ async function ttmMacroSubmitCardSafely(card, { text, successText }) {
   const outcome = await ttmMacroWaitFor(() => {
     const yes = Array.from(document.querySelectorAll('[data-qa-id="confirm-dialog-accept-btn"]')).find(b => !dialogsBefore.has(b) && b.offsetParent !== null);
     if (yes) return { yes };
-    if (!document.contains(card) || !card.querySelector('[data-qa-id$="-submit-btn"]')) return { done: true };
+    if (!document.contains(card) || !submitEl()) return { done: true };
     const err = ttmTtmErrorText();
     if (err) return { err };
     return null;
@@ -8100,7 +8102,7 @@ async function ttmMacroSubmitCardSafely(card, { text, successText }) {
     const err = ttmTtmErrorText();
     if (err) return { err };
     const dialogGone = !document.contains(yesBtn) || yesBtn.offsetParent === null;
-    if (dialogGone && (!document.contains(card) || !card.querySelector('[data-qa-id$="-submit-btn"]') || !ttmBtnReady(card.querySelector('[data-qa-id$="-submit-btn"]')))) return { ok: true };
+    if (dialogGone && (!document.contains(card) || !submitEl() || !ttmBtnReady(submitEl()))) return { ok: true };
     return null;
   }, 6000);
   if (accepted && accepted.ok) {
@@ -8537,8 +8539,17 @@ async function ttmMacroEnsureWaitingTask() {
       return false;
     }
   }
-  const ok = await ttmMacroSubmitCardSafely(card, { text: '+', successText: '✅ «ВЫПОЛНИТЬ» нажата' });
+  // После результата ТТМ показывает отдельную кнопку «ВЫПОЛНИТЬ И ПРИНЯТЬ» — жмём её
+  // (она сама принимает следующее задание); если её нет — обычная «ВЫПОЛНИТЬ» + «Принять»
+  const combinedRe = /выполнить\s+и\s+принять/i;
+  const hasCombined = Array.from(card.querySelectorAll('button')).some(b => combinedRe.test((b.textContent || '').trim()));
+  const ok = await ttmMacroSubmitCardSafely(card, {
+    text: '+',
+    successText: hasCombined ? '✅ «ВЫПОЛНИТЬ И ПРИНЯТЬ» нажата' : '✅ «ВЫПОЛНИТЬ» нажата',
+    submitText: hasCombined ? combinedRe : undefined
+  });
   if (!ok) return false;
+  if (hasCombined) return true; // принятие уже сделано кнопкой «Выполнить и принять»
   // «Принять в работу» — разрешено пользователем в этом сценарии; ищем в списке заданий тикета
   const scope = card.parentElement || document;
   const pick = await ttmMacroWaitFor(() => {
