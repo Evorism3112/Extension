@@ -22,6 +22,7 @@ const DEFAULT_FEATURE_FLAGS = {
   contactAutoSave: true,      // После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта»
   opmDialog: true,            // Письмо на задачу «Ожидание провайдера» → окно ОПМ: комментарий + письмо, Запрос/Ответ ОПМ
   regLetterAutoFinish: true,  // Регистрация по письму: после контактов погасить их колокольчики, «Сохранить и продолжить», заполнить как почту
+  statusPathButton: true,     // Кнопка «⏭ следующий статус» на заданиях цепочки КНО → Н/О → Согласование → Ожидание → Ожидание клиента
   autoFavoriteRegister: true, // Автодобавление нового тикета в избранное при регистрации
   macroF2: true,              // Меню быстрых макросов по клавише F2
   hotkeyCtrlQ: true,          // Горячая клавиша Ctrl+Q для панели звонков
@@ -70,7 +71,8 @@ const FEATURE_ITEMS_META = [
       { key: 'letterTextAutoFill', title: 'Текст письма в комментарий', desc: 'Письмо .msg/.eml в окне «Закрыть по почте» или брошенное на регистрацию — последний ответ без форматирования сам вставляется в комментарий; при закрытии подтверждаешь сам' },
       { key: 'contactAutoSave', title: 'Сохранять контакты после галочек', desc: 'После автоотметки контактов из письма сам нажимает «Сохранить» в «Создании контакта» (разрешено тобой); выключи — будешь жать сам' },
       { key: 'opmDialog', title: 'Окно ОПМ для ожидания провайдера', desc: 'Письмо на задачу «Ожидание провайдера» — окно комментарий+письмо с кнопками «Запрос ОПМ»/«Ответ ОПМ» и разделителем -------------------------; задача не закрывается, «Добавить» жмёшь сам' },
-      { key: 'regLetterAutoFinish', title: 'Доводить регистрацию по письму', desc: 'После сохранения контактов из письма на регистрации: гасит колокольчики добавленных контактов (перечёркнутые), жмёт «Сохранить и продолжить» и заполняет как почту — куратор, канал E-mail, комментарий из письма' }
+      { key: 'regLetterAutoFinish', title: 'Доводить регистрацию по письму', desc: 'После сохранения контактов из письма на регистрации: гасит колокольчики добавленных контактов (перечёркнутые), жмёт «Сохранить и продолжить» и заполняет как почту — куратор, канал E-mail, комментарий из письма' },
+      { key: 'statusPathButton', title: 'Кнопка пути статусов', desc: 'На заданиях цепочки КНО → Н/О → Согласование → Ожидание → Ожидание клиента → КНО: кнопка «⏭ следующий» переводит задание в следующий статус через ⋮ меню (один клик — один шаг)' }
     ]
   },
   {
@@ -5878,7 +5880,7 @@ if (isTtmSite()) {
     lastContentRenderAt = Date.now();
     setTimeout(() => runScan(), 1000);
     setTimeout(syncAuthToken, 1500);
-    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); updateLiveStatusIndicator(); }, 1200);
+    setTimeout(() => { ensureFavoriteToolbarButton(); updateToolbarFavoriteIcon(); ensureMuteToolbarButton(); updateToolbarMuteIcon(); ensureToolbarBellButton(); updateToolbarBellBadge(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureStatusPathButtons(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); updateLiveStatusIndicator(); }, 1200);
 
     if (awaitingNewTicketRegistration) {
       awaitingNewTicketRegistration = false;
@@ -5970,6 +5972,7 @@ function refreshToolbarButtons() {
   updateToolbarBellBadge();
   ensureToolbarCallButton();
   ensureToolbarSettingsButton();
+  ensureStatusPathButtons();
   updateLiveStatusIndicator();
 }
 const domObserver = new MutationObserver((mutations) => {
@@ -6063,7 +6066,7 @@ if (isTtmSite()) {
 
 function init() {
   createPanel(); // сама подгружает и рисует уже сохранённый журнал — новый скан НЕ запускается
-  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
+  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureStatusPathButtons(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
   updateLiveStatusIndicator();
   domObserver.observe(document.body, { childList: true, subtree: true });
   syncAuthToken();
@@ -8459,6 +8462,72 @@ function ttmPlusIfEmptyComment(scope) {
     return true;
   }
   return false;
+}
+
+// ============ Путь статусов задания ============
+// Цепочка (замкнутая): КНО → Н/О → Согласование → Ожидание → Ожидание клиента → КНО.
+// На карточке задания из цепочки — кнопка «⏭ <следующий статус>»: один клик оператора =
+// перевод в следующий статус через ⋮ меню. Сама цепочка ничего не нажимает
+const TTM_STATUS_PATH = [
+  { key: 'КНО', re: /кно/i },
+  { key: 'Н/О', re: /н\/о|не отвечает/i },
+  { key: 'Согласование', re: /согласован/i },
+  { key: 'Ожидание', re: /^ожидание$/i },
+  { key: 'Ожидание клиента', re: /ожидание клиента/i }
+];
+function ttmStatusPathIndex(typeText) {
+  const t = String(typeText || '').trim();
+  if (!t) return -1;
+  for (let i = 0; i < TTM_STATUS_PATH.length; i++) if (TTM_STATUS_PATH[i].re.test(t)) return i;
+  return -1;
+}
+function ttmStatusPathNext(typeText) {
+  const i = ttmStatusPathIndex(typeText);
+  return i === -1 ? null : TTM_STATUS_PATH[(i + 1) % TTM_STATUS_PATH.length];
+}
+
+function ensureStatusPathButtons() {
+  if (!isTtmSite() || !FEATURE_FLAGS.statusPathButton) return;
+  document.querySelectorAll('.task-card').forEach(card => {
+    const typeEl = card.querySelector('.task__type-name');
+    const next = ttmStatusPathNext(typeEl && typeEl.textContent);
+    const menuBtn = card.querySelector('[data-qa-id="task-action-menu-open-btn"]');
+    let btn = card.querySelector('.ttm-status-path-btn');
+    if (!next || !menuBtn) { if (btn) btn.remove(); return; }
+    if (btn && btn.isConnected && btn.dataset.next === next.key) return;
+    if (btn) btn.remove();
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ttm-status-path-btn';
+    btn.dataset.next = next.key;
+    btn.textContent = '⏭ ' + next.key;
+    btn.title = 'Путь: КНО → Н/О → Согласование → Ожидание → Ожидание клиента → КНО. Клик — перевести задание в «' + next.key + '» через ⋮ меню';
+    btn.style.cssText = 'margin-left:6px;padding:1px 7px;border-radius:999px;border:1px solid rgba(91,141,239,0.45);background:rgba(91,141,239,0.14);color:#c5d5f8;font:600 11px "Segoe UI",Inter,Arial,sans-serif;cursor:pointer;white-space:nowrap;';
+    btn.addEventListener('click', (e) => { e.stopPropagation(); ttmStatusPathAdvance(card, next); });
+    menuBtn.insertAdjacentElement('beforebegin', btn);
+  });
+}
+
+async function ttmStatusPathAdvance(card, next) {
+  const menuBtn = card.querySelector('[data-qa-id="task-action-menu-open-btn"]');
+  if (!menuBtn) { ttmMacroToast('⚠️ Не нашёл ⋮ меню задания — переведи вручную', true, 7000); return; }
+  ttmMacroToast(`⏭ Перевожу в «${next.key}»…`, false, 4000);
+  ttmClickNotPickup(menuBtn);
+  const item = await ttmMacroWaitFor(() => Array.from(document.querySelectorAll('.cdk-overlay-container .mat-menu-item, .cdk-overlay-container [role="menuitem"]'))
+    .find(el => ttmElVisible(el) && next.re.test((el.textContent || '').trim())), 4000);
+  if (!item) {
+    ttmMacroToast(`⚠️ В ⋮ меню нет пункта «${next.key}» — переведи вручную`, true, 8000);
+    return;
+  }
+  ttmClickNotPickup(item);
+  // ждём смену типа на карточке; если ТТМ спросит комментарий/подтверждение — оператор подтверждает сам
+  const changed = await ttmMacroWaitFor(() => {
+    const t = ((card.querySelector('.task__type-name') || {}).textContent || '').trim();
+    return next.re.test(t) ? true : null;
+  }, 8000);
+  ttmMacroToast(changed
+    ? `✅ Задание переведено в «${next.key}»`
+    : `⚠️ Нажал «${next.key}» в меню, но тип не сменился — если ТТМ просит комментарий/подтверждение, подтверди сам`, !changed, changed ? 5000 : 9000);
 }
 
 // Текст последнего письма, брошенного на регистрацию: сохраняем сразу при броске,
