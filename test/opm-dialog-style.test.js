@@ -19,6 +19,9 @@ check('окно ОПМ вызывает ttmMacroEnsureStyle', ensureAt !== -1);
 check('стили инжектируются ДО показа окна', ensureAt !== -1 && appendAt !== -1 && ensureAt < appendAt);
 check('у контейнера окна есть id ttm-macro-dialog (стили привязаны к id)', body.includes('id="ttm-macro-dialog"'));
 
+// кнопки Запрос/Ответ ОПМ — одноразовые за открытие окна (v2.28.5)
+check('кнопки ОПМ одноразовые: есть блокировка повторного клика', body.includes('if (btn.disabled) return;') && body.includes('btn.disabled = true;'));
+
 // окно закрытия тоже должно инжектировать стили само (эталон поведения)
 const closeStart = src.indexOf('function ttmMacroAskPhoneAndName');
 const closeBody = src.slice(closeStart, closeStart + 6000);

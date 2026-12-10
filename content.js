@@ -7418,8 +7418,20 @@ function ttmMacroOpmDialog(card, files) {
       const pos = (header + ' ' + TTM_OPM_SEPARATOR).length + 1; // курсор на строке под заголовком
       textInput.setSelectionRange(pos, pos);
     };
-    backdrop.querySelector('#ttm-opm-req').addEventListener('click', () => applyHeader('Запрос ОПМ'));
-    backdrop.querySelector('#ttm-opm-resp').addEventListener('click', () => applyHeader('Ответ ОПМ'));
+    // каждая кнопка нажимается только ОДИН раз за открытие окна — заголовок не дублируется
+    const onceHeader = (btn, header) => {
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        applyHeader(header);
+        btn.disabled = true;
+        btn.style.opacity = '0.45';
+        btn.style.cursor = 'default';
+        btn.textContent = header + ' ✓';
+        btn.title = 'Заголовок добавлен — кнопка одноразовая';
+      });
+    };
+    onceHeader(backdrop.querySelector('#ttm-opm-req'), 'Запрос ОПМ');
+    onceHeader(backdrop.querySelector('#ttm-opm-resp'), 'Ответ ОПМ');
 
     fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
     ['dragenter', 'dragover'].forEach(evt => dropZone.addEventListener(evt, (e) => {
