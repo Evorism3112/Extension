@@ -6474,16 +6474,19 @@ const TTM_MACRO_GROUPS = [
     items: [
       { name: '📞 Обращение клиента: уточнял по заявке', run: () => ttmMacroClientRequestFill('уточнял по заявке') },
       { name: '📵 Клиент не отвечает (ожидание 1 час)', run: async () => {
-        // Объединено (v2.33.0): сначала «Требуется ожидание» (создать ожидание через
-        // последнее задание), потом сам недозвон. Если ожидание уже есть — только открыть
-        const waitingCards = Array.from(document.querySelectorAll('.task-card'))
-          .filter(c => /ожидани/i.test(((c.querySelector('[data-qa-id$="-header-type-name"]') || {}).textContent || '')));
-        if (!waitingCards.length) {
+        // Объединено (v2.33.0): сначала «Требуется ожидание» на ПРИНЯТОЙ открытой задаче,
+        // потом сам недозвон. Пропускаем создание только если принятая открытая задача
+        // САМА уже ожидание (v2.34.2: раньше смотрели на любые «ожидания» на тикете —
+        // старое «Ожидание провайдера» ломало сценарий на принятой Диагностике)
+        const acceptedOpen = Array.from(document.querySelectorAll('.task-card'))
+          .filter(c => c.querySelector('.ql-editor, textarea') && !c.querySelector('[data-qa-id$="-pick-up-btn"]'));
+        const cur = acceptedOpen[acceptedOpen.length - 1];
+        const curType = ((cur && cur.querySelector('[data-qa-id$="-header-type-name"]') || {}).textContent || '');
+        if (!cur || !/ожидани/i.test(curType)) {
           const ok = await ttmMacroEnsureWaitingTask();
           if (!ok) return;
         } else if (!ttmMacroFindCommentEditor('ожидани')) {
-          const wc = waitingCards[waitingCards.length - 1];
-          const head = wc.querySelector('.task-top') || wc.querySelector('.task__task-number') || wc;
+          const head = cur.querySelector('.task-top') || cur.querySelector('.task__task-number') || cur;
           head.click();
           await ttmMacroWaitFor(() => ttmMacroFindCommentEditor('ожидани'), 4000);
         }
@@ -8484,27 +8487,17 @@ function ttmPlusIfEmptyComment(scope) {
 // выбираем «Требуется ожидание», «+» в пустой комментарий, жмём «ВЫПОЛНИТЬ» и «Принять в работу».
 // Отдельный пункт по явному запросу оператора — макрос F2 1 2 это сам НЕ делает (v2.32.0)
 async function ttmMacroEnsureWaitingTask() {
+  // Работаем ТОЛЬКО с принятой задачей: открытая форма комментария и нет кнопки «Принять».
+  // Непринятые/закрытые задания не трогаем вообще (правило пользователя v2.34.1)
   const cards = Array.from(document.querySelectorAll('.task-card'));
-  if (!cards.length) { ttmMacroToast('⚠️ На тикете нет заданий — не могу создать «Ожидание»', true, 8000); return false; }
-  // Принятое задание с уже открытой формой — приоритет (ничего открывать/принимать не надо);
-  // иначе последнее задание тикета
-  const openCards = cards.filter(c => c.querySelector('.ql-editor, textarea'));
-  const card = openCards[openCards.length - 1] || cards[cards.length - 1];
-  let ed = card.querySelector('.ql-editor, textarea');
-  if (!ed) {
-    const head = card.querySelector('.task-top') || card.querySelector('.task__task-number') || card;
-    head.click();
-    ed = await ttmMacroWaitFor(() => card.querySelector('.ql-editor, textarea'), 4000);
+  const accepted = cards.filter(c => c.querySelector('.ql-editor, textarea') && !c.querySelector('[data-qa-id$="-pick-up-btn"]'));
+  const card = accepted[accepted.length - 1];
+  if (!card) {
+    ttmMacroToast('⚠️ Нет принятого задания с открытой формой — работаем только с принятыми. Прими задание и повтори', true, 9000);
+    return false;
   }
-  if (!ed) {
-    const pick = card.querySelector('[data-qa-id$="-pick-up-btn"]');
-    if (pick && ttmElVisible(pick)) {
-      pick.click(); // задание не принято — без принятия форму не открыть (разрешено в этом сценарии)
-      ed = await ttmMacroWaitFor(() => card.querySelector('.ql-editor, textarea'), 6000);
-    }
-  }
-  if (!ed) { ttmMacroToast('⚠️ Не открыл форму задания — открой его сам и повтори F2 1 5', true, 9000); return false; }
-  ttmMacroToast('⏳ Форма задания открыта — ставлю «+» и результат…', false, 3000);
+  console.log('[TTM Content] ⏳ принятое задание:', (card.querySelector('[data-qa-id$="-header-type-name"]') || {}).textContent, card.getAttribute('data-qa-id'));
+  ttmMacroToast('⏳ Принятое задание найдено — ставлю «+» и результат…', false, 3000);
   ttmPlusIfEmptyComment(card);
   // «Требуется ожидание» — значение поля «Результат» (mat-select), как у недозвона
   const cardQa = card.getAttribute('data-qa-id') || '';
@@ -8850,7 +8843,9 @@ async function ttmMacroClientRequestFillInner(defaultPhrase) {
     cardQa,
     text,
     successText: `✅ Обращение оформлено${saved ? ' и сохранено в звонки' : ''}: «${text}»`,
-    resultOption: null // "Результат" в "Запросе клиента" уже стоит по умолчанию - ничего не выбираем
+    // v2.34.3: по просьбе оператора в «Запросе клиента» результат = «Завершить задание»
+    resultOption: 'Завершить задание',
+    resultSearchText: 'Завершить задание'
   });
 }
 
