@@ -216,10 +216,82 @@
     return block;
   }
 
+  // Сколько пар роутер/порт показываем inline; остальные — в раскрывающемся списке «+N»,
+  // чтобы множество терминаций не переполняло и не ломало вёрстку тулбара
+  const BLUE_INLINE_MAX = 2;
+  let bluePopover = null;
+
+  function closeBluePopover() {
+    if (bluePopover && bluePopover.parentNode) bluePopover.parentNode.removeChild(bluePopover);
+    bluePopover = null;
+  }
+
+  function blueSep() {
+    const sep = document.createElement('div');
+    sep.dataset.blue = '1';
+    sep.style.cssText = 'width:1px;height:20px;background:#ccc;margin:0 2px;flex-shrink:0;';
+    return sep;
+  }
+
+  function bluePairBlocks(p, source) {
+    const hostBlock = createPartBlock(p.host, '#e3f2fd', '#2196F3', '#1565c0',
+      (b) => copyText(p.host, b),
+      `${p.full}${p.descr ? '\n' + p.descr : ''}\nКлик — скопировать имя роутера (${source || 'MRTG'})`);
+    hostBlock.dataset.blue = '1';
+    const ifaceBlock = createPartBlock(p.iface, '#e3f2fd', '#2196F3', '#1565c0',
+      (b) => copyText(p.iface, b), `Клик — скопировать порт: ${p.iface}`);
+    ifaceBlock.dataset.blue = '1';
+    return [hostBlock, ifaceBlock];
+  }
+
+  function openBluePopover(anchor, pairs, source) {
+    closeBluePopover();
+    const pop = document.createElement('div');
+    pop.id = 'ttm-blue-popover';
+    pairs.forEach(p => {
+      const row = document.createElement('div');
+      row.className = 'ttm-blue-row';
+      bluePairBlocks(p, source).forEach(b => row.appendChild(b));
+      const lab = document.createElement('span');
+      lab.className = 'ttm-blue-lab';
+      lab.textContent = p.full || (p.host + ' ' + p.iface);
+      row.appendChild(lab);
+      pop.appendChild(row);
+    });
+    document.body.appendChild(pop);
+    const r = anchor.getBoundingClientRect();
+    const pw = pop.offsetWidth, ph = pop.offsetHeight;
+    const left = Math.min(Math.max(8, r.left), window.innerWidth - pw - 8);
+    let top = r.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = Math.max(8, r.top - ph - 6);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+    bluePopover = pop;
+    setTimeout(() => {
+      const off = (e) => {
+        if (!pop.contains(e.target) && e.target !== anchor) {
+          closeBluePopover();
+          document.removeEventListener('mousedown', off, true);
+          document.removeEventListener('keydown', esc, true);
+        }
+      };
+      const esc = (e) => {
+        if (e.key === 'Escape') {
+          closeBluePopover();
+          document.removeEventListener('mousedown', off, true);
+          document.removeEventListener('keydown', esc, true);
+        }
+      };
+      document.addEventListener('mousedown', off, true);
+      document.addEventListener('keydown', esc, true);
+    }, 0);
+  }
+
   function renderBlue(container, rows, source) {
     const box = container.querySelector('#plugin-parts-container');
     if (!box) return;
     box.querySelectorAll('[data-blue]').forEach(el => el.remove());
+    closeBluePopover();
 
     const seen = new Set();
     const pairs = [];
@@ -234,25 +306,23 @@
     });
     if (!pairs.length) return;
 
-    pairs.forEach((p, index) => {
-      const hostBlock = createPartBlock(p.host, '#e3f2fd', '#2196F3', '#1565c0',
-        (b) => copyText(p.host, b),
-        `${p.full}${p.descr ? '\n' + p.descr : ''}\nКлик — скопировать имя роутера (${source || 'MRTG'})`);
-      hostBlock.dataset.blue = '1';
-      box.appendChild(hostBlock);
-
-      const ifaceBlock = createPartBlock(p.iface, '#e3f2fd', '#2196F3', '#1565c0',
-        (b) => copyText(p.iface, b), `Клик — скопировать порт: ${p.iface}`);
-      ifaceBlock.dataset.blue = '1';
-      box.appendChild(ifaceBlock);
-
-      if (index < pairs.length - 1) {
-        const sep = document.createElement('div');
-        sep.dataset.blue = '1';
-        sep.style.cssText = 'width:1px;height:20px;background:#ccc;margin:0 2px;';
-        box.appendChild(sep);
-      }
+    const wrap = document.createElement('div');
+    wrap.dataset.blue = '1';
+    wrap.style.cssText = 'display:inline-flex;align-items:center;gap:2px;flex-wrap:nowrap;';
+    const inline = pairs.slice(0, BLUE_INLINE_MAX);
+    inline.forEach((p, i) => {
+      bluePairBlocks(p, source).forEach(b => wrap.appendChild(b));
+      if (i < inline.length - 1) wrap.appendChild(blueSep());
     });
+    if (pairs.length > inline.length) {
+      if (inline.length) wrap.appendChild(blueSep());
+      const more = createPartBlock('+' + (pairs.length - inline.length), '#e3f2fd', '#2196F3', '#1565c0',
+        (b) => openBluePopover(b, pairs, source),
+        `Ещё ${pairs.length - inline.length} роутеров/портов — клик откроет список (${source || 'MRTG'})`);
+      more.dataset.blue = '1';
+      wrap.appendChild(more);
+    }
+    box.appendChild(wrap);
     container._blueRendered = true;
   }
 
@@ -393,6 +463,35 @@
         display: inline-flex !important;
         align-items: center !important;
         gap: 2px !important;
+        flex-wrap: nowrap !important;
+        min-width: 0 !important;
+      }
+      #ttm-blue-popover {
+        position: fixed;
+        z-index: 2147483000;
+        background: #fff;
+        border: 1px solid #2196F3;
+        border-radius: 6px;
+        box-shadow: 0 6px 24px rgba(0,0,0,.25);
+        padding: 8px;
+        max-height: 60vh;
+        max-width: 320px;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #ttm-blue-popover .ttm-blue-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      #ttm-blue-popover .ttm-blue-lab {
+        font: 10px/1.3 monospace;
+        color: #5a6478;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
       @keyframes ttm-helper-spin {
         to { transform: rotate(360deg); }
@@ -407,6 +506,7 @@
     const existing = document.getElementById('plugin-interface-container');
     if (!isTargetPage() || !toolbarButtonsEnabled) {
       if (existing) existing.remove();
+      closeBluePopover();
       return;
     }
     const toolbar = findToolbar();
@@ -414,6 +514,7 @@
     const key = ticketKey();
     if (existing && existing.isConnected && existing.dataset.ticket === key && existing.parentNode === toolbar) return;
     if (existing) existing.remove();
+    closeBluePopover();
     toolbar.appendChild(createInterfaceBlocks(key));
   }
 
@@ -441,4 +542,6 @@
     ensure();
   });
   window.ensureMrtgHelperBlocks = ensure;
+  // тестовый хук: node test/mrtg-blue-overflow.test.js
+  window.__ttmMrtgHelperTest = { renderBlue, max: BLUE_INLINE_MAX };
 })();

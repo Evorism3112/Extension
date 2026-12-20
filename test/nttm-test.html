@@ -653,6 +653,21 @@ function renderTicket(id) {
           </mat-list>
         </div>
         ${cards}
+        <div class="task-card" data-qa-id="ticket-${esc(id)}-tasks-0-0" id="stand-open-task-form">
+          <div class="incident-card" data-qa-id="ticket-${esc(id)}-tasks-0-0-card">
+            <div class="task-top"><span class="task__task-number">${esc(id)}-01-01</span><span class="task__type-name">Диагностика (принято)</span></div>
+            <div class="task-meta"><span>В работе</span></div>
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
+              <label style="font-size:12px;color:#6a7280">Результат<span id="stand-result-slot" style="display:block;margin-top:3px"></span></label>
+              <div id="stand-acc-slot" style="display:none"><label style="font-size:12px;color:#6a7280">Номер аварии (ГП/СИ)<span id="stand-acc-slot-inner" style="display:block;margin-top:3px"></span></label></div>
+              <textarea id="stand-comment" placeholder="Комментарий" style="min-height:50px;background:#1b1e23;border:1px solid #3a404b;border-radius:6px;color:#e6e8eb;padding:6px;font-size:13px;"></textarea>
+              <div style="display:flex;gap:8px">
+                <button type="button" data-qa-id="ticket-${esc(id)}-tasks-0-0-complete-btn">ВЫПОЛНИТЬ</button>
+                <button type="button" data-qa-id="ticket-${esc(id)}-tasks-0-0-complete-and-assign-btn">ВЫПОЛНИТЬ И ПРИНЯТЬ</button>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="task-card" data-qa-id="ticket-${esc(id)}-tasks-19-0">
           <div class="incident-card" data-qa-id="ticket-${esc(id)}-tasks-19-0-card">
             <div class="task-top">
@@ -697,6 +712,25 @@ function renderTicket(id) {
         </div>
       </div>
     </div>`;
+
+  // открытая форма принятого задания: селекты «Результат» и «Номер аварии»
+  const openSlot = document.getElementById('stand-open-task-form');
+  if (openSlot) {
+    const resSel = createMatSelect({
+      qa: `ticket-${id}-tasks-0-0-result-group-rule-id-select-search`, placeholder: 'Результат',
+      options: ['Связать СИ', 'Требуется ожидание', 'Требуется проверка ОП', 'Клиент не отвечает'],
+      onSelect: v => { const s = document.getElementById('stand-acc-slot'); if (s) s.style.display = v === 'Связать СИ' ? '' : 'none'; }
+    });
+    openSlot.querySelector('#stand-result-slot').appendChild(resSel.el);
+    const accSel = createMatSelect({
+      qa: `ticket-${id}-tasks-0-0-result-group-acc-id-select-search`, placeholder: 'Номер аварии (ГП/СИ)',
+      options: LG_AVARIAS.map(a => a.num)
+    });
+    openSlot.querySelector('#stand-acc-slot-inner').appendChild(accSel.el);
+    window.standOpenTask = { id, resSel, accSel };
+  } else {
+    window.standOpenTask = null;
+  }
 }
 
 /* ================= Фейковые mat-select (как Angular Material) ================= */
@@ -1001,6 +1035,10 @@ function renderStand() {
           <label class="check"><input type="checkbox" data-act="closeCode" data-tid="${r.id}" data-db="${t.dbId}"${t.closeCode ? ' checked' : ''}> код закрытия</label>
         </div>
       </div>`).join(''));
+    html += standSection('Связка с СЕР', `
+      <div class="stand-btns"><button class="stand-btn" id="stand-linkgp">🔗 Привязать ГП/СИ → СЕР</button></div>
+      <div class="stand-btns"><button class="stand-btn" id="stand-autolinkgp">🤖 Авто: Связать СИ → + → авария → СЕР</button></div>
+      <div class="stand-note">Авто: выбирает «Связать СИ», ставит «+» в комментарий, привязывает номер аварии, открывает СЕР по номеру и вписывает комментарий. «ВЫПОЛНИТЬ» НЕ нажимает.</div>`);
   }
 
   if (r.view === 'create') {
@@ -1023,6 +1061,8 @@ function renderStand() {
       <button class="stand-btn" data-go="#/tickets/editticket;id=24208416;type=1;taskId=900001?tab=tasks">ТТ 24208416</button>
       <button class="stand-btn" data-go="#/tickets/editticket;id=24279801;type=1;taskId=900010?tab=tasks">ТТ 24279801</button>
       <button class="stand-btn" data-go="#/tickets/createticket;id=24208416">Регистрация</button>
+      <button class="stand-btn" data-ext="/ser-test.html">СЕР (NOC)</button>
+      <button class="stand-btn" data-ext="/screens.html">Все экраны</button>
     </div>`);
 
   body.innerHTML = html;
@@ -1033,8 +1073,60 @@ function findTask(tid, db) {
   const tk = STATE.tickets[tid];
   return tk ? tk.tasks.find(t => t.dbId === db) : null;
 }
+// Демо-аварии ГП/СИ РСПД для выбора при привязке из ТТМ
+const LG_AVARIAS = [
+  { id: '33bd8399-e454-4d0f-849f-a9367d6a820b', num: '62436486', label: 'ГП 62436486 · Сеть доступа (П6, родитель)' },
+  { id: '1dcbae76-40e9-4773-a2b0-d13cfbe37019', num: 'ПРМОН-67924920', label: 'СИ РСПД ПРМОН-67924920 · Сеть доступа (П8, дочернее)' }
+];
+// Авто-последовательность из ТТМ: выбрать «Связать СИ» → «+» в комментарий → номер аварии →
+// открыть СЕР по номеру аварии и вписать комментарий. «ВЫПОЛНИТЬ» НЕ нажимается.
+function standAutoLinkGp() {
+  const ot = window.standOpenTask;
+  if (!ot) { alert('Открой карточку тикета на стенде'); return; }
+  ot.resSel.setValue('Связать СИ');
+  const accSlot = document.getElementById('stand-acc-slot');
+  if (accSlot) accSlot.style.display = '';
+  const comment = document.getElementById('stand-comment');
+  if (comment) comment.value = '+';
+  const acc = ot.accSel.getValue() || LG_AVARIAS[0].num;
+  ot.accSel.setValue(acc);
+  const av = LG_AVARIAS.find(a => a.num === acc) || LG_AVARIAS[0];
+  location.href = '/ser-test.html#/event/' + av.id + '?auto=1&tt=' + encodeURIComponent(ot.id) + '&sla=' + encodeURIComponent('3ч. 58 мин.') + '&acc=' + encodeURIComponent(acc);
+}
+function openLinkGpModal() {
+  const old = document.getElementById('lg-modal'); if (old) old.remove();
+  const r = route();
+  const tt = (r.view === 'ticket' && r.id) ? r.id : '24208416';
+  const ov = document.createElement('div'); ov.id = 'lg-modal';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center';
+  ov.innerHTML = '<div style="background:#fff;border-radius:10px;padding:18px;width:380px;max-width:92vw;font:14px Roboto,Arial,sans-serif;color:#212121">'
+    + '<b>Привязать ГП/СИ → СЕР</b>'
+    + '<div style="margin:10px 0 6px;color:#555;font-size:12px">Существующая авария (ГП/СИ РСПД):</div>'
+    + LG_AVARIAS.map((a, i) => '<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="radio" name="lg-av" value="' + a.id + '"' + (i === 0 ? ' checked' : '') + '> ' + esc(a.label) + '</label>').join('')
+    + '<label style="display:block;margin:10px 0 4px;font-size:12px;color:#555">Номер ТТ<input id="lg-tt" type="text" value="' + esc(tt) + '" style="width:100%;margin-top:3px;padding:6px 8px;border:1px solid #ccc;border-radius:6px"></label>'
+    + '<label style="display:block;margin:8px 0 4px;font-size:12px;color:#555">SLA<input id="lg-sla" type="text" value="3ч. 58 мин." style="width:100%;margin-top:3px;padding:6px 8px;border:1px solid #ccc;border-radius:6px"></label>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px">'
+    + '<button id="lg-cancel" style="border:1px solid #ccc;background:#fff;border-radius:6px;padding:7px 12px;cursor:pointer">Отмена</button>'
+    + '<button id="lg-ok" style="border:none;background:#673ab7;color:#fff;border-radius:6px;padding:7px 12px;cursor:pointer;font-weight:600">Привязать и заполнить СЕР</button>'
+    + '</div></div>';
+  document.body.appendChild(ov);
+  ov.querySelector('#lg-cancel').addEventListener('click', () => ov.remove());
+  ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+  ov.querySelector('#lg-ok').addEventListener('click', () => {
+    const av = ov.querySelector('input[name="lg-av"]:checked').value;
+    const t = ov.querySelector('#lg-tt').value.trim();
+    const sla = ov.querySelector('#lg-sla').value.trim();
+    ov.remove();
+    location.href = '/ser-test.html#/event/' + av + '?auto=1&tt=' + encodeURIComponent(t) + '&sla=' + encodeURIComponent(sla);
+  });
+}
 function wireStand(body) {
   body.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { location.hash = b.getAttribute('data-go'); }));
+  body.querySelectorAll('[data-ext]').forEach(b => b.addEventListener('click', () => { location.href = b.getAttribute('data-ext'); }));
+  const lg = body.querySelector('#stand-linkgp');
+  if (lg) lg.addEventListener('click', () => openLinkGpModal());
+  const al = body.querySelector('#stand-autolinkgp');
+  if (al) al.addEventListener('click', () => standAutoLinkGp());
 
   body.querySelectorAll('[data-act]').forEach(inp => {
     const ev = inp.type === 'checkbox' || inp.tagName === 'SELECT' ? 'change' : 'input';

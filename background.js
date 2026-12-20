@@ -1720,6 +1720,26 @@ function handleRuntimeMessage(request, sender, sendResponse) {
       .catch((err) => sendResponse({ success: false, error: err.message }));
     return true;
   }
+  if (request.action === 'serLinkFromTtm') {
+    // Привязка ГП/СИ, запущенная из ТТМ: находим открытую карточку СЕР (ser.js отвечает
+    // на serPing только там, где есть чекбокс «Клиентский инцидент») и передаём заполнение.
+    chrome.tabs.query({}, async (tabs) => {
+      const cand = (tabs || []).filter(t => /10\.144\.198\.132|\.rt\.ru|localhost|127\.0\.0\.1/.test(t.url || ''));
+      for (const t of cand) {
+        const ping = await new Promise(res => chrome.tabs.sendMessage(t.id, { action: 'serPing' }, r => res(chrome.runtime.lastError ? null : r)));
+        if (ping && ping.ok) {
+          chrome.tabs.update(t.id, { active: true });
+          chrome.tabs.sendMessage(t.id, {
+            action: 'serLinkSi', tt: request.tt, type: request.type, sla: request.sla,
+            ep: request.ep, vip: request.vip, needSi: request.needSi
+          }, r => sendResponse(chrome.runtime.lastError ? { ok: false } : (r || { ok: false })));
+          return;
+        }
+      }
+      sendResponse({ ok: false, message: 'Не нашёл открытую карточку СЕР — открой её и повтори' });
+    });
+    return true;
+  }
   if (request.action === 'termDone') {
     // term.js разобрал фоновую вкладку (или сдался) — закрываем её, чтобы не копились;
     // освобождаем очередь вкладок: следующая пара может открываться

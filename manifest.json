@@ -81,6 +81,18 @@
       ],
       "run_at": "document_idle",
       "all_frames": false
+    },
+    {
+      "matches": [
+        "http://10.144.198.132/*",
+        "https://10.144.198.132/*",
+        "*://*.rt.ru/*"
+      ],
+      "js": [
+        "ser.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "background": {

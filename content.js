@@ -6461,7 +6461,8 @@ const TTM_DEFAULT_TEMPLATES = [
   { name: '🚗 Выезд (запрос коллегам)', text: 'Добрый день, коллеги, просьба организовать выезд для восстановления услуги.' },
   { name: '📡 ДЭФИР (проверить канал)', text: 'Добрый день, коллеги, просьба проверить канал, клиент жалуется: ' },
   { name: '🚐 ВЫЕЗД (бланк для ЗЛТП)', run: () => ttmMacroInsertDepartureBlank() },
-  { name: '🚨 МО авария (привязать к аварии)', run: () => ttmMacroMoOutage() }
+  { name: '🚨 МО авария (привязать к аварии)', run: () => ttmMacroMoOutage() },
+  { name: '🔗 Привязать ГП/СИ → СЕР', run: () => ttmMacroLinkGpSi() }
 ];
 
 // Меню теперь двухуровневое: группа -> пункт внутри неё. У группы либо "items" (подменю из
@@ -7041,6 +7042,51 @@ function ttmMacroInsertDepartureBlank() {
 // выбирает Результат «Требуется проверка ОП», ставит галочку «Все подразделения»
 // и выбирает Целевое подразделение «NOC Мониторинг СПД Запад». «ВЫПОЛНИТЬ» не жмём —
 // оператор дописывает СЕР/СОВА и отправляет сам.
+// «Привязать ГП/СИ → СЕР»: запуск ИЗ ТТМ — передаём в открытую карточку СЕР номер ТТ
+// и параметры; СЕР (ser.js) пишет комментарий в своём формате, отмечает «Клиентский
+// инцидент» и вписывает номер ТТ. Выбор самой аварии ГП/СИ остаётся нативным «связать СИ».
+async function ttmMacroLinkGpSi() {
+  const m = location.href.match(/;id=(\d+)/);
+  const tt = m ? m[1] : '';
+  if (!tt) { ttmMacroToast('⚠️ Не определил номер ТТ из URL карточки', true); return; }
+  const editor = ttmMacroFindCommentEditor();
+  if (!editor) { ttmMacroToast('⚠️ Привязка ГП/СИ: нет открытого поля комментария — прими задачу и повтори', true, 8000); return; }
+  const card = editor.closest('.task-card');
+  const cardQa = card && card.getAttribute('data-qa-id');
+
+  // 1) Результат = «Связать СИ» (отправку задачи НЕ делаем)
+  if (cardQa) {
+    const resultSelector = `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`;
+    const ok = await new Promise((resolve) => {
+      callsSelectMatOption(resultSelector, ['Связать СИ'], null, 'Связать СИ', resolve, { maxAttempts: 30 });
+    });
+    if (!ok) { ttmMacroToast('⚠️ Не нашёл «Связать СИ» в поле «Результат» — выбери вручную и повтори', true, 9000); return; }
+  }
+  // 2) «+» в пустой комментарий
+  ttmMacroFillControl(editor, '+');
+  await ttmMacroSleep(250);
+
+  // 3) Номер аварии: best-effort — поле/селект аварии, появившиеся после выбора результата.
+  //    Точный селектор боевого поля уточняется по разметке; здесь читаем/выбираем существующую аварию.
+  let acc = '';
+  if (cardQa) {
+    const accSelect = document.querySelector(`[data-qa-id^="${cardQa}-result-group-"][data-qa-id*="acc"] mat-select`)
+      || document.querySelector(`[data-qa-id^="${cardQa}-result-group-"][data-qa-id*="global"] mat-select`);
+    if (accSelect) acc = (accSelect.textContent || '').trim();
+    const accInput = document.querySelector(`[data-qa-id^="${cardQa}-result-group-"] input[type="text"]`);
+    if (!acc && accInput) acc = (accInput.value || '').trim();
+  }
+
+  // 4) Передаём связку в СЕР: фон найдёт открытую карточку СЕР и впишет комментарий
+  //    («Клиентский инцидент» + номер ТТ). «ВЫПОЛНИТЬ» в ТТМ НЕ нажимаем.
+  ttmMacroToast('🔄 Привязка ГП/СИ: «Связать СИ» + «+» готовы, отправляю в СЕР ТТ ' + tt + (acc ? ' / авария ' + acc : '') + '…', false, 6000);
+  chrome.runtime.sendMessage({ action: 'serLinkFromTtm', tt, acc, type: 'РВБ', sla: '', ep: true, vip: true, needSi: true }, (res) => {
+    if (chrome.runtime.lastError) { ttmMacroToast('⚠️ Фон недоступен: ' + chrome.runtime.lastError.message, true); return; }
+    if (res && res.ok) ttmMacroToast('✅ СЕР заполнен: комментарий + «Клиентский инцидент» + ТТ ' + tt + '. «ВЫПОЛНИТЬ» в ТТМ нажми сам', false, 7000);
+    else ttmMacroToast('⚠️ ' + ((res && res.message) || 'Не нашёл открытую карточку СЕР — открой её и повтори'), true, 8000);
+  });
+}
+
 let ttmMacroMoOutageBusy = false;
 async function ttmMacroMoOutage() {
   if (ttmMacroMoOutageBusy) {

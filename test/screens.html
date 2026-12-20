@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Тестовый стенд — экраны</title>
+<style>
+  :root{color-scheme:light}
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.5 Roboto,Arial,sans-serif;background:#f5f3fa;color:#212121}
+  header{background:#673ab7;color:#fff;padding:22px 26px}
+  header h1{margin:0 0 4px;font-size:22px}
+  header p{margin:0;opacity:.9;font-size:13px}
+  main{max-width:900px;margin:0 auto;padding:20px 22px 60px}
+  .note{background:#ede7f6;border-left:4px solid #673ab7;padding:10px 14px;border-radius:6px;font-size:13px;margin:16px 0}
+  .refnav-search{width:100%;margin:8px 0;padding:10px 12px;border:1px solid #ccc;border-radius:8px;font:14px Roboto,Arial,sans-serif;outline:none}
+  .refnav-search:focus{border-color:#673ab7}
+  .refnav-gtitle{margin:18px 6px 6px;font-size:12px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#673ab7}
+  .refnav-list{display:block}
+  .refnav-item{display:block;padding:8px 10px;border-radius:8px;color:#212121;text-decoration:none;background:#fff;margin:3px 0;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .refnav-item:hover{background:#ede7f6}
+  .refnav-item.cur{background:#673ab7;color:#fff}
+</style>
+</head>
+<body>
+<header>
+  <h1>🗂 Тестовый стенд — экраны рабочих систем</h1>
+  <p>Сохранённые снимки ТТМ / СЕР / Dataport + интерактивные стенды. Клик открывает экран.</p>
+</header>
+<main>
+  <div class="note">Снимки статичны: Angular не исполняется, поэтому переходы и «открытие форм» ведут на сохранённое состояние нужного экрана. На каждом снимке внизу слева есть кнопка <b>🗂 Экраны</b>, а на страницах форм — полоса шагов.</div>
+  <div id="refnav-index"></div>
+</main>
+<script src="/reference-catalog.js"></script>
+<script src="/reference-nav.js"></script>
+</body>
+</html>

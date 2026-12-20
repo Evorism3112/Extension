@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>СЕР (NOC) — тестовый стенд</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font:14px/1.45 Roboto,"Segoe UI",Arial,sans-serif;color:#2b3648;background:#f7f8fa;overflow:hidden}
+  a{color:#3b6db4;text-decoration:none}
+  a:hover{text-decoration:underline}
+  button{font:inherit;cursor:pointer}
+  /* Шапка */
+  .top{height:50px;background:#24344d;color:#fff;display:flex;align-items:center;padding:0 18px;position:relative;z-index:5}
+  .top .logo{font-size:19px;font-weight:600;letter-spacing:.5px}
+  .top .spacer{flex:1}
+  .top .user{display:flex;align-items:center;gap:10px;font-size:13px}
+  .top .ava{width:30px;height:30px;border-radius:50%;background:#8a94a6;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600}
+  /* Каркас */
+  .frame{display:flex;height:calc(100% - 50px)}
+  .rail{width:52px;background:#1d2b40;display:flex;flex-direction:column;align-items:center;padding-top:26px;gap:22px;flex-shrink:0}
+  .rail button{background:none;border:none;color:#e8ecf3;padding:4px;line-height:0}
+  .rail button:hover{color:#fff}
+  .rail .grow{flex:1}
+  .rail .hub{color:#8a94a6;font-size:11px;text-decoration:none;padding-bottom:14px;writing-mode:vertical-rl;transform:rotate(180deg)}
+  /* Боковое меню карточки */
+  .side{width:250px;background:#fbfcfd;border-right:1px solid #e6e9ee;overflow-y:auto;padding:26px 0;flex-shrink:0}
+  .side .item{display:block;padding:9px 20px 9px 40px;color:#8a94a6;font-size:11.5px;letter-spacing:.6px;text-transform:uppercase;cursor:pointer;border-left:3px solid transparent}
+  .side .item:hover{color:#5a6478;background:#f2f4f7}
+  .side .item.on{color:#2b3648;border-left-color:#24344d;background:#f2f4f7}
+  .side .item.sub{padding-left:56px}
+  /* Контент */
+  .main{flex:1;overflow-y:auto;background:#f7f8fa;padding:34px 46px}
+  .crumb{font-size:13px;color:#5a6478;margin-bottom:6px}
+  h1.title{font-size:21px;font-weight:600;color:#2b3648;margin-bottom:4px}
+  .headrow{display:flex;align-items:flex-start}
+  .headrow .grow{flex:1}
+  .iconbtn{background:none;border:none;color:#24344d;padding:6px;line-height:0}
+  .dates{display:flex;gap:40px;flex-wrap:wrap;border-top:1px solid #e6e9ee;border-bottom:1px solid #e6e9ee;padding:14px 0;margin:16px 0;font-size:13px;color:#5a6478}
+  .dates b{color:#2b3648;font-weight:500}
+  /* Вкладки */
+  .tabs{display:flex;gap:26px;border-bottom:1px solid #e6e9ee;margin:8px 0 20px;align-items:center}
+  .tabs .tab{padding:10px 2px;font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:#8a94a6;cursor:pointer;border-bottom:2px solid transparent}
+  .tabs .tab:hover{color:#5a6478}
+  .tabs .tab.on{color:#2b3648;border-bottom-color:#e8833a}
+  .tabs .grow{flex:1}
+  .tabs .tools{display:flex;gap:10px;color:#5a6478}
+  .tabs .tools button{background:none;border:none;color:#5a6478;padding:4px;line-height:0}
+  .tabs .tools button.on{color:#e8833a}
+  /* Поля карточки */
+  .fields{max-width:760px}
+  .frow{display:flex;margin:11px 0;font-size:13.5px}
+  .frow .k{width:190px;color:#5a6478;flex-shrink:0}
+  .frow .v{color:#2b3648}
+  .frow .v .sub{display:block;color:#5a6478}
+  /* Комментарий */
+  .comment{margin-top:60px;max-width:100%}
+  .comment .label{font-size:13px;color:#5a6478;margin-bottom:8px}
+  .comment .box{display:flex;align-items:flex-end;gap:10px;border-bottom:1px solid #cfd5dd;padding-bottom:6px}
+  .comment textarea{flex:1;border:none;outline:none;resize:none;background:transparent;font:13.5px Roboto,Arial,sans-serif;min-height:22px;color:#2b3648}
+  .comment .send{background:none;border:none;color:#24344d;line-height:0;padding:4px}
+  .chk{display:flex;align-items:center;gap:9px;margin-top:20px;font-size:13px;color:#5a6478;cursor:pointer;user-select:none}
+  .chk input{width:16px;height:16px;accent-color:#24344d}
+  #cli-tt-wrap{margin-top:14px;max-width:340px}
+  #cli-tt-wrap .label{font-size:13px;color:#5a6478;margin-bottom:6px}
+  #cli-tt{width:100%;border:1px solid #cfd5dd;border-radius:6px;padding:7px 9px;font:14px Roboto,Arial,sans-serif;outline:none;color:#2b3648}
+  #cli-tt:focus{border-color:#24344d}
+  #ser-standbar{position:fixed;right:16px;bottom:16px;z-index:40;background:#24344d;color:#fff;border-radius:8px;padding:9px 12px;display:flex;align-items:center;gap:8px;font-size:12px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+  #ser-standbar input{width:110px;border:none;border-radius:4px;padding:4px 6px;font:12px Roboto,Arial,sans-serif;outline:none}
+  #ser-standbar #ser-sla{width:80px}
+  #ser-standbar button{background:#e8833a;border:none;color:#fff;border-radius:5px;padding:5px 10px;font:600 12px Roboto,Arial,sans-serif}
+  .clist{margin-top:18px;max-width:760px}
+  .clist .c{background:#fff;border:1px solid #e6e9ee;border-radius:6px;padding:10px 12px;margin:8px 0;font-size:13px}
+  .clist .c .meta{color:#8a94a6;font-size:11.5px;margin-bottom:4px}
+  /* Поиск */
+  .searchwrap{max-width:1150px;margin:120px auto 0}
+  .searchwrap h2{font-size:16px;font-weight:600;color:#24344d;margin-bottom:18px}
+  .stabs{display:flex;gap:34px;border-bottom:1px solid #e6e9ee;margin-bottom:26px}
+  .stabs .stab{padding:9px 2px;font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:#8a94a6;cursor:pointer;border-bottom:2px solid transparent}
+  .stabs .stab.on{color:#24344d;border-bottom-color:#24344d}
+  .srow{display:flex;gap:26px;align-items:flex-end}
+  .srow .inp{flex:1;position:relative}
+  .srow input[type=text]{width:100%;border:none;border-bottom:1px solid #cfd5dd;background:transparent;outline:none;font:15px Roboto,Arial,sans-serif;padding:6px 2px;color:#2b3648}
+  .srow input[type=text]:focus{border-bottom-color:#24344d}
+  .srow .ext{width:180px}
+  .srow .ext .lab{font-size:11.5px;color:#8a94a6;margin-bottom:2px}
+  .srow select{width:100%;border:none;border-bottom:1px solid #cfd5dd;background:transparent;outline:none;font:14px Roboto,Arial,sans-serif;padding:5px 2px;color:#2b3648}
+  .srow .go{background:none;border:none;color:#24344d;line-height:0;padding:6px}
+  .found{margin-top:44px}
+  .found h3{font-size:15px;font-weight:600;color:#24344d;margin-bottom:16px}
+  .res{display:flex;align-items:center;gap:12px;padding:12px 6px;border-bottom:1px solid #eef1f4;cursor:pointer}
+  .res:hover{background:#f2f4f7}
+  .res .chev{background:none;border:none;color:#5a6478;line-height:0;padding:2px;transition:transform .15s}
+  .res .chev.open{transform:rotate(180deg)}
+  .res .flame{color:#e8833a;line-height:0}
+  .res .t{flex:1}
+  .res .t .name{font-size:13.5px;color:#2b3648}
+  .res .t .uuid{font-size:12px;color:#8a94a6}
+  .res .extlink{background:none;border:none;color:#5a6478;line-height:0;padding:4px}
+  .res .kids{margin-left:34px}
+  .empty{color:#8a94a6;font-size:13px;padding:10px 6px}
+  .placeholder{background:#fff;border:1px dashed #cfd5dd;border-radius:8px;padding:26px;color:#8a94a6;font-size:13.5px;max-width:760px}
+  table.mock{border-collapse:collapse;width:100%;max-width:860px;background:#fff;font-size:13px}
+  table.mock th,table.mock td{border:1px solid #e6e9ee;padding:8px 10px;text-align:left}
+  table.mock th{background:#f2f4f7;color:#5a6478;font-weight:500}
+  .toast{position:fixed;right:20px;bottom:70px;background:#24344d;color:#fff;padding:10px 16px;border-radius:6px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo">NOC</div>
+  <div class="spacer"></div>
+  <div class="user"><span class="ava">T</span><span>top.support@rt.ru</span></div>
+</div>
+<div class="frame">
+  <div class="rail">
+    <button id="rail-bell" title="Уведомления"></button>
+    <button id="rail-warn" title="Аварии"></button>
+    <div class="grow"></div>
+    <a class="hub" href="/screens.html" title="Все экраны стенда">стенд</a>
+  </div>
+  <div class="side" id="side" style="display:none"></div>
+  <div class="main" id="main"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+// ---- Данные стенда ----
+const EVENTS = {
+  '33bd8399-e454-4d0f-849f-a9367d6a820b': {
+    title:'Сеть доступа', subsystem:'СПД.Доступ', cls:'Авария', type:'Сеть доступа',
+    priority:'П6', desc:'NOC | Managed Object | Ping Failed', equip:'b1a-103-sahar-u1#388678126',
+    cause:'Выясняется', start:'18.12.2026, 13:03:04', plan:'19.12.2026, 01:03:04',
+    parent:null, children:['1dcbae76-40e9-4773-a2b0-d13cfbe37019'], tt:'ПРМОН-67924920'
+  },
+  '1dcbae76-40e9-4773-a2b0-d13cfbe37019': {
+    title:'Сеть доступа', subsystem:'СПД.Доступ', cls:'Авария', type:'Сеть доступа',
+    priority:'П8', desc:'NOC | Managed Object | Ping Failed', equip:'b1a-103-sahar-u1#388678126',
+    cause:'выясняем', start:'18.12.2026, 13:03:04', plan:'19.12.2026, 01:03:04',
+    parent:'33bd8399-e454-4d0f-849f-a9367d6a820b', children:[], tt:'ПРМОН-67924920'
+  }
+};
+const SIDE = [
+  ['info','Общая информация',0],['serv','Затронутые сервисы',0],['cable','Кабель',1],
+  ['diag','Диагностика',1],['inform','Информирование',0],['number','Номерная ёмкость',0],
+  ['clients','Затронутые клиенты',0],['chron','Хронология устранения',0],['serv2','Затронутые сервисы',0],
+  ['servtype','Затронутые сервисы (по типу)',0],['naryad','Наряды',1],['comments','Комментарии',1],
+  ['clients2','Затронутые клиенты',1],['sltu','Объекты СЛТУ',1],['addr','Адресные объекты',1],
+  ['cli','Клиентские инциденты',0],['children','Дочерние события',0]
+];
+const TABS = [['general','Общие сведения'],['zone','Зона повреждения'],['impact','Влияние'],['resp','Ответственные'],['tt','Trouble Tickets'],['other','Прочее']];
+const COMMENTS = {}; // id -> [{author,text,when}]
+
+// ---- Иконки ----
+const I = {
+  bell:'<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.63-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.64 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg>',
+  warn:'<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>',
+  search:'<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>',
+  ext:'<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M19 19H5V5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>',
+  chev:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>',
+  flame:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5.67s.74 2.65.74 4.8c0 2.06-1.35 3.73-3.41 3.73-2.07 0-3.63-1.67-3.63-3.73l.03-.36C5.21 7.51 4 10.62 4 14c0 4.42 3.58 8 8 8s8-3.58 8-8C20 8.61 17.41 3.8 13.5.67zM11.71 19c-1.78 0-3.22-1.4-3.22-3.14 0-1.62 1.05-2.76 2.81-3.12 1.77-.36 3.6-1.21 4.62-2.58.39 1.29.59 2.65.59 4.04 0 2.65-2.15 4.8-4.8 4.8z"/></svg>',
+  send:'<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z"/></svg>',
+  grid:'<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h8v8H3V3zm0 10h8v8H3v-8zM13 3h8v8h-8V3zm0 10h8v8h-8v-8z"/></svg>',
+  table:'<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M3 3h18v18H3V3zm2 2v4h6V5H5zm8 0v4h6V5h-6zM5 11v4h6v-4H5zm8 0v4h6v-4h-6zM5 17v2h6v-2H5zm8 0v2h6v-2h-6z"/></svg>',
+  gear:'<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>'
+};
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function toast(t){const n=document.getElementById('toast');n.textContent=t;n.classList.add('show');clearTimeout(n._t);n._t=setTimeout(()=>n.classList.remove('show'),2200);}
+
+// ---- Состояние ----
+let searchTab='tt';           // 'id' | 'tt'
+let searchQuery='';
+let searchExt='TTM';
+let results=null;             // null = не искали
+let openKids={};
+let sideActive='info';
+let tabActive='general';
+let viewMode='grid';
+
+// ---- Роутинг ----
+function route(){const h=location.hash||'#/search';const m=h.match(/^#\/event\/([^?]+)(?:\?(.*))?$/);return m?{view:'event',id:decodeURIComponent(m[1]),query:m[2]||''}:{view:'search'};}
+function go(h){location.hash=h;}
+window.addEventListener('hashchange',render);
+
+// ---- Поиск ----
+function doSearch(){
+  const q=searchQuery.trim();
+  if(!q){results=[];render();return;}
+  if(searchTab==='id'){
+    results=Object.keys(EVENTS).filter(id=>id.toLowerCase().includes(q.toLowerCase()));
+  }else{
+    results=Object.keys(EVENTS).filter(id=>EVENTS[id].tt.toLowerCase().includes(q.toLowerCase()));
+  }
+  render();
+}
+function renderSearch(){
+  const sb=document.getElementById('ser-standbar'); if(sb)sb.remove();
+  document.getElementById('side').style.display='none';
+  const m=document.getElementById('main');
+  const ph = searchTab==='id' ? 'например 9049c1e6-3be8-4bd6-8508-bcf93c8096fd' : 'например ПРМОН-67924920';
+  let html = '<div class="searchwrap"><h2>Как будем искать?</h2>'
+    + '<div class="stabs">'
+    + '<div class="stab'+(searchTab==='id'?' on':'')+'" data-stab="id">По ID в CEP</div>'
+    + '<div class="stab'+(searchTab==='tt'?' on':'')+'" data-stab="tt">По номеру Trouble Ticket\'а</div>'
+    + '</div>'
+    + '<div class="srow">'
+    + '<div class="inp"><input type="text" id="q" placeholder="'+ph+'" value="'+esc(searchQuery)+'"></div>'
+    + (searchTab==='tt' ? '<div class="ext"><div class="lab">Внешняя система</div><select id="ext"><option'+(searchExt==='TTM'?' selected':'')+'>TTM</option><option'+(searchExt==='СОВА'?' selected':'')+'>СОВА</option></select></div>' : '')
+    + '<button class="go" id="go" title="Искать">'+I.search+'</button>'
+    + '</div>';
+  if(results!==null){
+    html+='<div class="found"><h3>Вот что удалось найти</h3>';
+    if(!results.length) html+='<div class="empty">Ничего не найдено. Попробуйте другой номер или ID.</div>';
+    results.forEach(id=>{
+      const e=EVENTS[id];const open=!!openKids[id];
+      html+='<div class="res" data-open="'+id+'">'
+        + (e.children.length?'<button class="chev'+(open?' open':'')+'" data-kid="'+id+'">'+I.chev+'</button>':'<span style="width:22px"></span>')
+        + (e.priority==='П6'?'<span class="flame" title="Активная авария">'+I.flame+'</span>':'')
+        + '<div class="t"><div class="name">'+esc(e.title)+'</div><div class="uuid">'+id+'</div></div>'
+        + '<button class="extlink" data-open="'+id+'" title="Открыть событие">'+I.ext+'</button>'
+        + '</div>';
+      if(open&&e.children.length){
+        html+='<div class="kids">';
+        e.children.forEach(cid=>{const c=EVENTS[cid];
+          html+='<div class="res" data-open="'+cid+'"><span style="width:22px"></span><div class="t"><div class="name">'+esc(c.title)+'</div><div class="uuid">'+cid+'</div></div><button class="extlink" data-open="'+cid+'">'+I.ext+'</button></div>';});
+        html+='</div>';
+      }
+    });
+    html+='</div>';
+  }
+  html+='</div>';
+  m.innerHTML=html;
+  m.querySelectorAll('[data-stab]').forEach(t=>t.addEventListener('click',()=>{searchTab=t.dataset.stab;results=null;render();}));
+  const q=m.querySelector('#q');
+  q.addEventListener('input',()=>{searchQuery=q.value;});
+  q.addEventListener('keydown',e=>{if(e.key==='Enter')doSearch();});
+  const ext=m.querySelector('#ext'); if(ext)ext.addEventListener('change',()=>{searchExt=ext.value;});
+  m.querySelector('#go').addEventListener('click',doSearch);
+  m.querySelectorAll('[data-kid]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();openKids[b.dataset.kid]=!openKids[b.dataset.kid];render();}));
+  m.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();go('#/event/'+b.dataset.open);}));
+  if(results===null)q.focus();
+}
+
+// ---- Карточка ----
+function renderSide(id){
+  const s=document.getElementById('side');s.style.display='';
+  s.innerHTML=SIDE.map(([key,label,sub])=>'<div class="item'+(sub?' sub':'')+(sideActive===key?' on':'')+'" data-side="'+key+'">'+esc(label)+'</div>').join('');
+  s.querySelectorAll('[data-side]').forEach(it=>it.addEventListener('click',()=>{sideActive=it.dataset.side;tabActive='general';render();}));
+}
+function fieldRow(k,v){return '<div class="frow"><div class="k">'+esc(k)+':</div><div class="v">'+v+'</div></div>';}
+function renderTabContent(id){
+  const e=EVENTS[id];
+  if(sideActive==='comments'||tabActive==='comments'){
+    const list=COMMENTS[id]||[];
+    return '<div class="comment" style="margin-top:10px"><div class="label">Оставить комментарий</div>'
+      +'<div class="box"><textarea id="ctext" rows="1" placeholder="Текст комментария…"></textarea><button class="send" id="csend">'+I.send+'</button></div></div>'
+      +'<div class="clist">'+(list.length?list.map(c=>'<div class="c"><div class="meta">'+esc(c.author)+' · '+esc(c.when)+'</div>'+esc(c.text)+'</div>').join(''):'<div class="empty">Комментариев пока нет.</div>')+'</div>';
+  }
+  if(sideActive==='children'){
+    return e.children.length? '<table class="mock"><tr><th>Событие</th><th>ID</th><th>Приоритет</th></tr>'+e.children.map(cid=>'<tr><td><a href="#/event/'+cid+'">'+esc(EVENTS[cid].title)+'</a></td><td>'+cid+'</td><td>'+EVENTS[cid].priority+'</td></tr>').join('')+'</table>' : '<div class="placeholder">Дочерних событий нет.</div>';
+  }
+  if(sideActive!=='info'){
+    const label=(SIDE.find(x=>x[0]===sideActive)||[])[1]||sideActive;
+    return '<div class="placeholder">Раздел «'+esc(label)+'» — демо-заглушка стенда. Данные раздела не загружаются (мок).</div>';
+  }
+  switch(tabActive){
+    case 'general':
+      return '<div class="fields">'
+        +fieldRow('Подсистема',esc(e.subsystem))
+        +fieldRow('Класс',esc(e.cls))
+        +fieldRow('Тип',esc(e.type))
+        +fieldRow('Приоритет',esc(e.priority))
+        +fieldRow('Описание события',esc(e.desc)+'<span class="sub">Оборудование: '+esc(e.equip)+'</span>')
+        +fieldRow('Причина возникновения',esc(e.cause))
+        +'</div>'
+        +'<div class="comment"><div class="label">Оставить комментарий</div>'
+        +'<div class="box"><textarea id="ctext" rows="1" placeholder=""></textarea><button class="send" id="csend">'+I.send+'</button></div>'
+        +'<label class="chk"><input type="checkbox" id="cli"> Клиентский инцидент</label>'
+        +'<div id="cli-tt-wrap" style="display:none"><div class="label">Номер ТТ</div><input type="text" id="cli-tt" placeholder="например 16992079"></div></div>'
+        +'<div class="clist" id="clist">'+((COMMENTS[id]||[]).map(c=>'<div class="c"><div class="meta">'+esc(c.author)+' · '+esc(c.when)+'</div>'+esc(c.text)+'</div>').join(''))+'</div>';
+    case 'tt':
+      return '<table class="mock"><tr><th>Номер</th><th>Внешняя система</th><th>Статус</th></tr><tr><td><a href="/nttm-test.html">'+esc(e.tt)+'</a></td><td>'+esc(searchExt)+'</td><td>В работе</td></tr></table>';
+    case 'zone': return '<div class="placeholder">Зона повреждения — демо-заглушка (мок).</div>';
+    case 'impact': return '<div class="placeholder">Влияние — демо-заглушка (мок).</div>';
+    case 'resp': return '<table class="mock"><tr><th>Роль</th><th>Подразделение</th></tr><tr><td>Ответственный</td><td>NOC Мониторинг СПД Запад</td></tr></table>';
+    default: return '<div class="placeholder">Прочее — демо-заглушка (мок).</div>';
+  }
+}
+function renderEvent(id){
+  const e=EVENTS[id];
+  if(!e){document.getElementById('main').innerHTML='<div class="placeholder">Событие не найдено. <a href="#/search">← К поиску</a></div>';document.getElementById('side').style.display='none';return;}
+  renderSide(id);
+  const m=document.getElementById('main');
+  const parent=e.parent?'<div class="crumb">Родитель: <a href="#/event/'+e.parent+'">'+esc(EVENTS[e.parent].title)+'</a></div>':'';
+  let html='<div class="headrow"><div class="grow">'+parent+'<h1 class="title">'+esc(e.title)+'</h1></div>'
+    +'<button class="iconbtn" id="backsearch" title="К поиску">'+I.search+'</button></div>'
+    +'<div class="dates"><span>Дата начала: <b>'+esc(e.start)+'</b></span><span>Длительность: <b>-</b></span><span>Планируем решить до: <b>'+esc(e.plan)+'</b></span></div>'
+    +'<div class="tabs">'+TABS.map(([k,l])=>'<div class="tab'+(tabActive===k&&sideActive==='info'?' on':'')+'" data-tab="'+k+'">'+esc(l)+'</div>').join('')
+    +'<div class="grow"></div><div class="tools"><button id="vm-grid" class="'+(viewMode==='grid'?'on':'')+'" title="Плитка">'+I.grid+'</button><button id="vm-table" class="'+(viewMode==='table'?'on':'')+'" title="Таблица">'+I.table+'</button><button title="Настройки">'+I.gear+'</button></div></div>'
+    +'<div id="tabcontent">'+renderTabContent(id)+'</div>';
+  m.innerHTML=html;
+  m.querySelector('#backsearch').addEventListener('click',()=>go('#/search'));
+  m.querySelectorAll('[data-tab]').forEach(t=>t.addEventListener('click',()=>{tabActive=t.dataset.tab;sideActive='info';render();}));
+  m.querySelector('#vm-grid').addEventListener('click',()=>{viewMode='grid';render();});
+  m.querySelector('#vm-table').addEventListener('click',()=>{viewMode='table';render();});
+  const send=m.querySelector('#csend');
+  if(send){
+    const ta=m.querySelector('#ctext');
+    const submit=()=>{const v=ta.value.trim();if(!v){toast('Пустой комментарий');return;}
+      (COMMENTS[id]=COMMENTS[id]||[]).push({author:'top.support@rt.ru',text:v,when:new Date().toLocaleString('ru-RU')});
+      toast('Комментарий добавлен');render();};
+    send.addEventListener('click',submit);
+    ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submit();}});
+  }
+  const cli=m.querySelector('#cli');
+  if(cli)cli.addEventListener('change',()=>{
+    const wrap=m.querySelector('#cli-tt-wrap');
+    if(wrap)wrap.style.display=cli.checked?'':'none';
+    toast(cli.checked?'Отмечен как клиентский инцидент — впиши номер ТТ ниже':'Снят признак клиентского инцидента');
+  });
+  // Демо-панель стенда: связка СИ → СЕР (комментарий + чекбокс + номер ТТ)
+  let bar=document.getElementById('ser-standbar');
+  if(!bar){
+    bar=document.createElement('div');bar.id='ser-standbar';
+    bar.innerHTML='Номер ТТ <input id="ser-tt" value="16992079"> SLA <input id="ser-sla" value="3ч. 58 мин."> <button id="ser-link">🔗 Связать СИ → СЕР</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('#ser-link').addEventListener('click',()=>{
+      const tt=(bar.querySelector('#ser-tt').value||'').trim()||'16992079';
+      const sla=(bar.querySelector('#ser-sla').value||'').trim()||'3ч. 58 мин.';
+      sideActive='info';tabActive='general';render();
+      const ta=document.getElementById('ctext');
+      if(ta)ta.value='ТТ '+tt+' // РВБ //ЭП есть// VIP//Требуется решение СИ//SLA '+sla;
+      const c=document.getElementById('cli');
+      if(c&&!c.checked){c.checked=true;c.dispatchEvent(new Event('change'));}
+      const tf=document.getElementById('cli-tt');if(tf)tf.value=tt;
+      toast('СЕР: комментарий заполнен, «Клиентский инцидент» отмечен, номер ТТ вписан');
+    });
+  }
+  // Автозаполнение по параметрам из ТТМ: #/event/<id>?auto=1&tt=…&sla=…&type=…&ep=&vip=&si=
+  const r=route();
+  if(r.view==='event'&&r.query&&/(^|&)auto=1(&|$)/.test(r.query)&&!window.__serAutoDone){
+    window.__serAutoDone=true;
+    const p=new URLSearchParams(r.query);
+    const tt=p.get('tt')||'';
+    const sla=p.get('sla')||'3ч. 58 мин.';
+    const ta=document.getElementById('ctext');
+    if(ta)ta.value='ТТ '+tt+' // '+(p.get('type')||'РВБ')+' '+(p.get('ep')==='0'?'':'//ЭП есть')+(p.get('vip')==='0'?'':'// VIP')+(p.get('si')==='0'?'':'//Требуется решение СИ')+'//SLA '+sla;
+    const c=document.getElementById('cli');
+    if(c&&!c.checked){c.checked=true;c.dispatchEvent(new Event('change'));}
+    const tf=document.getElementById('cli-tt');if(tf)tf.value=tt;
+    toast('Привязано из ТТМ: комментарий + «Клиентский инцидент» + номер ТТ '+tt);
+  }
+}
+
+function render(){const r=route();if(r.view==='event')renderEvent(r.id);else renderSearch();}
+
+// ---- Левая рейка ----
+document.getElementById('rail-bell').innerHTML=I.bell;
+document.getElementById('rail-warn').innerHTML=I.warn;
+document.getElementById('rail-bell').addEventListener('click',()=>toast('Уведомления: нет новых (мок)'));
+document.getElementById('rail-warn').addEventListener('click',()=>toast('Аварии: 1 активная (П6) (мок)'));
+
+if(!location.hash)location.hash='#/search';
+render();
+</script>
+</body>
+</html>

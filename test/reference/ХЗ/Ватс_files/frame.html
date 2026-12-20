@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<!-- saved from url=(0062)chrome-extension://bioihegjlfknjkjiecmffalfjmgdhddf/frame.html -->
+<html lang="ru"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+		
+		<title>NTTM tools</title>
+		<meta name="viewport" content="width=device-width, initial-scale=1.0">
+		<link href="chrome-extension://bioihegjlfknjkjiecmffalfjmgdhddf/css/style.css" rel="stylesheet" type="text/css">
+	</head>
+	<body id="bodyset" style="background: rgb(66, 66, 66); color: white;">
+		<!----Для всплывающего окна-->
+		<div id="tooltip">Что-то пошло не так!</div>
+		<div class="parent" style="transform: scale(0.7); transform-origin: 0 0; min-width:1006px; text-shadow: 1px 3px 4px #8d8d8d94;">
+			<!----Для копирования-->
+			<textarea type="text" id="copydata" class="hiddenmai"></textarea>
+			<!----Для сверки вкладки и номера тт-->
+			<div id="host" class="hiddenmai">https://www.ttm.rt.ru/#/tickets/createticket;id=24279801</div>
+			<!----Для сохранения данных по тт и настройкам-->
+			<input id="registerdate" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="slasave" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="countsla" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="mrfmrf" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="kbmanager" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="pmdata" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="globalid" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="pmnumber" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="pmnumberforpm" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="tabsid" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="lvlcl" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="vlan" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="httptext" style="font-size: 16px; font-weight: normal; user-select: none; display: none;">
+			<input id="themeaccentsave" style="font-size: 16px; font-weight: normal; user-select: none; display: none;" class="storage">
+			<!----Вкладки -->
+			<div class="tabs">
+				<!----Контакты-->
+				<div class="contactcolor">
+					<div id="contactimg" class="hov" style="color: white;">🕻</div>
+					<input list="va3" id="contacttech" autocomplete="off" value="Телефоны" title="Контактные номера интеграторов, техподдержки и др." style="color: white;">
+					<datalist id="va3" name="val3">
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+						
+					<option style="color: white" data-id="8 (800) 181-18-18" value="1 ЛТП B2O"></option><option style="color: white" data-id="8 (800) 181-18-49" value="NOC Доступ Восток"></option><option style="color: white" data-id="8 (800) 994-61-30" value="NOC Доступ Запад"></option><option style="color: white" data-id="8 (800) 181-18-99" value="NOC Ядро Восток"></option><option style="color: white" data-id="8 (861) 994-61-00" value="NOC Ядро Запад"></option><option style="color: white" data-id="8 (495) 914-10-46" value="RSNet"></option><option style="color: white" data-id="8 (800) 301-99-14" value="Администраторы CPE"></option><option style="color: white" data-id="8 (800) 200-00-83" value="Випсервис (vipservice) ККФУ"></option><option style="color: white" data-id="8 (499) 550-33-86" value="ДЭФИР (Wi-Fi)"></option><option style="color: white" data-id="8 (800) 301-25-46" value="ДЭФИР (Видеонаблюдение)"></option><option style="color: white" data-id="8 (800) 100-14-36" value="ДЭФИР (Виртуальная АТС)"></option><option style="color: white" data-id="8 (800) 200-95-85" value="ДЭФИР (Виртуальный ЦОД (НОП))"></option><option style="color: white" data-id="8 (800) 301-43-62" value="ДЭФИР (РТК-Экраны)"></option><option style="color: white" data-id="8 (927) 441-62-26" value="Иновентика КДИ"></option><option style="color: white" data-id="8 (800) 100-22-30" value="Интерион"></option><option style="color: white" data-id="8 (800) 301-44-12" value="КДН ДВ"></option><option style="color: white" data-id="8 (800) 301-01-75" value="КДН СЗ"></option><option style="color: white" data-id="8 (800) 301-01-50" value="КДН Сибирь"></option><option style="color: white" data-id="8 (343) 354-81-46" value="КДН Урал (Кузнецова Марина Владимировна)"></option><option style="color: white" data-id="8 (800) 302-06-65" value="КДН Центр"></option><option style="color: white" data-id="8 (800) 301-30-31" value="КДН ЮГ"></option><option style="color: white" data-id="8 (800) 100-01-07" value="Контроль ИТ (КМУТ)"></option><option style="color: white" data-id="8 (916) 466-35-70" value="Леташко Николай (АГАТ Казначейство)"></option><option style="color: white" data-id="8 (800) 181-18-39" value="Мониторинг Транспорт – Восток"></option><option style="color: white" data-id="8 (800) 181-18-94" value="Мониторинг Транспорт – Запад"></option><option style="color: white" data-id="8 (495) 992-26-02" value="МРФ Центр ОМСС ТС"></option><option style="color: white" data-id="8 (800) 222-73-50" value="Почта России (Интегратор Ай-теко (Сервионика))"></option><option style="color: white" data-id="8 (800) 100-27-34" value="РТК SOLAR AntiDDoS"></option><option style="color: white" data-id="8 (800) 100-55-90" value="РТК-ЦТ (Генеральная Прокуратура)"></option><option style="color: white" data-id="8 (495) 785-88-75" value="Сател"></option><option style="color: white" data-id="8 (495) 775-79-64" value="Светец"></option><option style="color: white" data-id="8 (495) 926-31-71" value="СМЭВ"></option><option style="color: white" data-id="8 (800) 100-27-44" value="Стэплоджик"></option><option style="color: white" data-id="8 (999) 014-88-88" value="Телестар"></option><option style="color: white" data-id="8 (800) 100-12-32" value="ТП B2S"></option><option style="color: white" data-id="8 (800) 200-67-86" value="ТП крупных корпоративных клиентов 3К"></option><option style="color: white" data-id="8 (495) 587-49-00" value="ТП крупных корпоративных клиентов 3К Центр (VIP)"></option><option style="color: white" data-id="8 (800) 450-11-50" value="Физические лица"></option><option style="color: white" data-id="8 (800) 301-34-14" value="Цифровая экономика"></option><option style="color: white" data-id="8 (499) 999-79-50" value="ЦКиЗ (soc)"></option><option style="color: white" data-id="8 (800) 100-13-47" value="ЦУМС ДВ"></option><option style="color: white" data-id="8 (800) 100-13-47" value="ЦУМС Сибирь"></option><option style="color: white" data-id="8 (343) 354-49-07" value="ЦУМС Урал"></option><option style="color: white" data-id="8 (800) 301-32-20" value="ЦУМС Центр"></option><option style="color: white" data-id="8 (800) 301-30-31" value="ЦУМС ЮГ"></option><option style="color: white" data-id="8 (495) 276-02-11" value="Элвис"></option></datalist>
+				</div>
+				<textarea type="text" id="contactnuber" class="hiddenmai"></textarea>
+				<!----ОПМ -->
+				<div class="tab">
+					<input type="radio" id="tab1" name="tab-group" class="myCheckbox" checked="">
+					<label for="tab1" class="tab-title3" id="tab-title-id">ОПМ/ТП</label>
+					<section class="tab-content">
+						<img src="chrome-extension://bioihegjlfknjkjiecmffalfjmgdhddf/img/copyblack.png" id="imgcopyblack" title="Копировать выбранную почту ОПМ/Техподдержки" style="position: absolute; right: 350px; top: -38px; z-index: 1; width: 30px; cursor: pointer; display: none;" alt="">
+						<img src="chrome-extension://bioihegjlfknjkjiecmffalfjmgdhddf/img/copywhite.png" id="imgcopywhite" title="Копировать выбранную почту ОПМ/Техподдержки" style="position: absolute; right: 350px; top: -38px; z-index: 1; width: 30px; cursor: pointer; display: block;" alt="">
+						<form id="form1">
+							<div class="form-group">
+								<div for="va2" id="Dopinf2_text" style="font-size: 16px; font-weight: normal; position: absolute; top: -33px; right: 300px; user-select: none;" title="Копировать почту ОПМ.">ОПМ</div>
+								<input list="va2" id="Dopinf2" autocomplete="off" type="search" results="5" name="s" style="--color: red; background-color: rgb(27, 27, 27); border: 1px solid rgb(81, 81, 81);">
+								<datalist id="va2" name="val2">
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+								<option value=" ЛИНК">support@link-region.ru; helpdesk@link-region.ru;</option><option value=" СЕТ">setcrm@set-se.ru; info@set-se.ru;</option><option value=" Сеть ">support@zelenaya.net;</option><option value="12 БИТ">support@12bit.ru;</option><option value="21 Век ТелеКом, 21 Век">support@vdnet.ru;</option><option value="66 Параллель">support@66p.su;</option><option value="А-Сити">pva@tyumentel.com; shgv@tyumentel.com;</option><option value="АБН, АБН Коммуникации">support@abn-telecom.ru;</option><option value="АВАНТ ЦФ">support@avantnet.ru;</option><option value="Авантел Самара">support-samara@avantel.ru; support@avantel.ru;</option><option value="Авантел СПб">support@spb.avantel.ru; support@avantel.ru;</option><option value="Авантел, АВАНТЕЛ АО, АО АВАНТЕЛ, Авантел Новосибирский филиал, Авантел_Нефтеюганск">support@avantel.ru; helpdesk@avantel.ru;</option><option value="Авелаком, Авелаком Бизнес_СЗФ">support@avelacom.ru;</option><option value="Авиакомпания Аврора, Авиакомпания Сахалинские Авиатрассы, АК Аврора">tech@flyaurora.ru; PliuginAM@flyaurora.ru;</option><option value="Авиэл">teh-help@aviel.ru; tp@aviel.ru;</option><option value="АВК-Компьютер">support@avk-com.ru; teh@avk-com.ru; support2@avk-com.ru;</option><option value="АВК-КОННЕКТ">support@avk-welkom.ru; net@avk-welkom.ru;</option><option value="Агрегат-телеком ММТ, Транспортная телекоммуникационная компания">support@a-tt.ru;</option><option value="Агросвязь, Агросвязь-М">agro5@clink.ru; sim@clink.ru;</option><option value="АЗИМУТ ТЕЛЕКОМ">info@azimuttelecom.ru; help@azimuttelecom.ru;</option><option value="АЗИМУТ-Регион">support@azimut-r.ru;</option><option value="АИСТ, АИСТ АО">support@aist.net.ru; CUS-IT@aist.net.ru; : CUSSAMARA@aist.net.ru; denisenko_s@aist.net.ru;</option><option value="Ай Ти">info@home.it-service.club; help@it-s.club; info@it-s.club;</option><option value="Айзет-Телеком Урал">support@chl.izet.ru; info@chl.izet.ru;</option><option value="АЙПИЛЬСИН">info@ipls.ru; noc@ipls.ru;</option><option value="АйПиСвязь Юг">noc@ipsvyaz.com;</option><option value="АйТи Энерджи">helpdesk@it-energy.ru;</option><option value="Акме Телеком">acme@acmetelecom.ru; internet@acmetelecom.ru;</option><option value="Алком">office@alcom.su;</option><option value="Альтаген">noc@ecotelecom.ru; noc@rdp.ru;</option><option value="Альтес-Р">support@roshalonline.ru;</option><option value="АЛЬФА ТЕЛЕКОМ">ishadrinsk@mail.ru; shadr.info@shadr.ru;</option><option value="Альфа-ТЕЛ">root@alpha-tel.ru;</option><option value="Альфател плюс">info@alfatelplus.ru; support@alfatelplus.ru;</option><option value="АМТ-Груп Телеком">noc@agtel.net;</option><option value="Амуртелеком">amrtk@yandex.ru; lex25258@yandex.ru; ksave@yandex.ru;</option><option value="Аннет">annet@an-net.ru;</option><option value="АО УКСНГС, УКСНГС, УКСНГС_Самара, УКСНГС_Самара, УК СВЯЗЬНЕФТЕГАЗ СЕРВИС, СвязьНефтеГазСервис">support@uksngs.ru; monitor.it@uksngs.ru;</option><option value="Арбуз">kir@arbuz.ru; support@arbuz.ru;</option><option value="Арктик Регион Связь">ars@chukotnet.ru;</option><option value="АРКТИК ТЕЛЕКОМ">support@arctel.su;</option><option value="АрктикТелеком">support@a-telecom.ru;</option><option value="АРТЭКС">office@mylan.ru; support@mylan.ru;</option><option value="Архангельская телевизионная компания, АТК ТЕЛЕКОМ, АТК Телеком. , ООО &quot;Архангельская телевизионная компания&quot;">support@atknet.ru;</option><option value="Архангельский телекоммуникационный центр">support@atknet.ru;</option><option value="АСАРТА СЗФ">ts@asarta.ru;</option><option value="Астэл">asteltv@gmail.com;</option><option value="АтелРыбинск">support@atel-rybinsk.ru;</option><option value="АТС Смольного">hotline@sats.spb.ru;</option><option value="АТЭКС плюс">helpdesk@atexplus.net;</option><option value="АЦТ">support@telplus.ru; support_r@telplus.ru;</option><option value="АЭРОПОРТ ОРЕНБУРГ АО">k.zhukov@oren.aero;</option><option value="Аэропорт Рощино">D.Kraev@tjmport.ru;</option><option value="Байкал Телеком">support@baikal-telecom.ru; info@baikal-telecom.ru;</option><option value="БайкалВестКом">info@newbwc.ru; support_b2b@newbwc.ru;</option><option value="БИГ Телеком">admins@bigtelecom.ru; support@bigtelecom.ru;</option><option value="Биз Телеком">support@biztel.ru;</option><option value="Бизнес-Трейд , БТ-Телеком, Общество с ограниченной ответственностью Бизнес-Трейд (БТ-Телеком)">support@bt-telecom.ru;</option><option value="Битрейс Телеком">info@bitrace.ru;</option><option value="БлицТелеком">support@tel.ru; info@blitztelecom.ru;</option><option value="БТК Белгород">noc@belgorod.ru;</option><option value="БУКО">help@mk-net.ru;</option><option value="БЭЙРЭЛЬ АЙТИ ООО, Бэйрэль Телеком">support@com-net.ru;</option><option value="БЭСТ ЛАЙН">ticket@smart1.ru; root@smart1.ru; support@smart1.ru; fin@bestline.su; bestline1@yandex.ru;</option><option value="В-ЛАН">support@sp-com.ru;</option><option value="Вавилон СЗФ">az@vvlon.ru; support@vvlon.ru;</option><option value="Вайнах-Телеком, АО Вайнах телеком">spd@vt.ru;</option><option value="ВЕГА НЭТ">info@veganet.ru; support@veganet.ru;</option><option value="Вега-Сервис">ksk@vega-int.ru; info@vega-int.ru;</option><option value="Вермонт-ИТ">support@vermont-it.ru; info@vermont-it.ru;</option><option value="ВестКоллЛТД">supportb2b@westcall.ru; support@westcall.ru;</option><option value="ВидеоМир">info@vmtelecom.ru; vmtelecom@ya.ru;</option><option value="Вип-Нэт">support@vip-net.net; ab@vip-net.net;</option><option value="Владлинк Бизнес">help@vladlink.ru; noc@vladlink.ru;</option><option value="ВНЕТ">info@vnet.su;</option><option value="Воентелеком АО">noc@voentelecom.ru; support@voentk.ru;</option><option value="Воентелеком Центр">info@voentelecom.ru;</option><option value="Воздушные Ворота (Аэропорт Пулково), Воздушные Ворота Северной Столицы">A.Prokolushenko@pulkovo-airport.com; E.Semerikov@pulkovo-airport.com; a.avramenko@pulkovo-airport.com;</option><option value="Волоконно-оптические линии связи">vols-@mail.ru;</option><option value="ВОСТОКМЕДИАСВЯЗЬ ООО 5612161081">info@vms56.ru; nikolay.berko@bk.ru;</option><option value="Вымпелком, ВЫМПЕЛКОМ, ВЫМПЕЛ-КОММУНИКАЦИИ, Вымпелком УФ, Вымпелком Красноярский филиал,  ВЫМПЕЛКОМ ПАО, Вымпелком-ММТ, Вымпелком НН, Вымпел-Коммуникации Хабаровский филиал, Вымпелком МРФ Центр">TechPersonalSupportB2B@beeline.ru; </option><option value="Высокие технологии РД">mikail@fly-tech.ru; support@fly-tech.ru; info@dagincom.ru;</option><option value="Газпром телеком Урал, Газпром телеком ММТ">support@gazpromtelecom.ru; info@gazpromtelecom.ru;</option><option value="Гарант Парк Интернет">czoinvs@gmail.com;</option><option value="ГИГАБИТ">support@ggbt.ru;</option><option value="Гигаком-Системс, Гигаком Системс, гигакомсистемс">support@gigacoms.ru;</option><option value="Гиперсеть">support@hypernet.ru; info@hypernet.ru;</option><option value="ГК МОЙ ТЕЛЕКОМ">support@mt6.ru;</option><option value="Глобал Телеком Ко, ГЛОБАЛ ТЕЛЕКОМ КО ООО">ts@global63.ru; info@global63.ru;</option><option value="ГЛОБУС ТЕЛЕКОМ, Глобус-Телеком">support@globus-telecom.ru;</option><option value="Голицыно Телеком, Голицыно- Телеком">support@gtnet.ru; info@gtnet.ru; 5394@mail.ru;</option><option value="Городская телефонная сеть">mupgts@mail.ru; service.centre.ru@gmail.com;</option><option value="ГрандНет">grandnet@internet.ru;</option><option value="ГранЛайн">support@granline.net;</option><option value="ГРИНВУД">net@greenwoodpark.ru; it@greenwoodpark.ru;</option><option value="Группа Мослайн">help@mosline.ru;</option><option value="ГТС">office@gts.k26.ru; elesin@gts.k26.ru;</option><option value="ГудНет Свободный">support@svbgoodnet.su;</option><option value="Гуднэт">support@gdnet.ru; noc@gdnet.ru;</option><option value="ГЭС Омск">admin@cocos.ru; noc@imaster.ru;</option><option value="ДАГОМЫС ТЕЛЕКОМ">noc@dtel.ru; msa@dtel.ru; krr@dtel.ru;</option><option value="ДАНЦЕР Нижневартовск">admin@danpro.ru; 32142@dantser.ru;</option><option value="Дарнет">support@darnet.ru; info@darnet.ru;</option><option value="Дарья К-Шахтинский">admin@darkam.ru; support@donpac.net;</option><option value="ДатаЛайн">support@dtln.ru;</option><option value="Деловая Сеть-Иркутск">tech@dsi.ru;</option><option value="Джи Ком">noc@10g-com.ru;</option><option value="ДЖИ ТИ ЭН ТИ, Джи Ти Эн Ти (ГлобалТел НТ), Джи Ти Эн Ти_СЗ, Джи Ти Эн Ти_ЮФ, Джи Ти Эн Ти_Центр, Джи Ти Эн Ти Новосибирск">noc@gtnt.ru;</option><option value="Джи-Эн-Си- Альфа, GNC-ALFA CJSC">noc@rtarmenia.am;</option><option value="Диалком">adm@dialcom.ru; tech@dialcom.nkz.ru; al@dialcom.nkz.ru; vl@dialcom.nkz.ru;</option><option value="Диалог-Телеком Юг">support@di-di.ru;</option><option value="Директив Глобал ЛТЕ, Директив, Директив.">support@globalte.ru;</option><option value="Домашние компьютерные сети">noc@tvhost.ru; sp@493500.ru;</option><option value="Домашний Телеком">domashkom@gmail.com;</option><option value="Домолан-Бизнес">support@domolan.ru;</option><option value="Дон-Плюс">finmaster@intercable.ru; support@intercable.ru; masha@intercable.ru;</option><option value="ДС-Связь">support@dssv.ru; info@dssv.ru;</option><option value="Е-Лайт-Телеком">B2O@goodline.info; b2b_support@goodline.info</option><option value="ЗАО &#39;&#39;VMB - сервис&#39;&#39;">support@vmb.ru; support@vmb-service.ru;</option><option value="ЗЕНКОМ">admin@zencom.ru; info@zencom.ru;</option><option value="Золотая линия">gline@penza.com.ru;</option><option value="Зуммер">oms@svols.com; zummer@svols.com;</option><option value="ЗЭТ-Телеком_СЗФ">support@jamtm.ru;</option><option value="И.С.-Телеком">istelecom@optic74.ru; a.gorshkov@is-telecom.ru; dav@optic74.ru;</option><option value="ИБС ДатаФорт">vfedorin@datafort.ru; servicedesk@datafort.ru;</option><option value="Игра-Сервис">admin@g-service.ru; silkofix@g-service.ru; dimm@g-service.ru; </option><option value="Икс-Трим">support@xtrim.ru;</option><option value="Импульс НПО, Импульс ДВ">support@impuls-perm.ru;</option><option value="Ин-ЛайнТелеком">support@in-linetelecom.ru;</option><option value="Инет Телеком">support@inet-telecom.ru; dr@inet-telecom.ru;</option><option value="Инетком_ММТ">info@inetcom.ru;</option><option value="ИнжиНэт ГД">support@engplus.ru; aga@engplus.ru;</option><option value="ИНСИС">911@profintel.ru;</option><option value="Инсит">support@insit.ru;</option><option value="Институт инженерной физики МОУ">internet@iifrf.ru;</option><option value="Интекс Сервис">inteks@tomusa.ru; maxim@tomusa.ru;</option><option value="Интелеком">support1@in-tele.ru;</option><option value="ИНТЕЛПОРТ, ИНТЕЛПОРТ .">support@intel-port.ru;</option><option value="ИНТЕЛСК">support@intelsc.ru; 5107414@gmail.com;</option><option value="ИнтерКамСервис, ИнтерКамСервис Петропавловск-Камчатский">smena@iks.ru;</option><option value="Интерком Технолоджи">office@intercom-technology.ru;</option><option value="Интеркомтел">support@icomtex.ru;</option><option value="ИнтерКонект">support@interkonekt.ru;</option><option value="Интермедиа">intermedia_bgt@achim.ru; imoffice@achim.ru; vvv@achim.ru;</option><option value="Интернет Бизнес Технологии">support@ibtltd.ru;</option><option value="ИНТЕРРА">info@e-interra.ru; help@e-interra.ru;</option><option value="Интерсвязь-2">support@intersvyaz.net; corp@is74.ru; noc@is74.ru;</option><option value="ИНТЕРСЕТЬ">support@interset.org;</option><option value="ИнфоЛада, ИНФОЛАДА ООО">mgtsa@infolada.com; ao@infolada.com;</option><option value="Инфолинк, Информационные и коммуникационные технологии, Инфолинк ТС">monitoring@infolink.ru; support@infolink.ru;</option><option value="Информационная сеть">it@info-lan.ru; support@info-lan.ru;</option><option value="ИНФОРМАЦИОННО-ИЗМЕРИТЕЛЬНЫЕ СИСТЕМЫ">cc@mosnet.ru; info@imsys.ru;</option><option value="Информационно-Консалтинговое  Агентство,Информационно-Консалтинговое Агентство">support@post.tomica.ru;</option><option value="Информационные технологии">support@vpnline.ru;</option><option value="Информсвязь-Черноземье">postmaster@icmail.ru; postmaster@ic.vrn.ru;</option><option value="Инфосервис">support@bugrovpark.ru;</option><option value="ИОЛО">is@iolo.ru; eduard.teplinsky@iolo.ru;</option><option value="ИП Алиев М.А.">subnet05@gmail.com; m_aliev@mail.ru;</option><option value="ИП Григорян Борис Леонович">911@tagan.ru;</option><option value="ИП Малов">support@da-tele.com;</option><option value="ИП Микитина Полина Андреевна">support@st65.ru; polina_mikitina@bk.ru;</option><option value="ИП Тимонин А.В.">timoninball@gmail.com; cher@bsvyazi.ru;</option><option value="ИП Яковлев С.С">intseti@mail.ru;</option><option value="Иркутскэнергосвязь">ies_smena@irkutskenergo.ru; </option><option value="Иртелком">support@irtelcom.ru; support@globalalania.ru;</option><option value="Искрателеком">noc@iskratelecom.net; </option><option value="Истра.нет">support@istranet.ru;</option><option value="ИТ СИСТЕМЫ, Общество с ограниченной ответственность ИТ СИСТЕМЫ">sergey@tuvanet.ru; av@tuvanet.ru; operriva@mail.ru; rivanet17@yandex.ru;</option><option value="ИТ Телеком">it-telecom@inbox.ru;</option><option value="ИТ-Телеком">lukin@ncv.ru; master@ncv.ru; admin@ncv.ru;</option><option value="ИТ-Ярославль, ИТ-Ярославль ЦФ">support@livecomm.ru;</option><option value="ИТС, ИТС_Юг">support@itcru.ru;</option><option value="ИТТ, Информационные Технологии и Телекоммуникации">itt.264444@yandex.ru;</option><option value="ИТЦ-Связь">ao@etc-com.ru; evgeny.s.eremenko@gmail.com;</option><option value="Камчаттелеком">vitktk@yandex.ru; pudalevai@mail.ru;</option><option value="КАНТРИ КОМ">Tp@countrycom.ru; smennie@countrycom.ru;</option><option value="Капитал Телеком">support@captel.ru; noc@captel.ru;</option><option value="КарТелЪ">dir@kartelkomi.ru; info@kartelkomi.ru;</option><option value="КВАНТ ">admin@tv-kvant.ru; info@tv-kvant.ru;</option><option value="Квант-Телеком">noc@kvant-telecom.ru;</option><option value="КВАНТУМ АО, Квантум СЗФ">support@ptl.ru;</option><option value="Кварц ( СКАЙНЕТ), СКАЙНЕТ-ММТ">sss@tvpodolsk.ru; vinokurova@tvpodolsk.ru; support@mysafecity.ru;</option><option value="Квиклайн">support@quickline.ru;</option><option value="КГТС">noc@kmtn.ru; ats41@kmtn.ru; office@kmtn.ru;</option><option value="Климовская сеть_ММТ">support@klimovsk.net;</option><option value="КМВтелеком, КМВтелеком Пятигорск">support@kmvtelecom.ru; noc@kmvtelecom.ru; info@kmvtelecom.ru;</option><option value="Комитен Корп">support@c-group.pro;</option><option value="КомЛайн">e323003@gmail.com; info@ter42.ru;</option><option value="Коммуникации Тайфон">support@exnet.ru; sd@exnet.ru;</option><option value="Комнет">support@r-line.ru; info@r-line.ru;</option><option value="Комнеттех">support@com-net.ru;</option><option value="Компания Етайп">support@enet.ru; mys@enet.ru;</option><option value="Компания СФТ Центр">support@sftcomp.ru;</option><option value="Компнет">support@compnet.ru;</option><option value="Компэл">info@mks-net.ru; support@mks-net.ru;</option><option value="Комтехцентр">support@miralogic.ru;</option><option value="Комфортел СЗФ">support@comfortel.pro;</option><option value="Конвекс телефония">tagil@convex.ru;</option><option value="Конвекс-Кировград">kirov@convex.ru;</option><option value="Конвекс-Новоуральск">novo@convex.ru;</option><option value="Коннект ММТ., Коннект ЦФ">noc@bizbi.pro;</option><option value="Коннэкто">info@nsl.ru;</option><option value="Контакт Плюс Иркутск">avg@qubinet.ru; all@qubinet.ru;</option><option value="КОРЕРО">info@corero.ru; info@2294988.ru;</option><option value="Коркино-СКТВ">kortv@mail.ru; umkasctv@mail.ru;</option><option value="КорНет.">tech@corenet62.ru; info@corenet62.ru;</option><option value="Корпорация_, КРИЭЙТИВ ДИРЕКТ МАРКЕТИНГ СОЛЮШЕНС">support-b2o@ip-home.net;</option><option value="Корстон Казань_В2О">A.Usanov@kzn.korston.ru; I.Aleksandrova@kzn.korston.ru;</option><option value="Красноярский ПТУС (&quot;4 линия&quot;)">support@4line.ru;</option><option value="КрасПромСтрой">support@telecoma.pro; mail@rightside.ru; 2538002@corp.rightside.ru; 2538002@inbox.ru; 2951105@mail.ru;</option><option value="Кристалл Южно-Сахалинск">support@kristall-net.ru;</option><option value="КРОК">dc_support@croc.ru;</option><option value="КРОНИКС ПЛЮС">corpsupport_rinet@domru.ru; support@rinet.ru;</option><option value="КРЭЙН">abon@glazov.net;</option><option value="КУБАНЬ-ТЕЛЕКОМ">support@kubtel.ru;</option><option value="КуРС">oooKyPC@yandex.ru;</option><option value="Курская Телефонная Компания">noc@kursktelecom.ru; helpdesk@kursktelecom.ru;</option><option value="КЭС">support@zao-kes.ru;</option><option value="Л-ТЕЛЕКОМ">support@l-telecom.ru; info@l-telecom.ru;</option><option value="Лайзер">it@ekran39.ru;</option><option value="Лайт Порт КЦ">noc@lpltd.ru;</option><option value="Ланта">info@lanta-net.ru; helpdesk@lanta-net.ru; support@lanta-net.ru; tech@lanta-net.ru;</option><option value="ЛегионКом ММТ">help@legioncom.ru;</option><option value="Линк_СЗФ">support@link-spb.ru;</option><option value="ЛК-Телеком">info@lk-telecom.ru; support@lk-telecom.ru; y_shehovtsov@mail.ru;</option><option value="ЛОВИТЕЛ, Ловител_СЗФ, ЛОВИТЕЛ.">support@lovit.ru; monitoring@lovit.ru;</option><option value="ЛОГОС, Цифровая сеть Логос">support@logos-ktv.ru; s.alekseev@logos-ktv.ru; met-87@mail.ru; reutov.hl@mail.ru; termal78@mail.ru;</option><option value="ЛЭИВО">office@leivo.ru;</option><option value="Маглан">support@maglan.ru; admin@maglan.ru;</option><option value="МАКОМНЕТ, АО МАКОМНЕТ">ncc@macomnet.ru;</option><option value="Макснет Системы">techsup@maxnet.ru;</option><option value="МАРАФОН">support@maraphon.ru;</option><option value="Марьино.нэт">support@maryno.net; info@maryno.net;</option><option value="МАСТЕРТЕЛ">support@mastertel.ru;</option><option value="МАШ - Международный Аэропорт Шереметьево">sd@svo.aero;</option><option value="МГТС">mgts@mgts.ru; b2o_msk_fix@mgts.ru;</option><option value="Мегаком-ИТ">helpdesk@mega-com.ru;</option><option value="Мегасвязь, МегаСвязь_ММТ">support@starlink.ru; corp_support@starlink.biz;</option><option value="МегаФон (головная компания), Мегафон, Мегафон Дальневосточный филиал, МЕГАФОН ПАО, 	МегаФон Поволжский филиал, Мегафон Краснодар, Мегафон Сибирский филиал, МегаФон Дальний Восток, МегаФон в Удмуртской Республике, Столичный филиал МегаФон, МегаФон Поволжский филиал PR - Провайдер, МегаФон Бурятия, Мегафон Уральский филиал, МегаФон-ЦФО ЦПКК">Support@megafon.ru; MSK-Corp-Tech-Support@megafon.ru;</option><option value="МедиаСети, Медиа-Сети, Тривон Нетворкс, МедиаСети.">support@vconnect.ru; supp@vconnect.ru; supp@trivon.ru; support@trivon.ru;</option><option value="МИГ - Сервис Чита, Общество с ограниченной ответственностью МИГ - Сервис Чита, МИГ-СЕРВИС">info@migchita.ru, mig-service@chita.ru;</option><option value="Миграф">info@migraph.ru; support@migraph.ru;</option><option value="Микрон-Медиа">support@micmedia.ru;</option><option value="МИКРОТЕК">helpdesk@mikro-tek.ru; bravo@mikro-tek.ru;</option><option value="Милеком, Милеком Барнаул, Милеком Омск">tech@milecom.ru;</option><option value="МИР ИТ">info@world-it.com;</option><option value="МИР ФМ">sidem@list.ru;</option><option value="Мира-Макс Коммуникейшн">support@mira-telecom.ru; support@mira-max.ru;</option><option value="Миранда-медиа, Миранда Медиа Юг">helpdesk@miranda-media.ru;</option><option value="МИРС">info@midnet.tv; support@midnet.tv;</option><option value="МК Высота">support@k-telecom.org;</option><option value="МК-нет">dir@mk-net.ru; help@mk-net.ru;</option><option value="ММК-Информсервис">it@mmk.ru;</option><option value="Мобифон-2000.">tcou@motivtelecom.ru; gnoc@motivtelecom.ru;</option><option value="Московская Телекоммуникационная корпорация, КОМКОР, Московская телекоммуникационная корпорация(МЦНТТ)">support@akado-telecom.ru;</option><option value="МОСОБЛКОМ">helpdesk@mosoblcom.ru; info@mosoblcom.ru;</option><option value="МосОблТелеком">operator@mosobl-telecom.ru;</option><option value="МОСТЕЛЕКОМ_">moc@mosoblcom.ru; helpdesk@mosoblcom.ru;</option><option value="МСГ">noc@msgroup.pro;</option><option value="МСК-IX">support@ix.ru;</option><option value="МТ-Телеком">support@mttelecom.ru; info@mttelecom.ru;</option><option value="МТС, МТС Северо-Запад, МТС Центр, Мобильные ТелеСистемы ГД, МТС (МО), МТС МР Урал, ПАО МТС, МТС Пенза, МТС Самара, МТС Удмуртия, МТС Оренбург, МТС Татарстан, МТС в Забайкалье, МТС НН, МТС Макро-Регион Сибирь">b2o_support@mts.ru; b2g_support@mts.ru; b2b_support@mts.ru;</option><option value="МТТ ГРУПП">helpdesk@exolve.ru;</option><option value="МэлтИнтернет">Info@mi-1.ru; support@mi-1.ru;</option><option value="Наука-Связь ЦФ, Наука-Связь, Наука-Связь Волгоград">helpdesk@naukanet.ru;</option><option value="НВ Телеком">aepifantsev@nv-tel.ru; office@nv-tel.ru;</option><option value="Ненецкая компания электросвязи">info@ncec.ru;</option><option value="НестерТелеком">nester@nester.ru;</option><option value="Нетис Телеком">info@netis.ru;</option><option value="НЕТКОМ-Р">support@netcom-r.ru;</option><option value="НИИР-РадиоНет, НИИР-РадиоНет_ММТ">helpdesk@ccs.ru;</option><option value="Новая Линия ММТ">hd@line-new.ru; info@line-new.ru;</option><option value="Новая Сибирь Плюс">info@nsplus.ru; support@nsplus.ru;</option><option value="Новотелеком">b2b_support@novotelecom.ru;</option><option value="Новые Технологии Связи ">support@nts.center;</option><option value="НордТел">info@nordtel.org;</option><option value="НПП СИС">info@samaralan.ru;</option><option value="НФС Телеком">info@nfstele.com; support@vidnoe.net; support@nfstele.com;</option><option value="Нэт Бай Нэт Холдинг, NetByNet, Нэт Бай Нэт Холдинг в г. Сургут, Нэт Бай Нэт WIFIRE">support-b2o@nbn-holding.ru; support@netbynet.ru; Support-l2vpn@nbn-holding.ru; keysupport@megafon.ru;</option><option value="НЭТКОМ">noc@net-com.su;</option><option value="НэтУан Рус">support@netone.ru;</option><option value="О1 Телеком">info@o1telecom.ru; noc@o1telecom.ru;</option><option value="ОБИТ, ОБИТ_ММТ, ОБИТ (ГД)">tp@obit.ru;</option><option value="Общество с ограниченной ответственность Комплекс-С">support@kompleks-s.ru;</option><option value="Общество с ограниченной ответственностью Регион Телеком">support@sib-rtk.ru; info@sib-rtk.ru;</option><option value="Общество с ограниченной ответственностью СкайНэт">master@hub.sknt.ru; b2b@skynet.ru; info@skynet.ru;</option><option value="ОБЪЕДИНЕННЫЕ СЕТИ">support@yonet.net;</option><option value="Объединенные системы связи">oss68@mail.ru; kda@oss-tambov.ru; vimrc@rambler.ru;</option><option value="ОКБ-Телеком">edronova@yandex.ru; info@okb-telecom.ru;</option><option value="ОктопусНет, АльянсТелеком">st.support@inetvl.ru; duty-it@inetvl.ru;</option><option value="Омиплат">support@omiplat.ru;</option><option value="Омские Кабельные Сети, ОКС СФ">helpdesk@omkc.ru;</option><option value="Онгнет Плюс">support@ongnet.ru; tech-ongnet@mail.ru;</option><option value="ОнТелеком">support@on-telecom.ru;</option><option value="Оптик-Телеком">ao@optic-telecom.ru; info@optic-telecom.ru;</option><option value="Оптиком">support@opcom.ru;</option><option value="ОптиТелСервис">avgordin@optitelservice.ru;</option><option value="ОРАНЖ БИЗНЕС СЕРВИСЕЗ ООО, Оранж Бизнес Сервисез., Оранж Групп НН">rus-hd@orange.com; rus-hd@orange-ftgroup.com;</option><option value="Орбита плюс Можайск">morozov@orbitaplusm.ru; info@orbitaplusm.ru; v.sobol@mkc-net.ru;</option><option value="Орбита, Орбита-ММТ">info@2294988.ru; abonent@2294988.ru;</option><option value="Орбител">admin@orbitel.ru;</option><option value="Ориент-Телеком">tech@ortel.ru; noc@ortel.ru;</option><option value="Орион телеком, КрисТелеком, Орион телеком в РХ">support@orionnet.ru; engineer@orionnet.ru;</option><option value="Орионет">support@orionet.ru; info@orionet.ru;</option><option value="ОтрадноеНет, ООО «ОтрадноеНет»">support@lentel.ru;</option><option value="отс_, ОТС (Сергиево-Посадский р-н)">support@ots-net.ru; noc@ots-net.ru;</option><option value="ОЦАИР ТО">support@gov70.ru; rcair@tomsk.gov.ru;</option><option value="ПармаТел">support@parmatel.ru;</option><option value="ПВОНЕТ">m.umarov@skynetcom.ru; d.kostrov@skynetcom.ru; v.legkoduh@skynetcom.ru; support@skynetcom.ru;</option><option value="Первая Сеть">kdv@bisv.ru; uea@bisv.ru; support@bisv.ru;</option><option value="Пермская Интернет Компания">support@permlink.ru; support@u-link.ru; 24@ulink.ru;</option><option value="Пермтелеком">noc@59telecom.ru;</option><option value="Петросвязь">support@petrosvyaz.ru;</option><option value="Плазмателеком.">plazma@plazma.vip; help@plazma.vip;</option><option value="Плей Телеком">support@pl-tl.ru;</option><option value="ПОИГ">support@poig.ru; corp@poig.ru; info@schelkovo-net.ru;</option><option value="Порттелеком">support@ptKom.ru;</option><option value="Прайд">helpdesk@pride-net.ru;</option><option value="Премьер Группа Компаний Телеком, Премьер Группа Компаний Телеком(Роснет)">info@premier-gc.ru; mail@premier-gc.ru;</option><option value="Проводов.Нет">support@provodov-net.ru;</option><option value="Промсвязь-Инвест, ПромСвязь1">hd@promsvyaz.ru; smena@promsvyaz.ru;</option><option value="Псковлайн">support@pskovline.ru;</option><option value="Псковская городская телефонная сеть">support-b2o@wifire.ru;</option><option value="Пурсвязь">vitalik@psv.ru; office@psv.ru;</option><option value="Р-Лайн 1">pochta.rline1@mail.ru; r-line1@mail.ru;</option><option value="Р-Связь">support@r-sv.ru;</option><option value="РАДИОЛИНК ООО">noc@udcom.ru; info@udcom.ru;</option><option value="Радиорелейная связь">support@rrs74.ru; galiulin@rrs74.ru;</option><option value="Радиотелефон Каменск-Уральский">rt@kamensktel.ru; admin@kamensktel.ru;</option><option value="Радист">support@tvintel.info; info@tvintel.info;</option><option value="Райз-Телеком">support@rise-telecom.ru; a.finogenov@rise-telecom.ru;</option><option value="Рамтел Москва">adm@ramner.ru; support@ramnet.ru;</option><option value="РАСКОМ Закрытое Акционерное Общество">report@rascom.ru; noc@rascom.ru;</option><option value="Регион Связь Консалт">support@metromax.ru;</option><option value="Регион-Связь">support@silvercom.ru; info@silvercom.ru; grechin@silvercom.ru;</option><option value="Региональные беспроводные сети">support.provider@telempire.ru;</option><option value="Региональные сети">sale@rnc.ru; timur@rnc.ru; anton@rnc.ru;</option><option value="Региональные ТелеСистемы">support@belrts.ru; office@belrts.ru;</option><option value="Регионсеть">ncc@rset.ru;</option><option value="Регит">regit@regit.ru; noc@regit.ru;</option><option value="РеИнфоКом">support@reinfokom.ru;</option><option value="РЕНЕТ КОМ ООО">tech@renet.ru; </option><option value="Ресурс - Связь, Ресурс-Связь">ip@orn.ru;</option><option value="РЕТН НЕТ, РетнНет">noc@retn.net;</option><option value="Риал Ком, Риал Ком МРФ ЦЕНТР">support@rialcom.ru; kosykh@rialcom.ru;</option><option value="Рокет Телеком Центр">support@rocketcom.ru;</option><option value="Роктел">support@rocktel.ru;</option><option value="РОСИН.ТЕЛ">tech@rosintel.com;</option><option value="РТКОММ  , РТКомм.РУ. , РТКомм.РУ филиал Сахателеком, РТКомм.РУ ЦФ, РТКомм-Сибирь, Акционерное общество &quot;РТКомм.РУ&quot;">support-b2g@rtcomm.ru;</option><option value="РТКомм ББТ, Фрештел">smena-bbt@rtcomm.ru</option><option value="РТКомм-Волга-Урал Уфа">help@rtkufa.ru; noc@rtkufa.ru;</option><option value="РТКомм-Волга-Урал, РТК-Волга-Урал, РТК ВОЛГА УРАЛ ООО">noc@rtktelecom.ru; help@rtktelecom.ru;</option><option value="Рубинет">rubi.net@yandex.ru;</option><option value="Русская компания Тюмень">support-rk@rk.t72.ru;</option><option value="РУСФОН">Support@rosfon.com; supportrf@rosfon.com</option><option value="РЦТК">support@rdtc.ru;</option><option value="Рэдком-интернет, Хабаровские домовые сети">support@redcom.ru;</option><option value="Сайт">support@svtc.ru; smike@svtc.ru;</option><option value="Сателлит-Сервис УФ">support@k-telecom.org;</option><option value="Саха Спринт Сеть">ssn@sakhanet.ru;</option><option value="Сбербанк-Телеком">noc@sberbank-tele.com;</option><option value="Свифт-Телеком">ohlebnikov@gmail.com; support@usinsknet.ru;</option><option value="СВС Телеком">support@svsreut.ru;</option><option value="Связист Кстово">helpdesk@sv-tel.ru;</option><option value="Связь проект">5005@rambler.ru; 5005@strela4g.ru;</option><option value="Связь Сервис_ММТ">support@connection-service.ru;</option><option value="Связь-КТВ">support@golutvin.ru;</option><option value="Связь-энерго Центр">support@sv-en.ru; office@sv-en.ru;</option><option value="СвязьИнформ-Волгоград">pr@rlan.ru; admin@rlan.ru;</option><option value="Связьпоставка">support@kmv.ru; support@postltd.ru;</option><option value="Связьсервис КЦ, СВЯЗЬСЕРВИС">support@sskon.ru;</option><option value="Связьсервис СЗФ">support@sampo.ru;</option><option value="СВЯЗЬТРАНЗИТ, Связьтранзит Иркутск">hd@stranzit.ru;</option><option value="Север Связь">sever@bk.ru; servercom@bk.ru;</option><option value="Северен-Телеком, АО Северен-Телеком, Северен Телеком">support@severen.net;</option><option value="Северсвязь">helpdesk@ssvyaz.ru;</option><option value="Селена телеком, СТК 5047245206">support@lobnya.com; selena@lobnya.com;</option><option value="СЕМАНТИК">noc@semantic.su;</option><option value="Сенатор-Телеком">support@senator-telecom.ru;</option><option value="Сибирские Сети, Норильск-Телеком">supportB2B@sibset-team.ru; 1lgto@sibset-team.ru;</option><option value="Сибитекс">support@tmn.ru;</option><option value="СИБКОМ">office@bteleport.ru; all@bteleport.ru;</option><option value="Сибсфера">sibsfera@bk.ru;</option><option value="Сигма-КТВ">support@sigma-ktv.ru;</option><option value="СилверКом.Ру, СилверКом.РУ_СЗФ">support@silvercom.ru;</option><option value="Системы телеком Кемерово">support@skymaxsib.ru;</option><option value="Сити-Стрим">support@city-stream.ru; helper@city-stream.ru;</option><option value="Сити-Телеком ММТ">support@cittel.ru;</option><option value="СитиКом, СИТИ КОМ ООО">help@kzn16.ru; info@kzn16.ru;</option><option value="Ситилинк">uplink@rkmail.ru; help@citylink.pro;</option><option value="СИТИТЕЛЕКОМ МРФ Центр">a.nazarov@citytelecom.ru'; s.vasilenko@citytelecom.ru; noc@cloud-ix.net;</option><option value="СКАЙ ИНЖИНИРИНГ">support@sky-en.ru;</option><option value="Скайнет Казань, СКАЙНЕТ ООО 1658063121">noc@skynet-kazan.com;</option><option value="СКС Телеком">support@stupino.net;</option><option value="Служба ТСИ">info@divo.ru; info@tsinet.ru;</option><option value="Смарт Инжиниринг, АО СМАРТ ИНЖИНИРИНГ, Смарт Инжиниринг КЦ, Смарт Инжиниринг СЗФ, Смарт Инжиниринг Сибирь, Смарт Инжиниринг_Самара, Смарт Инжиниринг АО, Смарт Инжиниринг Ижевск">mon@smartengin.ru;</option><option value="Смарт Сити Телеком">2580512@mail.ru;</option><option value="СМАРТ ТЕЛЕКОМ, ООО &quot;Смарт Телеком&quot;">support@smart.spb.ru;</option><option value="Смартком">support@smartkom.ru;</option><option value="СМК ПЛЮС">89028370350@mail.ru;</option><option value="Смолтелеком">helpdesk@smoltelecom.ru; info@smoltelecom.ru; sou@smoltelecom.ru;</option><option value="Современные Коммуникации">welcome@communication.su;</option><option value="Современные технологии связи">support@comrise.ru; info@comrise.ru;</option><option value="Совтест IP">admin@sovtest.ru; support@sovtest.ru;</option><option value="СолнцеТелеком">support@st65.ru;</option><option value="СОТЕЛ_ЦФ">support@sotel.su;</option><option value="Спеклис Энт">sales@fiber.ru; corp@fiber.ru;</option><option value="СПУТНИК, СПУТНИК_СЗФ">support@mysputnik.ru;</option><option value="СТАЛЬНЕТ">zabota@stalnet.ru;</option><option value="СтарЛинк">corp_support@starlink.biz; help@starlink.biz;</option><option value="СТЕК">info@npfstek.ru;</option><option value="Стройтехсервис, Радиосвязь">support@focus.life;</option><option value="Студия НОВА">support@elizovotv.ru; nasvyzi@gmail.com;</option><option value="СЭЛС">help@sels.ru; sels@sels.ru;</option><option value="Т2 Мобайл, Т2 Мобайл_СЗФ, Т2 Мобайл Урал ЧФ, Т2 Мобайл.">NOC.Rostov@t2.ru; rtk_support@t2.ru;</option><option value="Таймнет">support@time-net.ru;</option><option value="Тарио, Тарио Братск">office@tario.su; 409567@tario.su; 409409@tario.su;</option><option value="Тарпан-Телеком">tarpannsk1@mail.ru;</option><option value="ТатАИСнефть Татарстан">info@tatintec.ru; ais@tatintec.ru; alcatel@tatintec.ru; smn@tatintec.ru; xafizova@tatintec.ru;</option><option value="Таттелеком, ТАТТЕЛЕКОМ ПАО, Таттелеком КЦ, 3534727, 3627860">sotu@tattelecom.ru; sector05@tattelecom.ru;</option><option value="ТауэрСтрим, ТауэрСтрим СФО, ТауэрСтрим_Центр, ТауэрСтрим Нижний Новгород, ТауэрСтримЮг, ТАУЭРСТРИМ ООО">monitoring@towerstream.ru;</option><option value="ТДС плюс">noc@tdsplus.ru; support@tdsplus.ru;</option><option value="Теле-Плюс">support@tele-plus.ru; info@tele-plus.ru;</option><option value="Теле-Сервис Тула, Теле-СервисТула">support@sunlink.ru;</option><option value="Телеком 21 Казань, ТЕЛЕКОМ 21 ЗАО">support@t21v.ru;</option><option value="Телеком ГХК">support@atomlink.ru; atomlink@atomlink.ru;</option><option value="ТЕЛЕКОМ ЛАБ">info@telecomlab.ru; hd@stranzit.ru;</option><option value="Телеком МПК">support@tmpk.net; info@tmpk.net;</option><option value="Телеком ТЗ">help@tz.ru;</option><option value="Телеком ТЗ">help@tz.ru;</option><option value="Телеком Центр_">support@tcenter.ru;</option><option value="Телеком_СП, ТелекомСП">noc@tspcom.ru; d.kapitonov@tspcom.ru;</option><option value="Телеком-365, Телеком 365.">support@tkm365.ru; admin@tkm365.ru; kos2an@tkm365.ru;</option><option value="Телеком-Звездный">contact@tviptel.ru; trifonov@tviptel.ru;</option><option value="Телеком-Нэт">admin@telecom-net.ru; info@telecom-net.ru; admin@zencom.ru; info@zencom.ru;</option><option value="Телеком-Услуги">noc@smartintel.ru; support@smartintel.ru;</option><option value="Телеком.ру">support@evo73.ru;</option><option value="ТелекомБиржа, Телеком-Биржа ММТ, Телеком Биржа">helpdesk@cirex.ru;</option><option value="Телекомпания_Виза-2">viza@baikonur.net; viza-2@mail.ru;</option><option value="ТелекомСервис (Новороссийск)">sharko@nvrsk.ru; ivakin@nvrsk.ru; belik@nvrsk.net; srkh@nvrsk.ru; maks@nvrsk.ru;</option><option value="Телекон">support@permtelecon.ru;</option><option value="ТЕЛЕКОНИКА">noc@telekonika.ru; telekonika@telekonika.ru; vipb2o@almatel.ru; support.b2b@almatel.ru;</option><option value="ТелеМакс ЮФ">support@hitel.ru;</option><option value="Телематика Урал">help@telematika.tv; web_admin@telematika.tv;</option><option value="Теленет_Солюшн, Теленет Солюшн">support@polycomm.net;</option><option value="Телесервис">admin@zhukovsky.net;</option><option value="ТЕЛЕСТАР КОММУНИКЕЙШНС">support@telestarcom.ru;</option><option value="Телис">admin@tisp.ru; ng@tisp.ru;</option><option value="Телко">support@telko.ru;</option><option value="Тема Телеком Бизнес">sup.tema.telecom@gmail.com;</option><option value="Тесла Телекоммуникации, ТЕСЛА_ТЕЛ">support@teslatel.ru;</option><option value="ТетраЛан">support@tetralan.ru;</option><option value="Техстандарт-С">noc@tssnet.ru; operators@tssnet.ru;</option><option value="ТиС Диалог">remopr@sform.ru; to@tis-dialog.ru; corp@tis-dialog.ru;</option><option value="ТК Востоктелеком">otrs@vtelecom.ru; smena@vtelecom.ru; support@vtelecom.ru;</option><option value="ТК Телезон">sd@telezon.ru; info@telezon.ru;</option><option value="ТКВ">support@tcv.su;</option><option value="ТКТЕЛ ЦЕНТР, ТК ТЕЛ ЦЕНТР">support@tel.ru;</option><option value="ТОКС"> pv.tver@gmail.com; support@mails.gorcom.ru;</option><option value="Торговые ряды_">A.Kroha@spv.korston.ru&gt;; I.Tyapugin@mow.korston.ru;</option><option value="Торус-Телеком, ТР ТЕЛЕКОМ АО">ao@tr-tele.com; ts@tr-tele.com; ad@tr-tele.com; or@tr-tele.com;</option><option value="ТПТУС Енисейнефтегаз">support@tptus.ru;</option><option value="Трайтэк, Трайтэк(МЦНТТ)">helpdesk@trytek.ru;</option><option value="Транком">support@trancom.ru; ncc@trancom.ru;</option><option value="Транссвязьтелеком">tst@tynda.ru;</option><option value="ТрансТелеКом, Транстелеком, ТрансТелекКом-ДВ, ТрансТелеКом Кавказ, Компания ТрансТелеКом Урал, ТрансТелеКом МРФ Волга, КОМПАНИЯ ТРАНСТЕЛЕКОМ АО, ТрансТелеКом-Ульяновск, Компания ТрансТелеКом Новосибирск, Компания ТрансТелеКом АО, Зап-СибТранстелеком, ТрансТелеКом1, Компания ТрансТелеКом Барнаул, КТТК МР Урал, АО Транстелеком, Компания ТрансТелеКом Сибирь, Компания ТрансТелеКом Волга, Компания ТрансТелеКом ЦФ, ТрансТелеком-НН, Компания ТрансТелеКом Иркутск, ТрансТелеКом_СЗФ, ТТК-Транс">helpdesk@ttk.ru;</option><option value="ТРК Одинцово">support@odintv.ru; noc@odintv.ru;</option><option value="ТТЦ">info@tosnotelecom.ru; roman@svetovod-tele.com;</option><option value="Тулун-ТелеКом">teh@t-tk.ru; tech@t-tk.ru;</option><option value="Турк Телеком Интернешнл РУ, Turk Telekom International AT GmbH">noc@turktelekomint.com;</option><option value="Тывасвязьинформ, Тывасвязьинформ КЦ">suss2@tuva.ru;</option><option value="УГМК-Телеком, УГМК-ТЕЛЕКОМ">support@ugmk-telecom.ru; info@ugmk-telecom.ru; cc@ugmk-telecom.ru;</option><option value="Универсум Бит">admin@uni-bit.ru; helpdesk@avantel.ru;</option><option value="УНИКО">admin@vgg.ru;</option><option value="УралКоннектСервис">support@u-c-s.ru;</option><option value="УралСвязьСервис">perm@uralconnect.ru;</option><option value="Уфанет, УФАНЕТ АО">otp@ufanet.ru; mastera@ufanet.ru;</option><option value="Фаст Линк">support@fastlnk.ru;</option><option value="ФастМайл">noc@fastmile.ru;</option><option value="Фатум-Э, ФАТУМЭ ООО">info@fatum.ru; it-kazan@fatum.ru; it-chelny@fatum.ru; strider@fatum.ru; ilnur@fatum.ru; denis@fatum.ru;</option><option value="ФГУП Главнивц УДП РФ">support@grcc.ru; o.plahova@grcc.ru; noc@grcc.ru;</option><option value="ФГУП РТРС">odeao@rtrn.ru; d-dvrc@rtrn.ru;</option><option value="Филанко СПБ">support.spb@citytelecom.ru;</option><option value="Филичева">Support-B2B@podryad.tv;</option><option value="Фирма Диалог К">admin@dialog-k.ru; info@dialog-k.ru;</option><option value="Фирма Сотрудник Плюс">kms@sotr.biisk.ru;</option><option value="Флекс, ФЛЕКС, ФЛЕКС1">support@flex.ru;</option><option value="Флекслайн-Н">it@flexline.ru;</option><option value="Формат-Центр">hd@format-c.pro; support@format-c.pro;</option><option value="ФОРТИС Липецк">rt@fortis-russia.ru; a.korolev@fortis-russia.ru; info@fortis-russia.ru; rt@fortisrussia.ru; info@fortisrussia.ru; support@fortisrussia.ru;</option><option value="Фортэкс">vai@fortex.ru; support@fortex.ru;</option><option value="Фридом.">dv.kondakov@gmail.com; oreshkov1982@gmail.com; info@freedom1.ru; corp@freedom1.ru;</option><option value="Фрязинский городской информационный центр">support@fryazino.net; dogovor@fryazino.net;</option><option value="Хайлинк">info@hi-link.ru; yuri@hi-link.ru;</option><option value="ХАРВЕСТР">harvestr@harvestr.ru;</option><option value="ХОНИКС">support@enet.ru;</option><option value="Центр связи информатики и телекоммуникаций">support@abakan.ru; support@khakassia.ru;</option><option value="Центр телекоммуникаций и связи">PavlovaAV@tura.evenkya.ru; glushkovav@krasn.evenkya.ru;</option><option value="Центральный телеграф, Центральный телеграф (ЦФ)">support@cnt.ru;</option><option value="Цифра Один, Сетел">vipb2o@almatel.ru; support.b2b@almatel.ru;</option><option value="Цифрабар Телеком">info@cifrabar.ru;</option><option value="Цифровая связь">mail@msktelekom.ru;</option><option value="ЦИФРОВЫЕ КОММУНИКАЦИИ">noc@digcomm.ru; help@joxnet.ru;</option><option value="Челябинск-Сигнал">noc@chel-signal.ru; info@chelsignal.ru; d.maksimov@chelsignal.ru;</option><option value="Читатехэнерго Чита">tp@chte.ru;</option><option value="Шупашкартранс-К">office@etherway.ru; eas@etherway.ru; kav@etherway.ru; sales@etherway.ru; ims@etherway.ru;</option><option value="Эксперт Телеком">support@eg-ykt.ru;</option><option value="ЭКСПОРТ-ТЕЛЕКОМ">info@export-tele.com; office@export-tele.com; </option><option value="Экспресс сеть">support@exp-net.ru;</option><option value="Электрон-Телеком">support@itce.ru;</option><option value="Электросвязь , Электросвязь-Юг">noc@ellcom.ru; abonotdel@ellcom.ru; Esvyaz@ellcom.ru;</option><option value="Электросвязь в ЧР">maxsimus-555@mail.ru; tovsultanov89@mail.ru; info@esvz.ru; esvzpto@yandex.ru; esvz.spd@mail.ru;</option><option value="Элкат">office@elcat.kg;</option><option value="Эн плюс телеком">smena@iren.ru;</option><option value="ЭР-Телеком Холдинг, Престиж-Интернет ЮФ, АО ЭР -ТЕЛЕКОМ ХОЛДИНГ, Эр-Телеком Холдинг Томск, ЭР ТЕЛЕКОМ ХОЛДИНГ АО, Эр-Телеком СЗФ, Эр-Телеком Самара, ЭР-Телеком Холдинг Ростов-на-Дону, АО ЭР-Телеком Холдинг, ДИАНЭТ.РУ, ЭрТелеком Холдинг Центр, Эр-Телеком Холдинг Сибирь, АО &quot;ЭР-Телеком Холдинг&quot;, Эр-Телеком МРФ Волга, Энфорта (ЭР-Телеком Холдинг), Эр-Телеком Холдинг Дальний Восток, ЭР Телеком Холдинг г. СПБ, ЭР-Телеком Холдинг Волгоград, ПРЕСТИЖ-ИНТЕРНЕТ ПФ, ЭР-Телеком Холдинг Омск, АО ЭР-Телеком Холдинг., ЭР-Телеком Холдинг Юг, Эр-Телеком Холдинг УФ, Эр-Телеком Казань, Энфорта (АО ЭР-Телеком Холдинг), ЭР Телеком Холдинг Красноярск, ЭР-Телеком г.Екатеринбург">support-b2g@ertelecom.ru; supportB2O@domru.ru;</option><option value="Эра-Телеком, КОМПАНИЯ ЭРА ТЕЛЕКОМ ООО, Компания Эра-Телеком">info@eratelecom.net;</option><option value="Эскомтел МСС ФТК">vip@escomtel.ru; support@escomtel.ru;</option><option value="Ю-Нэт">info@younet74.ru; tech@younet74.ru;</option><option value="Юг-Линк">support@yug-link.ru;</option><option value="Юг-Телеком">noc@yugtelecom.su; inbox@yugtelecom.su; vvasilev@yugtelecom.su; </option><option value="ЮГ-Телеком-К">support@omicron.online;</option><option value="Юдипи">support@udp.ru; info@udp.ru;</option><option value="Южная телефонная компания">office@infranet.ru; a.dir@infranet.ru;</option><option value="Южные сети-ММТ">support@iphouse.ru;</option><option value="Южный ТЕЛЕКОМ">support@ugtel.ru;</option><option value="ЮЛ- ком">support@ul-com.ru;</option><option value="Юл-ком Медиа">info@ulcm.ru; support@ulcm.ru;</option><option value="Юнионтел">support@iflat.ru; noc@iflat.ru;</option><option value="Ямалтелеком г.Салехард">ats71@yamaltelecom.ru; a.boyko@yamaltelecom.ru; m.russkov@yamaltelecom.ru; a.chunin@yamaltelecom.ru; alexandr.l@yamaltelecom.ru;</option><option value="ЯРГЛОБАЛСТРОЙ">support@yarconnect.ru; grigory@yarconnect.ru;</option><option value="Ярнет">support@yarnet.ru; info@yarnet.ru;</option><option value="ABKHAZSVYAZ (ABKHAZIA)">mail@aimadara.com; hasik.bebia@gmail.com;</option><option value="BELTELECOM, Republican Association BELTELECOM">helpdesk@mck.beltelecom.by; omc@main.beltelecom.by; odg@minsk.beltelecom.by;</option><option value="CITIC Telecom CPC Netherlands B.V.">nmc-eu@citictel-cpc.com; info@citictel-cpc.com;</option><option value="Gemnet LLC">techsupport@gemnet.mn;</option><option value="Jusan Mobile JSC">info@jusanmobile.kz;</option><option value="Kazakhtelecom, Kazakhtelecom (JSC)">nmc@telecom.kz;</option><option value="NEW TELCO GMBH">service@newtelco.de;</option><option value="PCCW Global Limited">hksmc@pccwglobal.com;</option><option value="SafeData Центр Хранения Данных, SafeData (Центр Хранения Данных)">sf@rt-dc.ru;</option><option value="SIA Tet">tet@tet.lv;</option><option value="Telia Carrier AB, Arelion Sweden AB">rusnoc@arelion.com;</option></datalist>
+							</div>
+							<!----Техподдержки -->
+							<div class="form-group">
+								<span id="tpmail_text" type="text" title="Копировать почту Техподдержки.">Техподдержка</span>
+								<input list="tpmaillist" id="tpmail" autocomplete="off" type="search" style="--color: red; background-color: rgb(27, 27, 27); border: 1px solid rgb(81, 81, 81);">
+								<datalist id="tpmaillist" type="text">
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+									
+								<option value=""></option><option value="1,5 ЛТП ВТБ">one_half_ltp_vtb@rt.ru;</option><option value="АГАТ">support@agatrt.ru;</option><option value="Ай-теко (Сервионика)">kspd_noc@russianpost.ru; support@servionica.ru;</option><option value="Инлайн">service@in-line.ru;</option><option value="Инновентика КДИ, Иновентика">NOC_CFI@inoventica.ru;</option><option value="Итерион">sudhelp1@iterion.ru;</option><option value="Контроль ИТ (КМУТ)">support-kmyt@kmyt.ru;</option><option value="Национальная Облачная Платформа (НОП)">service@rt.ru;</option><option value="Ростелеком - wink">support@wink.ru;</option><option value="РСнет (RSnet)">support@msk.rsnet.ru; smena@msk.rsnet.ru;</option><option value="РТК SOLAR Anti-DDoS">mss-service@rt-solar.ru;</option><option value="РТК ИТ, РТК ЦТ">MailBridge@rt-dc.ru;</option><option value="РТК ИТ, РТК ЦТ (ФК Казна)">service.fkm@rt-dc.ru; vizilinskiy@rt-dc.ru;</option><option value="Сател">hd@satel.org;</option><option value="Светец">support@svetets.ru;</option><option value="Солар">jsoc-service@solarsecurity.ru;</option><option value="СТЭП Лоджик">smena@rt.support;</option><option value="Технокад">fkpsupport@technokad.ru;</option><option value="ТП B2S">support_b2s@rt.ru;</option><option value="ТП крупных корпоративных клиентов 3К Центр (VIP)">5874900@rt.ru;</option><option value="ТСПУ">support_asbi@noc.gov.ru;</option><option value="Цифровая экономика">otpsk_ce@rt.ru;</option><option value="ЦКиЗ (СОК)">soc@rt.ru;</option><option value="ЦОД М9">support@mmts9.ru;</option><option value="Элвис">support-rt@elvis.ru;</option></datalist>
+							</div>
+							<div id="graphclient" style="font-size: 16px; font-weight: normal; position: absolute; top: 8px; right: 661px; user-select: none;">TT ОПМ</div><textarea id="TTOPM" type="text" autocomplete="off" placeholder="Предыдущий ТТ у ОПМ" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea><input id="ip_pe" type="text" style="position: absolute; top: 3000px; width: 0px; height: 0px;"><input id="ip_ce" type="text" style="position: absolute; top: 3000px; width: 0px; height: 0px;"><input id="speed" type="text" autocomplete="off" style="display: none;"><table>
+								<tbody><tr>
+									<td valign="top">
+										<div for="TT-" class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">TT</div>
+									</td>
+									<td valign="top">
+										<input id="TT" type="text" autocomplete="off" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">
+									</td>
+								</tr>
+								
+								
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">Клиент</div>
+									</td>
+									<td valign="top">
+										<input id="Client" type="text" autocomplete="on" name="Client" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">Адрес</div>
+									</td>
+									<td valign="top">
+										<input id="Address" type="text" autocomplete="off" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">
+									</td>
+								</tr>
+								<!----Для Javascript-->
+								
+								
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">Проблема</div>
+									</td>
+									<td valign="top">
+										<input list="Problem-list" id="Problem" type="text" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">
+										<datalist id="Problem-list">
+											<option value="Недоступность канала"></option>
+											<option value="Потери пакетов на канале"></option>
+											<option value="Неверная маршрутизация"></option>
+											<option value="Неисправность оборудования"></option>
+											<option value="Падал канал. Требуются причины падения"></option>
+										</datalist>
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none; white-space: nowrap;">Контакты</div>
+									</td>
+									<td valign="top">
+										<textarea id="Contact" type="text" placeholder="Контакты клиента/представителя" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" id="textvlan" style="font-size: 16px; font-weight: normal; user-select: none;">Тех. данные</div>
+									</td>
+									<td valign="top">
+										<input id="Tech" type="text" autocomplete="off" placeholder="Например: VLAN 2138" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">
+									</td>
+								</tr>
+								
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">Доп. инфо</div>
+									</td>
+									<td valign="top">
+										<input list="Problem-list-dopinf" id="Dopinf" type="text" value="" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">
+										<datalist id="Problem-list-dopinf">
+											<option value="Э/П есть"></option>
+											<option value="Оборудование перезагружали"></option>
+											<option value="Э/П есть, оборудование перезагружали"></option>
+											<option value="Э/П уточняется"></option>
+										</datalist>
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">Диагностика&nbsp;&nbsp;</div>
+									</td>
+									<td valign="top">
+										<textarea id="Diagnost" contenteditable="plaintext-only" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" id="slaopmlabel" style="font-size: 16px; font-weight: normal; user-select: none;" autocomplete="off">SLA</div>
+									</td>
+									<td valign="top">
+										<input list="Problem-list-reshen" class="keepDatalist" id="Reshen" type="text" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">
+										<datalist id="Problem-list-reshen">
+											<option value="4 часа."></option>
+											<option value="6 часов."></option>
+											<option value="8 часов."></option>
+											<option value="12 часов."></option>
+											<option value="24 часа."></option>
+											<option value="48 часов."></option>
+											<option value="240 часов."></option>
+										</datalist>
+									</td>
+								</tr>
+							</tbody></table>
+							
+								<p>
+									<input id="send_opm" type="button" value="Открыть почту и копировать в буфер">
+									<input id="show_opm" type="button" value="Показать">
+									<input id="reset_opm" type="reset" value="Очистить">
+									<input id="copy_opm" type="button" value="Копировать текст">
+								</p>
+							
+						</form>
+						<div id="message_opm">
+							<textarea id="output_opm" type="text" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+						</div>
+					</section>
+				</div>
+				<!----Выезд -->
+				<div class="tab">
+					<input type="radio" id="tab2" name="tab-group" class="myCheckbox">
+					<label for="tab2" class="tab-title3" id="tab-title-id">Выезд</label>
+					<section class="tab-content">
+						<form name="form2">
+							<div class="form-group">
+									<div id="Sotrud_text">Ваш контакт</div>
+									<select id="Sotrud" type="text" class="storage" style="background-color: rgb(27, 27, 27); border: 1px solid rgb(81, 81, 81);">
+										<option value=""></option>
+										<option value="Для проверки можно связаться с нами по кт. +7 (800) 200-0083 указав номер ТТ.">Общий номер ККФУ</option>
+										<option value="" disabled="">КГЗ</option>
+										<option value="Для проверки можно связаться с нами по кт. 8-800-181-18-44 доб. (9503) и (9514) (круглосуточно).">Смена КГЗ</option>
+										<option value="Для проверки с 06:00 до 15:00 МСК можно связаться со мной Олег по кт. 8-800-181-18-44 доб. (9523). После 15:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Коршунов Олег Геннадьевич</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Антон по кт. 8-800-181-18-44 доб. (9517). После 18:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Исаев Антон Александрович</option>
+										<option value="Для проверки с 08:00 до 17:00 МСК можно связаться со мной Александр по кт. 8-800-181-18-44 доб. (9549). После 17:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Беляев Александр Алексеевич</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Никита по кт. 8-800-181-18-44 доб. (9545). После 18:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Булгаков Никита Сергеевич</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Игорь по кт. 8-800-181-18-44 доб. (9530). После 18:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Михайлин Игорь Анатольевич</option>
+										<option value="Для проверки с 08:00 до 17:00 МСК можно связаться со мной Даниил по кт. 8-800-181-18-44 доб. (9513). После 17:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Гранин Даниил Русланович</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Михаил по кт. 8-800-181-18-44 доб. (9515). После 18:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Захаров Михаил Сергеевич</option>
+										<option value="Для проверки с 08:00 до 17:00 МСК можно связаться со мной Константин по кт. 8-800-181-18-44 доб. (9540). После 17:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Черных Константин Александрович</option>
+										<option value="Для проверки с 08:00 до 17:00 МСК можно связаться со мной Алексей по кт. 8-800-181-18-44 доб. (9510). После 17:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Гладких Алексей Валерьевич</option>
+										<option value="Для проверки с 08:00 до 17:00 МСК можно связаться со мной Мария по кт. 8-800-181-18-44 доб. (9551). После 17:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Степанищева Мария Андреевна</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Артём по кт. 8-800-181-18-44 доб. (9546). После 18:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Новиков Артём Витальевич</option>
+										<option value="Для проверки с 07:00 до 16:00 МСК можно связаться со мной Никита по кт. 8-800-181-18-44 доб. (9520). После 18:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Кожевников Никита Анатольевич</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Екатерина по кт. 8-800-181-18-44 доб. (9506). После 18:00 МСК звонить на доб. (9503) и (9514) (круглосуточно).">Харченко Екатерина Викторовна</option>
+										<option value="" disabled="">Почта РФ</option>
+										<option value="8-800-181-18-44 доб 9502 рабочее время круглосуточно">Андрианов Алексей Юрьевич</option>
+										<option value="8-800-181-18-44 доб 9502 рабочее время круглосуточно">Антонов Евгений Викторович</option>
+										<option value="8-800-181-18-44 доб 9524 рабочее время с 09:00 до 18:00 мск">Бабкин Павел Юрьевич</option>
+										<option value="8-800-181-18-44 доб 9512 рабочее время с 08:00 до 17:00 мск">Горынин Владимир Андреевич</option>
+										<option value="8-800-181-18-44 доб 9502 рабочее время круглосуточно">Зотов Александр Александрович</option>
+										<option value="8-800-181-18-44 доб 9519 рабочее время с 08:00 до 17:00 мск">Киселёв Андрей Александрович</option>
+										<option value="8-800-181-18-44 доб 9533 рабочее время с 09:00 до 18:00 мск">Кощеев Глеб Олегович</option>
+										<option value="8-800-181-18-44 доб 9516 рабочее время с 07:00 до 19:00 мск">Назарьев Алексей Алексеевич</option>
+										<option value="8-800-181-18-44 доб 9544 рабочее время с 09:00 до 18:00 мск">Ращупкин Алексей Дмитриевич</option>
+										<option value="8-800-181-18-44 доб 9535 рабочее время с 09:00 до 18:00 мск">Репникова Юлия Алексеевна</option>
+										<option value="8-800-181-18-44 доб 9548 рабочее время с 08:00 до 17:00 мск">Рябоконь Егор Вадимович</option>
+										<option value="8-800-181-18-44 доб 9516 рабочее время с 07:00 до 19:00 мск">Смирнов Павел Романович</option>
+										<option value="8-800-181-18-44 доб 9537 рабочее время с 08:00 до 17:00 мск">Поротикова Оксана Николаевна</option>
+										<option value="8-800-181-18-44 доб 9527 рабочее время с 09:00 до 18:00 мск">Теняев Никита Андреевич</option>
+										<option value="8-800-181-18-44 доб 9529 рабочее время с 09:00 до 18:00 мск">Урманов Роман Александрович</option>
+										<option value="8-800-181-18-44 доб 9502 рабочее время круглосуточно">Шевченко Михаил Сергеевич</option>
+										<option value="8-800-181-18-44 доб 9526 рабочее время с 09:00 до 18:00 мск">Якушев Михаил Евгеньевич</option>
+										<option value="" disabled="">НК</option>
+										<option value="Для проверки также можно связаться с нами по кт. 8-800-181-18-44 доб. (9501) и (9539) (круглосуточно).">Смена НК</option>
+										<option value="Для проверки с 08:00 до 17:00 МСК можно связаться со мной Александр по кт. 8-800-181-18-44 доб. (9509). После 17:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Галчатников Александр Александрович</option>
+										<option value="Для проверки с 06:00 до 15:00 МСК можно связаться со мной Павел по кт. 8-800-181-18-44 доб. (9518). После 15:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Карпов Павел Павлович </option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Сергей по кт. 8-800-181-18-44 доб. (9532). После 18:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Китаев Сергей Вадимович</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Людмила по кт. 8-800-181-18-44 доб. (9520). После 18:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Козлукова Людмила Алексеевна </option>
+										<option value="Для проверки с 08:00 до 17:00 МСК можно связаться со мной Людмила по кт. 8-800-181-18-44 доб. (9525). После 17:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Кравченко Людмила Григорьевна</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Владислав по кт. 8-800-181-18-44 доб. (9508). После 18:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Мазурантов Владислав Игоревич</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Денис по кт. 8-800-181-18-44 доб. (9528). После 18:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Мещанов Денис Артурович</option>
+										<option value="Для проверки с 09:00 до 18:00 МСК можно связаться со мной Михаил по кт. 8-800-181-18-44 доб. (9531). После 18:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Особливец Михаил Дмитриевич</option>
+										<option value="Для проверки с 08:00 до 17:00 МСК можно связаться со мной Анастасия по кт. 8-800-181-18-44 доб. (9522). После 18:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Кольцова Анастасия Павловна</option>
+										<option value="Для проверки с 07:00 до 16:00 МСК можно связаться со мной Дмитрий по кт. 8-800-181-18-44 доб. (9541). После 16:00 МСК звонить на доб. (9501) и (9539) (круглосуточно).">Чертыковцев Дмитрий Александрович</option>
+									</select>
+								</div><div class="form-group">
+									<div id="dopemail_text">Шаблоны</div>
+									<select id="dopemail" type="text" style="background-color: rgb(27, 27, 27); border: 1px solid rgb(81, 81, 81);">
+										<option value=""></option>
+										<option value="Требуется выезд для проверки линии и оборудования. Для проверки оборудования КМУТ связываться с Контроль ИТ по кт. +7(800)100-01-07. В случае если Контроль ИТ подтверждают неисправность нужно переключить канал напрямую в оборудование клиента за КМУТ (обычно ПК) и связаться с нами по кт. ниже для изменения конфигурации канала на схему без КМУТ.">КМУТ вышел из строя (ФНС)</option>
+										<option value="Требуется выезд. Нужно подключить канал в 0й порт КМУТ и оборудование клиента в оставшиеся (для информации как подключать КМУТ можно связаться с Контроль ИТ по кт. +7(800)100-01-07).
+После подключения КМУТ нужно обязательно позвонить нам по контактам ниже для настройки канала на стандартную схему включения.">КМУТ новый (ФНС)</option>
+										<option value="Из строя вышел Eltex ESR-10 по проекту Федерального Казначейства.
+Необходимо организовать замену на такой же или на ESR-12vf.
+Просьба сообщить наличие ЗИП и сроки замены.
+Перед выездом на объект ЗИП необходимо настроить связавшись с Администраторами CPE – 8(800)301-99-14 (можно дозвониться либо с сотового, либо с городского зарегистрированного в антифрод).
+Выездному инженеру со станции обеспечить доступ к оборудованию для настройки. Подключить через консольный кабель к ПК с доступом в интернет и установленной программой AnyDesc.">Вышел из строя ESR-10 (Казначейство)</option>
+										<option value="Из строя вышел Eltex MES2324P по проекту Федерального Казначейства.
+Необходимо организовать замену на такой же или уточнить у Администраторов CPE подходящие модели.
+Просьба сообщить наличие ЗИП и сроки замены.
+Перед выездом на объект ЗИП необходимо настроить связавшись с Администраторами CPE – 8(800)301-99-14 (можно дозвониться либо с сотового, либо с городского зарегистрированного в антифрод).
+Выездному инженеру со станции обеспечить доступ к оборудованию для настройки. Подключить через консольный кабель к ПК с доступом в интернет и установленной программой AnyDesc.">Вышел из строя MES2324 (Казначейство)</option>
+									</select>
+								</div><input type="checkbox" class="storage" name="checkBox" id="clickip" checked=""><div class="text" id="clickiptext">IP канала</div><table>
+								
+								
+								<tbody><tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">ТТ</div>
+									</td>
+									<td valign="top">
+										<input name="TT" id="TT2" type="text" autocomplete="off" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">
+									</td>
+								</tr>
+								
+								
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">Проблема</div>
+									</td>
+									<td valign="top">
+										<input list="Problem-list2" id="problem_vi" type="text" name="Problem" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">
+										<datalist id="Problem-list2">
+											<option value="Недоступность канала."></option>
+											<option value="Потери пакетов на канале."></option>
+											<option value="Неисправность оборудования."></option>
+										</datalist>
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" id="Check_graf" style="font-size: 16px; font-weight: normal; user-select: none;">Проверено&nbsp;&nbsp;&nbsp;</div>
+									</td>
+									<td valign="top">
+										<textarea id="Check" type="text" placeholder="Наличие Э/П, состояние линка/наличие mac на порту ПМ, перезагрузка порта и.т.д." style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+										<select id="Checkdropdown">
+											<option value=""></option>
+											<option value="text1" style="color:white">Нет линка. Перезагрузка порта и оборудования клиента не помогла.</option>
+											<option value="text2" style="color:white">Линк есть. Нет мак адреса на порту КД ПМ. Перезагрузка порта и оборудования клиента не помогла.</option>
+											<option value="text3" style="color:white">Не горит индикатор PON на ОНТ. Перезагрузка ОНТ не помогла.</option>
+											<option value="text4" style="color:white">Не горит индикатор DSL на модеме. Перезагрузка модема не помогла.</option>
+											<option value="text5" style="color:white">ЭП есть. Нет линка в сторону оборудования клиента на порту КД ПМ.</option>
+											<option value="text6" style="color:white">ЭП есть. Нет мак адреса клиента на порту КД ПМ.</option>
+										</select>
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">Контакты</div>
+									</td>
+									<td valign="top">
+										<textarea id="Contactvi" type="text" placeholder="Контакты клиента/представителя" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">Тех. данные</div>
+									</td>
+									<td valign="top">
+										<textarea id="Techvi" type="text" placeholder="Номер СЛ/ПП (из УТР)  /  НЛС, VPN, Услуга и др. (из Аргус)
+									+  данные КД и порта" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" id="diagvilabel" style="font-size: 16px; font-weight: normal; user-select: none;">Диагностика&nbsp;&nbsp;</div>
+									</td>
+									<td valign="top">
+										<textarea id="L2" contenteditable="plaintext-only" value="" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+									</td>
+								</tr>
+								<tr>
+									<td valign="top">
+										<div class="textall" style="font-size: 16px; font-weight: normal; user-select: none;">Требования</div>
+									</td>
+									<td valign="top">
+										<textarea id="Road" type="text" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);">Требуется выезд для проверки линии и оборудования.</textarea>
+									</td>
+								</tr>
+							</tbody></table>
+							
+								<p>
+									<input id="showcopy_vi" type="button" value="Показать и копировать в буфер">
+									<input id="show_vi" type="button" value="Показать">
+									<input id="reset_vi" type="button" value="Очистить">
+									<input id="copy_vi" type="button" value="Копировать текст">
+								</p>
+							
+						</form>
+						<div id="message_vi">
+							<textarea id="output_vi" type="text" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+						</div>
+					</section>
+				</div>
+				<!----Эскалации-->
+				<div class="tab">
+					<input type="radio" id="tab3" name="tab-group" class="myCheckbox">
+					<label for="tab3" class="tab-title3" id="tab-title-id">Эскалации</label>
+					<section class="tab-content">
+						
+							<p></p>
+							<div class="hoverkdn">
+								<input id="send_esc_kdn" type="button" value="КДН">
+								<select id="esckdn" type="text">
+									<option selected="" class="placeholderr"></option>
+									<option value="" style="color: white">Уровень 1</option>
+									<option value="" style="color: white">Уровень 2</option>
+									<option value="" style="color: white">Уровень 3</option>
+									<option value="" style="color: white">Уровень 4</option>
+								</select>
+							</div>
+							<div class="hovernoc">
+								<input id="send_esc_monitor" type="button" value="NOC Доступ">
+								<select id="escnoc" type="text">
+									<option selected="" class="placeholderr"></option>
+									<option value="" style="color: white">Уровень 1</option>
+									<option value="" style="color: white">Уровень 2</option>
+									<option value="" style="color: white">Уровень 3</option>
+									<option value="" style="color: white">Уровень 4</option>
+									<option value="" style="color: white">Уровень 5</option>
+									<option value="" style="color: white">Уровень 6</option>
+								</select>
+							</div>
+							<div class="hovernoccore">
+								<input id="send_esc_monitor_core" type="button" value="NOC Ядро">
+								<select id="escnoccore" type="text">
+									<option selected="" class="placeholderr"></option>
+									<option value="" style="color: white">Уровень 1</option>
+									<option value="" style="color: white">Уровень 2</option>
+									<option value="" style="color: white">Уровень 3</option>
+									<option value="" style="color: white">Уровень 4</option>
+								</select>
+							</div>
+							<div class="hovercums">
+								<input id="send_esc_cums" type="button" value="ЦУМС">
+								<select id="esccums" type="text">
+									<option selected="" class="placeholderr"></option>
+									<option value="" style="color: white">Уровень 1</option>
+									<option value="" style="color: white">Уровень 2</option>
+									<option value="" style="color: white">Уровень 3</option>
+									<option value="" style="color: white">Уровень 4</option>
+								</select>
+							</div>
+							<select id="escmsk" type="text"> МиМО&lt; <option class="placeholderr" id="mimoname" selected="" value="">&nbsp;&nbsp;&nbsp;МиМО</option>
+									<option value="" style="color: white">МРФ Центр Москва смена ПД</option>
+									<option value="" style="color: white">КДГМГУТЭ</option>
+									<option value="" style="color: white">Смена ГЗП (УПСР)</option>
+									<option value="" style="color: white">СЦ Ново-Московский (Новая Москва)</option>
+									<option value="" style="color: white">УСТП №1</option>
+									<option value="" style="color: white">УСТП №2</option>
+									<option value="" style="color: white">УСТП №3</option>
+									<option value="" style="color: white">УСТП №4</option>
+									<option value="" style="color: white">УСТП №5</option>
+									<option value="" style="color: white">УСТП №6</option>
+									<option value="" style="color: white">УСТП №7</option>
+									<option value="" style="color: white">УСТП №8</option>
+									<option value="" style="color: white">УСТП №9.1 и №9.2</option>
+									<option value="" style="color: white">ЛТЦ Ново-Московский, Троицкий, Щербинский</option>
+									<option value="" style="color: white">Администраторы Московская область AS 25515</option>
+									<option value="" style="color: white">Администраторы МСПД Центр: AS 44237 | AS 25515| НКС AS 42610 | МЦ НТТ | Роснет | СуммаТелеком | Wi-Fi Центр | ЦТ | LBRC и ODCV</option>
+									<option value="" style="color: white">МСПД AS 12389 M10</option>
+									<option value="" style="color: white">МСПД AS 12389 M7</option>
+									<option value="" style="color: white">Мониторинг Московская область: AS 25515 | AS 44237</option>
+									<option value="" style="color: white">Мониторинг Москва: Инт-Информ | Сумма Телеком | Центральный Телеграф | GPON Москва | Роснет | НКС AS 42610</option>
+									<option value="" style="color: white">Группа управления транспортной сетью (Цифровые транспортные каналы свыше 2 МБ E1)</option>
+									<option value="" style="color: white">Группа управления транспортной сетью (Цифровые транспортные каналы меньше 2 МБ E1)</option>
+							</select>
+
+							<select id="mrfSelect">
+								<option class="placeholderr" id="scid" selected="" value="">&nbsp;&nbsp;&nbsp;&nbsp;СЦ</option>
+								<option value="МРФ Волга" data-branches="[
+											{&quot;name&quot;:&quot;1й уровень Эскалации&quot;,&quot;branch&quot;:&quot;1й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Смотреть на portal.rt.ru&quot;,&quot;branch&quot;:&quot;Смотреть на portal.rt.ru&quot;, &quot;disabled&quot;:&quot;open&quot;},
+											{&quot;name&quot;:&quot;2й уровень Эскалации&quot;,&quot;branch&quot;:&quot;2й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Ермакова Светлана Вячеславовна&quot;,&quot;branch&quot;:&quot;Башинформсвязь&quot;},
+											{&quot;name&quot;:&quot;Урванцев Константин Валентинович&quot;,&quot;branch&quot;:&quot;Кировский филиал&quot;},
+											{&quot;name&quot;:&quot;Жданков Антон Юрьевич&quot;,&quot;branch&quot;:&quot;Нижегородский филиал&quot;},
+											{&quot;name&quot;:&quot;Русаков Юрий Геннадьевич&quot;,&quot;branch&quot;:&quot;Оренбургский филиал&quot;},
+											{&quot;name&quot;:&quot;Филянина Ольга Юрьевна&quot;,&quot;branch&quot;:&quot;Пензенский филиал&quot;},
+											{&quot;name&quot;:&quot;Шалагинов Алексей Сергеевич; Гусева Анна Сергеевна&quot;,&quot;branch&quot;:&quot;Самарский филиал&quot;},
+											{&quot;name&quot;:&quot;Макарова Екатерина Евгеньевна&quot;,&quot;branch&quot;:&quot;Саратовский филиал&quot;},
+											{&quot;name&quot;:&quot;Пимонов Сергей Николаевич&quot;,&quot;branch&quot;:&quot;Ульяновский филиал&quot;},
+											{&quot;name&quot;:&quot;Цветков Александр Сергеевич&quot;,&quot;branch&quot;:&quot;Филиал в Республике Марий Эл&quot;},
+											{&quot;name&quot;:&quot;Ларькин Денис Олегович&quot;,&quot;branch&quot;:&quot;Филиал в Республике Мордовия&quot;},
+											{&quot;name&quot;:&quot;Гилязева Лилия Фаритовна&quot;,&quot;branch&quot;:&quot;Филиал в Республике Татарстан&quot;},
+											{&quot;name&quot;:&quot;Петров Георгий Владимирович&quot;,&quot;branch&quot;:&quot;Филиал в Удмуртской Республике&quot;},
+											{&quot;name&quot;:&quot;Соловьев Сергей Витальевич&quot;,&quot;branch&quot;:&quot;Филиал в Чувашской Республике&quot;},
+											{&quot;name&quot;:&quot;3й уровень Эскалации&quot;,&quot;branch&quot;:&quot;3й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Мишукова Наталия Владимировна; Харитонов Дмитрий Геннадьевич;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в опорном регионе&quot;, &quot;disabled&quot;:&quot;copy&quot;},
+											{&quot;name&quot;:&quot;4й уровень Эскалации&quot;,&quot;branch&quot;:&quot;4й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Яньес Карраско Виталий Викторович; Захаренков Вадим Владимирович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в КЦ&quot;, &quot;disabled&quot;:&quot;copy&quot;}
+										]">МРФ Волга</option>
+
+								<option value="МРФ Дальний Восток" data-branches="[
+											{&quot;name&quot;:&quot;1й уровень Эскалации&quot;,&quot;branch&quot;:&quot;1й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Смотреть на portal.rt.ru&quot;,&quot;branch&quot;:&quot;Смотреть на portal.rt.ru&quot;, &quot;disabled&quot;:&quot;open&quot;},
+											{&quot;name&quot;:&quot;2й уровень Эскалации&quot;,&quot;branch&quot;:&quot;2й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Кошокина Наталья Леонидовна&quot;,&quot;branch&quot;:&quot;Амурский филиал&quot;},
+											{&quot;name&quot;:&quot;Розовская Алина Алексеевна&quot;,&quot;branch&quot;:&quot;Хабаровский филиал&quot;},
+											{&quot;name&quot;:&quot;Королева Мария Зинятовна&quot;,&quot;branch&quot;:&quot;Приморский филиал&quot;},
+											{&quot;name&quot;:&quot;Мохначевская Надежда Ивановна&quot;,&quot;branch&quot;:&quot;Филиал Сахателеком&quot;},
+											{&quot;name&quot;:&quot;Кулакова Наталья Васильевна&quot;,&quot;branch&quot;:&quot;Камчатский филиал&quot;},
+											{&quot;name&quot;:&quot;Остащенко Есения Хаксуевна&quot;,&quot;branch&quot;:&quot;Сахалинский филиал&quot;},
+											{&quot;name&quot;:&quot;Захарова Елена Владимировна&quot;,&quot;branch&quot;:&quot;Магаданский филиал&quot;},
+											{&quot;name&quot;:&quot;3й уровень Эскалации&quot;,&quot;branch&quot;:&quot;3й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Белохонова Светлана Алексеевна; Сухих Николай Михайлович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в опорном регионе&quot;, &quot;disabled&quot;:&quot;copy&quot;},
+											{&quot;name&quot;:&quot;4й уровень Эскалации&quot;,&quot;branch&quot;:&quot;4й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Яньес Карраско Виталий Викторович; Захаренков Вадим Владимирович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в КЦ&quot;, &quot;disabled&quot;:&quot;copy&quot;}
+										]">МРФ Дальний Восток</option>
+
+								<option value="МРФ Северо-Запад" data-branches="[
+											{&quot;name&quot;:&quot;1й уровень Эскалации&quot;,&quot;branch&quot;:&quot;1й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Смотреть на portal.rt.ru&quot;,&quot;branch&quot;:&quot;Смотреть на portal.rt.ru&quot;, &quot;disabled&quot;:&quot;open&quot;},
+											{&quot;name&quot;:&quot;2й уровень Эскалации&quot;,&quot;branch&quot;:&quot;2й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Тышова Лариса Станиславовна&quot;,&quot;branch&quot;:&quot;Архангельский филиал&quot;},
+											{&quot;name&quot;:&quot;Каморин Олег Алексеевич&quot;,&quot;branch&quot;:&quot;Вологодский филиал&quot;},
+											{&quot;name&quot;:&quot;Литвиненко Никита Михайлович&quot;,&quot;branch&quot;:&quot;Калининградский филиал&quot;},
+											{&quot;name&quot;:&quot;Лоскутина Ольга Андреевна&quot;,&quot;branch&quot;:&quot;Карельский филиал&quot;},
+											{&quot;name&quot;:&quot;Буянов Павел Андреевич&quot;,&quot;branch&quot;:&quot;Коми филиал&quot;},
+											{&quot;name&quot;:&quot;Андрианова Ирина Геннадьевна&quot;,&quot;branch&quot;:&quot;Мурманский филиал&quot;},
+											{&quot;name&quot;:&quot;Романова Виталия Андреевна&quot;,&quot;branch&quot;:&quot;Петербургский филиал&quot;},
+											{&quot;name&quot;:&quot;Попов Илья Игоревич&quot;,&quot;branch&quot;:&quot;Филиал в Новгородской и Псковской областях&quot;},
+											{&quot;name&quot;:&quot;3й уровень Эскалации&quot;,&quot;branch&quot;:&quot;3й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Смотрова Наталья Александровна; Ипполитова Любовь Сергеевна;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в опорном регионе&quot;, &quot;disabled&quot;:&quot;copy&quot;},
+											{&quot;name&quot;:&quot;4й уровень Эскалации&quot;,&quot;branch&quot;:&quot;4й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Яньес Карраско Виталий Викторович; Захаренков Вадим Владимирович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в КЦ&quot;, &quot;disabled&quot;:&quot;copy&quot;}
+										]">МРФ Северо-Запад</option>
+
+								<option value="МРФ Сибирь" data-branches="[
+											{&quot;name&quot;:&quot;1й уровень Эскалации&quot;,&quot;branch&quot;:&quot;1й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Смотреть на portal.rt.ru&quot;,&quot;branch&quot;:&quot;Смотреть на portal.rt.ru&quot;, &quot;disabled&quot;:&quot;open&quot;},
+											{&quot;name&quot;:&quot;2й уровень Эскалации&quot;,&quot;branch&quot;:&quot;2й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Малыхина Алла Юрьевна&quot;,&quot;branch&quot;:&quot;Алтайский филиал&quot;},
+											{&quot;name&quot;:&quot;Злыгостева Наталья Зориктуевна&quot;,&quot;branch&quot;:&quot;Бурятский филиал&quot;},
+											{&quot;name&quot;:&quot;Манилов Антон Игоревич&quot;,&quot;branch&quot;:&quot;Иркутский филиал&quot;},
+											{&quot;name&quot;:&quot;Назаров Анатолий Николаевич&quot;,&quot;branch&quot;:&quot;Кемеровский филиал&quot;},
+											{&quot;name&quot;:&quot;Постников Дмитрий Сергеевич; Кадурина Юлия Владимировна&quot;,&quot;branch&quot;:&quot;Красноярский филиал&quot;},
+											{&quot;name&quot;:&quot;Омельченко Вадим Николаевич&quot;,&quot;branch&quot;:&quot;Новосибирский филиал&quot;},
+											{&quot;name&quot;:&quot;Левченко Ирина Вячеславовна&quot;,&quot;branch&quot;:&quot;Омский филиал&quot;},
+											{&quot;name&quot;:&quot;Зайцев Дмитрий Петрович&quot;,&quot;branch&quot;:&quot;Томский филиал&quot;},
+											{&quot;name&quot;:&quot;3й уровень Эскалации&quot;,&quot;branch&quot;:&quot;3й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Вернигор Евгений Александрович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в опорном регионе&quot;, &quot;disabled&quot;:&quot;copy&quot;},
+											{&quot;name&quot;:&quot;4й уровень Эскалации&quot;,&quot;branch&quot;:&quot;4й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Яньес Карраско Виталий Викторович; Захаренков Вадим Владимирович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в КЦ&quot;, &quot;disabled&quot;:&quot;copy&quot;}
+										]">МРФ Сибирь</option>
+
+								<option value="МРФ Урал" data-branches="[
+											{&quot;name&quot;:&quot;1й уровень Эскалации&quot;,&quot;branch&quot;:&quot;1й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Смотреть на portal.rt.ru&quot;,&quot;branch&quot;:&quot;Смотреть на portal.rt.ru&quot;, &quot;disabled&quot;:&quot;open&quot;},
+											{&quot;name&quot;:&quot;2й уровень Эскалации&quot;,&quot;branch&quot;:&quot;2й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Гарипов Айдар Расимович; Пьянов Андрей Сергеевич&quot;,&quot;branch&quot;:&quot;Екатеринбургский филиал&quot;},
+											{&quot;name&quot;:&quot;Плетенев Евгений Михайлович&quot;,&quot;branch&quot;:&quot;Пермский филиал&quot;},
+											{&quot;name&quot;:&quot;Чернов Дмитрий Николаевич&quot;,&quot;branch&quot;:&quot;Филиал Тюменской и Курганской области&quot;},
+											{&quot;name&quot;:&quot;Литвиненко Ирина Владимировна&quot;,&quot;branch&quot;:&quot;Ханты-Мансийский филиал&quot;},
+											{&quot;name&quot;:&quot;Маркевич Татьяна Владимировна&quot;,&quot;branch&quot;:&quot;Челябинский филиал&quot;},
+											{&quot;name&quot;:&quot;Тураева Анна Алексеевна&quot;,&quot;branch&quot;:&quot;Ямало-Ненецкий филиал&quot;},
+											{&quot;name&quot;:&quot;3й уровень Эскалации&quot;,&quot;branch&quot;:&quot;3й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Устинов Иван Сергеевич;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в опорном регионе&quot;, &quot;disabled&quot;:&quot;copy&quot;},
+											{&quot;name&quot;:&quot;4й уровень Эскалации&quot;,&quot;branch&quot;:&quot;4й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Яньес Карраско Виталий Викторович; Захаренков Вадим Владимирович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в КЦ&quot;, &quot;disabled&quot;:&quot;copy&quot;}
+										]">МРФ Урал</option>
+
+								<option value="МРФ Центр" data-branches="[
+											{&quot;name&quot;:&quot;1й уровень Эскалации&quot;,&quot;branch&quot;:&quot;1й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Смотреть на portal.rt.ru&quot;,&quot;branch&quot;:&quot;Смотреть на portal.rt.ru&quot;, &quot;disabled&quot;:&quot;open&quot;},
+											{&quot;name&quot;:&quot;2й уровень Эскалации&quot;,&quot;branch&quot;:&quot;2й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Крондев Максим Юрьевич&quot;,&quot;branch&quot;:&quot;Москва и Московская область ( МиМО)&quot;},
+											{&quot;name&quot;:&quot;Винник Мария Александровна&quot;,&quot;branch&quot;:&quot;Белгородский филиал&quot;},
+											{&quot;name&quot;:&quot;Кошедран Юрий Евгеньевич&quot;,&quot;branch&quot;:&quot;Воронежский филиал&quot;},
+											{&quot;name&quot;:&quot;Воронова Валентина Владимировна&quot;,&quot;branch&quot;:&quot;Калужский филиал&quot;},
+											{&quot;name&quot;:&quot;Фролова Светлана Григорьевна&quot;,&quot;branch&quot;:&quot;Курский филиал&quot;},
+											{&quot;name&quot;:&quot;Волокитина Татьяна Владимировна&quot;,&quot;branch&quot;:&quot;Липецкий филиал&quot;},
+											{&quot;name&quot;:&quot;Язева Анна Владимировна&quot;,&quot;branch&quot;:&quot;Смоленский филиал&quot;},
+											{&quot;name&quot;:&quot;Бороздина Наталия Викторовна&quot;,&quot;branch&quot;:&quot;Тамбовский филиал&quot;},
+											{&quot;name&quot;:&quot;Кириллов Игорь Сергеевич&quot;,&quot;branch&quot;:&quot;Тверской филиал&quot;},
+											{&quot;name&quot;:&quot;Романов Дмитрий Иванович&quot;,&quot;branch&quot;:&quot;Филиал в Тульской и Рязанской областях&quot;},
+											{&quot;name&quot;:&quot;Смирных Андрей Валерьевич&quot;,&quot;branch&quot;:&quot;Филиал в Брянской и Орловской областях&quot;},
+											{&quot;name&quot;:&quot;Антонова Наталья Леонидовна&quot;,&quot;branch&quot;:&quot;Филиал в Ярославской и Костромской областях&quot;},
+											{&quot;name&quot;:&quot;Лобанова Ирина Юрьевна; Калинин Владимир Александрович&quot;,&quot;branch&quot;:&quot;Филиал во Владимирской и Ивановской областях (ИВН)&quot;},
+											{&quot;name&quot;:&quot;3й уровень Эскалации&quot;,&quot;branch&quot;:&quot;3й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Куранов Дмитрий Сергеевич; Цвентух Марк Владимирович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в опорном регионе&quot;, &quot;disabled&quot;:&quot;copy&quot;},
+											{&quot;name&quot;:&quot;4й уровень Эскалации&quot;,&quot;branch&quot;:&quot;4й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Яньес Карраско Виталий Викторович; Захаренков Вадим Владимирович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в КЦ&quot;, &quot;disabled&quot;:&quot;copy&quot;}
+										]">МРФ Центр</option>
+
+								<option value="МРФ Юг" data-branches="[
+											{&quot;name&quot;:&quot;1й уровень Эскалации&quot;,&quot;branch&quot;:&quot;1й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Смотреть на portal.rt.ru&quot;,&quot;branch&quot;:&quot;Смотреть на portal.rt.ru&quot;, &quot;disabled&quot;:&quot;open&quot;},
+											{&quot;name&quot;:&quot;2й уровень Эскалации&quot;,&quot;branch&quot;:&quot;2й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Шайхиева Анастасия Юрьевна&quot;,&quot;branch&quot;:&quot;Астраханский филиал&quot;},
+											{&quot;name&quot;:&quot;Мозговой Семён Александрович&quot;,&quot;branch&quot;:&quot;Волгоградский филиал&quot;},
+											{&quot;name&quot;:&quot;Чупанов Магомед-Расул Магомедович&quot;,&quot;branch&quot;:&quot;Дагестанский филиал&quot;},
+											{&quot;name&quot;:&quot;Хадзиева Фаина Абубакаровна&quot;,&quot;branch&quot;:&quot;Ингушский филиал&quot;},
+											{&quot;name&quot;:&quot;Хашева Светлана Владимировна&quot;,&quot;branch&quot;:&quot;Кабардино-Балкарский филиал&quot;},
+											{&quot;name&quot;:&quot;Ностаева Лилия Евгеньевна&quot;,&quot;branch&quot;:&quot;Калмыцкий филиал&quot;},
+											{&quot;name&quot;:&quot;Ланда Евгения Филиппевна; Федяев Геннадий Юрьевич&quot;,&quot;branch&quot;:&quot;Краснодарский филиал&quot;},
+											{&quot;name&quot;:&quot;Нефёдова Виктория Сергеевна; Алексенцев Валерий Александрович&quot;,&quot;branch&quot;:&quot;Крым, Новые территории (ЗО/ХО/ЛНР/ДНР)&quot;},
+											{&quot;name&quot;:&quot;Воробинский Андрей Иговевич; Березин Илья Сергеевич&quot;,&quot;branch&quot;:&quot;Ростовский филиал&quot;},
+											{&quot;name&quot;:&quot;Коробко Валерий Александрович&quot;,&quot;branch&quot;:&quot;Северо-Осетинский филиал&quot;},
+											{&quot;name&quot;:&quot;Ананьченко Алиса Олеговна; Фастовец Александр Сергеевич&quot;,&quot;branch&quot;:&quot;Ставропольский филиал&quot;},
+											{&quot;name&quot;:&quot;3й уровень Эскалации&quot;,&quot;branch&quot;:&quot;3й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Манджиев Владислав Евгеньевич;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в опорном регионе&quot;, &quot;disabled&quot;:&quot;copy&quot;},
+											{&quot;name&quot;:&quot;4й уровень Эскалации&quot;,&quot;branch&quot;:&quot;4й уровень Эскалации&quot;, &quot;disabled&quot;:&quot;disabled&quot;},
+											{&quot;name&quot;:&quot;Яньес Карраско Виталий Викторович; Захаренков Вадим Владимирович;&quot;,&quot;branch&quot;:&quot;Руководитель 3ЛТП по проектам в КЦ&quot;, &quot;disabled&quot;:&quot;copy&quot;}
+										]">МРФ Юг</option>							
+							</select>
+
+							<select id="branchSelect"> СЦ <option class="placeholderr" selected="" value="">&nbsp;&nbsp;&nbsp;&nbsp;СЦ</option>
+							</select>
+							<input id="copy_esc" type="button" value="Копировать текст">
+						
+						<!----КДН-->
+						<!----КДН Эскалации 1 Уровень-->
+						<textarea type="text" id="kdncentr1" class="hiddenmai">kdg-center@rt.ru;</textarea>
+						<textarea type="text" id="kdnsz1" class="hiddenmai">gsz.dr.skltpnttm@nw.rt.ru;</textarea>
+						<textarea type="text" id="kdnyg1" class="hiddenmai">kdn@south.rt.ru;</textarea>
+						<textarea type="text" id="kdnvolga1" class="hiddenmai">GPR_KDN_B2B@volga.rt.ru;</textarea>
+						<textarea type="text" id="kdnural1" class="hiddenmai">TB_B2B_DEZH@rt.ru;</textarea>
+						<textarea type="text" id="kdnsibir1" class="hiddenmai">support_kdn_b2b@sibir.rt.ru;</textarea>
+						<textarea type="text" id="kdndv1" class="hiddenmai">SKLTP_KK_MRF_DV@dv.rt.ru; aleksandr.dudko@dv.rt.ru; goncharukMS@dv.rt.ru;</textarea>
+						<!----КДН Эскалации 2 Уровень-->
+						<textarea type="text" id="kdncentr2" class="hiddenmai">sergey.yanshin@rt.ru;</textarea>
+						<textarea type="text" id="kdnsz2" class="hiddenmai">gsz.dr.2ltpskltp@nw.rt.ru; Dmitriy.Vlasyuk@nw.rt.ru; Dinara.Borisova@nw.rt.ru; Pavel.Siskin@nw.rt.ru; Mariya.Gruzdova@nw.rt.ru; A.Myagkostupova@nw.rt.ru; Anna.Simson@nw.rt.ru; Marina.Eremeeva@nw.rt.ru; Elena.Lyutenko@nw.rt.ru;</textarea>
+						<textarea type="text" id="kdnyg2" class="hiddenmai">Elena.Voroshilova@south.rt.ru; Maksim.Malyuk@south.rt.ru; Timofeeva.Viktoriya@south.rt.ru;</textarea>
+						<textarea type="text" id="kdnvolga2" class="hiddenmai">Dmitrij.Sorokin@volga.rt.ru;</textarea>
+						<textarea type="text" id="kdnural2" class="hiddenmai">rudnik-na@ural.rt.ru;</textarea>
+						<textarea type="text" id="kdnsibir2" class="hiddenmai">sergey.kostyaev@sibir.rt.ru; sergey.v.khudyakov@sibir.rt.ru; tatyana.n.krupenik@sibir.rt.ru;</textarea>
+						<textarea type="text" id="kdndv2" class="hiddenmai">yuferovaEA@dv.rt.ru;</textarea>
+						<!----КДН Эскалации 3 Уровень-->
+						<textarea type="text" id="kdncentr3" class="hiddenmai">Evgeniy_K_Zhavurov@center.rt.ru;</textarea>
+						<textarea type="text" id="kdnsz3" class="hiddenmai">Lyudmila.Malygaeva@nw.rt.ru;</textarea>
+						<textarea type="text" id="kdnyg3" class="hiddenmai">Kseniya.Stepnova@south.rt.ru;</textarea>
+						<textarea type="text" id="kdnvolga3" class="hiddenmai">belosludtsev-sv@ural.rt.ru;</textarea>
+						<textarea type="text" id="kdnural3" class="hiddenmai">kuznetsova-mv@ural.rt.ru;</textarea>
+						<textarea type="text" id="kdnsibir3" class="hiddenmai">Elena.P.Klimova@sibir.rt.ru;</textarea>
+						<textarea type="text" id="kdndv3" class="hiddenmai">terentyevasn@dv.rt.ru;</textarea>
+						<!----КДН Эскалации 4 Уровень-->
+						<textarea type="text" id="kdncentr4" class="hiddenmai"></textarea>
+						<textarea type="text" id="kdnsz4" class="hiddenmai">Evgeniy.Gulov@nw.rt.ru;</textarea>
+						<textarea type="text" id="kdnyg4" class="hiddenmai">Valeriy.Anferov@south.rt.ru;</textarea>
+						<textarea type="text" id="kdnvolga4" class="hiddenmai"></textarea>
+						<textarea type="text" id="kdnural4" class="hiddenmai"></textarea>
+						<textarea type="text" id="kdnsibir4" class="hiddenmai">KovalevaAA@dv.rt.ru;</textarea>
+						<textarea type="text" id="kdndv4" class="hiddenmai">KovalevaAA@dv.rt.ru;</textarea>
+						<!----NOC Мониторинг-->
+						<!----NOC Доступ Эскалации 1 Уровень-->
+						<textarea type="text" id="noccentr1" class="hiddenmai">noc.ipan.west@rt.ru;</textarea>
+						<textarea type="text" id="nocsz1" class="hiddenmai">noc.ipan.west@rt.ru;</textarea>
+						<textarea type="text" id="nocyg1" class="hiddenmai">noc.ipan.west@rt.ru;</textarea>
+						<textarea type="text" id="nocvolga1" class="hiddenmai">noc.ipan.west@rt.ru;</textarea>
+						<textarea type="text" id="nocural1" class="hiddenmai">noc.ipan.east@rt.ru;</textarea>
+						<textarea type="text" id="nocsibir1" class="hiddenmai">noc.ipan.east@rt.ru;</textarea>
+						<textarea type="text" id="nocdv1" class="hiddenmai">noc.ipan.east@rt.ru;</textarea>
+						<!----NOC Доступ Эскалации 2 Уровень-->
+						<textarea type="text" id="noccentr2" class="hiddenmai">Petr.Dzyuba@south.rt.ru;</textarea>
+						<textarea type="text" id="nocsz2" class="hiddenmai">Petr.Dzyuba@south.rt.ru;</textarea>
+						<textarea type="text" id="nocyg2" class="hiddenmai">Petr.Dzyuba@south.rt.ru;</textarea>
+						<textarea type="text" id="nocvolga2" class="hiddenmai">Petr.Dzyuba@south.rt.ru;</textarea>
+						<textarea type="text" id="nocural2" class="hiddenmai">tatyana.k.ryavkina@sibir.rt.ru;</textarea>
+						<textarea type="text" id="nocsibir2" class="hiddenmai">tatyana.k.ryavkina@sibir.rt.ru;</textarea>
+						<textarea type="text" id="nocdv2" class="hiddenmai">tatyana.k.ryavkina@sibir.rt.ru;</textarea>
+						<!----NOC Доступ Эскалации 3 Уровень-->
+						<textarea type="text" id="noccentr3" class="hiddenmai">PlatonovKV@south.rt.ru;</textarea>
+						<textarea type="text" id="nocsz3" class="hiddenmai">PlatonovKV@south.rt.ru;</textarea>
+						<textarea type="text" id="nocyg3" class="hiddenmai">PlatonovKV@south.rt.ru;</textarea>
+						<textarea type="text" id="nocvolga3" class="hiddenmai">PlatonovKV@south.rt.ru;</textarea>
+						<textarea type="text" id="nocural3" class="hiddenmai">PlatonovKV@south.rt.ru;</textarea>
+						<textarea type="text" id="nocsibir3" class="hiddenmai">PlatonovKV@south.rt.ru;</textarea>
+						<textarea type="text" id="nocdv3" class="hiddenmai">PlatonovKV@south.rt.ru;</textarea>
+						<!----NOC Доступ Эскалации 4 Уровень-->
+						<textarea type="text" id="noccentr4" class="hiddenmai">Sergey.Postnov@rt.ru;</textarea>
+						<textarea type="text" id="nocsz4" class="hiddenmai">Sergey.Postnov@rt.ru;</textarea>
+						<textarea type="text" id="nocyg4" class="hiddenmai">Sergey.Postnov@rt.ru;</textarea>
+						<textarea type="text" id="nocvolga4" class="hiddenmai">Sergey.Postnov@rt.ru;</textarea>
+						<textarea type="text" id="nocural4" class="hiddenmai">Sergey.Postnov@rt.ru;</textarea>
+						<textarea type="text" id="nocsibir4" class="hiddenmai">Sergey.Postnov@rt.ru;</textarea>
+						<textarea type="text" id="nocdv4" class="hiddenmai">Sergey.Postnov@rt.ru;</textarea>
+						<!----NOC Доступ Эскалации 5 Уровень-->
+						<textarea type="text" id="noccentr5" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="nocsz5" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="nocyg5" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="nocvolga5" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="nocural5" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="nocsibir5" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="nocdv5" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<!----NOC Доступ Эскалации 6 Уровень-->
+						<textarea type="text" id="noccentr6" class="hiddenmai">anna.a.safina@rt.ru;</textarea>
+						<textarea type="text" id="nocsz6" class="hiddenmai">anna.a.safina@rt.ru;</textarea>
+						<textarea type="text" id="nocyg6" class="hiddenmai">anna.a.safina@rt.ru;</textarea>
+						<textarea type="text" id="nocvolga6" class="hiddenmai">anna.a.safina@rt.ru;</textarea>
+						<textarea type="text" id="nocural6" class="hiddenmai">anna.a.safina@rt.ru;</textarea>
+						<textarea type="text" id="nocsibir6" class="hiddenmai">anna.a.safina@rt.ru;</textarea>
+						<textarea type="text" id="nocdv6" class="hiddenmai">anna.a.safina@rt.ru;</textarea>
+						<!----NOC Ядро Эскалации 1 Уровень-->
+						<textarea type="text" id="noccorecentr1" class="hiddenmai">noc.ipcore.west@rt.ru;</textarea>
+						<textarea type="text" id="noccoresz1" class="hiddenmai">noc.ipcore.west@rt.ru;</textarea>
+						<textarea type="text" id="noccoreyg1" class="hiddenmai">noc.ipcore.west@rt.ru;</textarea>
+						<textarea type="text" id="noccorevolga1" class="hiddenmai">noc.ipcore.west@rt.ru;</textarea>
+						<textarea type="text" id="noccoreural1" class="hiddenmai">noc.ipcore.east@rt.ru;</textarea>
+						<textarea type="text" id="noccoresibir1" class="hiddenmai">noc.ipcore.east@rt.ru;</textarea>
+						<textarea type="text" id="noccoredv1" class="hiddenmai">noc.ipcore.east@rt.ru;</textarea>
+						<!----NOC Ядро Эскалации 2 Уровень-->
+						<textarea type="text" id="noccorecentr2" class="hiddenmai">Anton.Lozovskiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoresz2" class="hiddenmai">Anton.Lozovskiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoreyg2" class="hiddenmai">Anton.Lozovskiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccorevolga2" class="hiddenmai">Anton.Lozovskiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoreural2" class="hiddenmai">tatyana.k.ryavkina@sibir.rt.ru;</textarea>
+						<textarea type="text" id="noccoresibir2" class="hiddenmai">tatyana.k.ryavkina@sibir.rt.ru;</textarea>
+						<textarea type="text" id="nocorecdv2" class="hiddenmai">	tatyana.k.ryavkina@sibir.rt.ru;</textarea>
+						<!----NOC Ядро Эскалации 3 Уровень-->
+						<textarea type="text" id="noccorecentr3" class="hiddenmai">Maksim.Vradiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoresz3" class="hiddenmai">Maksim.Vradiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoreyg3" class="hiddenmai">Maksim.Vradiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccorevolga3" class="hiddenmai">Maksim.Vradiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoreural3" class="hiddenmai">Maksim.Vradiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoresibir3" class="hiddenmai">Maksim.Vradiy@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoredv3" class="hiddenmai">Maksim.Vradiy@south.rt.ru;</textarea>
+						<!----NOC Ядро Эскалации 4 Уровень-->
+						<textarea type="text" id="noccorecentr4" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoresz4" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoreyg4" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="noccorevolga4" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoreural4" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoresibir4" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<textarea type="text" id="noccoredv4" class="hiddenmai">Yaroslav.Malygin@south.rt.ru;</textarea>
+						<!----ЦУМС-->
+						<!----ЦУМС Эскалации 1 Уровень-->
+						<textarea type="text" id="cumscentr1" class="hiddenmai">center.services@rt.ru;</textarea>
+						<textarea type="text" id="cumssz1" class="hiddenmai">gsz.dr.serv.corp.segm@nw.rt.ru;</textarea>
+						<textarea type="text" id="cumsyg1" class="hiddenmai">South_MRCUSS_Service@south.rt.ru;</textarea>
+						<textarea type="text" id="cumsvolga1" class="hiddenmai">volga.cums.services@rt.ru;</textarea>
+						<textarea type="text" id="cumsural1" class="hiddenmai">ural.cums.services@rt.ru;</textarea>
+						<textarea type="text" id="cumssibir1" class="hiddenmai">sib.adm.services-spd@rt.ru;</textarea>
+						<textarea type="text" id="cumsdv1" class="hiddenmai">guspd_hf@dv.rt.ru;</textarea>
+						<!----ЦУМС Эскалации 2 Уровень-->
+						<textarea type="text" id="cumscentr2" class="hiddenmai">Sergey.Khabarov@center.rt.ru; Grigoriy_Rybin@center.rt.ru;</textarea>
+						<textarea type="text" id="cumssz2" class="hiddenmai">Anton.Vityazev@nw.rt.ru;</textarea>
+						<textarea type="text" id="cumsyg2" class="hiddenmai">andrey.bondarchuk@SOUTH.RT.RU;</textarea>
+						<textarea type="text" id="cumsvolga2" class="hiddenmai">v.scherban@volga.rt.ru;</textarea>
+						<textarea type="text" id="cumsural2" class="hiddenmai">kochetkov-dyu@ural.rt.ru;</textarea>
+						<textarea type="text" id="cumssibir2" class="hiddenmai">Denis.P.Rud@sibir.rt.ru;</textarea>
+						<textarea type="text" id="cumsdv2" class="hiddenmai">AntokhinVA@dv.rt.ru;</textarea>
+						<!----ЦУМС Эскалации 3 Уровень-->
+						<textarea type="text" id="cumscentr3" class="hiddenmai">Anna_Kolesnikova@center.rt.ru;</textarea>
+						<textarea type="text" id="cumssz3" class="hiddenmai">valeriy.v.osipov@nw.rt.ru;</textarea>
+						<textarea type="text" id="cumsyg3" class="hiddenmai">Valeriy.V.Osipov@nw.rt.ru;</textarea>
+						<textarea type="text" id="cumsvolga3" class="hiddenmai">m.terentev@volga.rt.ru;</textarea>
+						<textarea type="text" id="cumsural3" class="hiddenmai">m.terentev@volga.rt.ru;</textarea>
+						<textarea type="text" id="cumssibir3" class="hiddenmai">Sergej.S.Shitov@sibir.rt.ru;</textarea>
+						<textarea type="text" id="cumsdv3" class="hiddenmai">Sergej.S.Shitov@sibir.rt.ru;</textarea>
+						<!----ЦУМС Эскалации 4 Уровень-->
+						<textarea type="text" id="cumscentr4" class="hiddenmai">Maksim.A.Smotrin@sibir.rt.ru;</textarea>
+						<textarea type="text" id="cumssz4" class="hiddenmai">Maksim.A.Smotrin@sibir.rt.ru;</textarea>
+						<textarea type="text" id="cumsyg4" class="hiddenmai">Maksim.A.Smotrin@sibir.rt.ru;</textarea>
+						<textarea type="text" id="cumsvolga4" class="hiddenmai">Maksim.A.Smotrin@sibir.rt.ru;</textarea>
+						<textarea type="text" id="cumsural4" class="hiddenmai">Maksim.A.Smotrin@sibir.rt.ru;</textarea>
+						<textarea type="text" id="cumssibir4" class="hiddenmai">Maksim.A.Smotrin@sibir.rt.ru;</textarea>
+						<textarea type="text" id="cumsdv4" class="hiddenmai">Maksim.A.Smotrin@sibir.rt.ru;</textarea>
+						<!----МиМО-->
+						<textarea type="text" id="mimo1" class="hiddenmai">spd.smena@RT.RU; b2b.smena@RT.RU;</textarea>
+						<textarea type="text" id="mimo2" class="hiddenmai"></textarea>
+						<textarea type="text" id="mimo3" class="hiddenmai">kdgmgute@rt.ru;</textarea>
+						<textarea type="text" id="mimo4" class="hiddenmai">Smena.GZP@RT.RU; Marina.Buravtsova@RT.RU;</textarea>
+						<textarea type="text" id="mimo5" class="hiddenmai">Oksana.Samokhina@rt.ru; Kristina.A.Zakharova@rt.ru; Kseniya.Bondarenko@rt.ru; Nadezhda.Zolotikhina@rt.ru;</textarea>
+						<textarea type="text" id="mimo6" class="hiddenmai">ustpms1@rt.ru;</textarea>
+						<textarea type="text" id="mimo7" class="hiddenmai">ustpms2@rt.ru;</textarea>
+						<textarea type="text" id="mimo8" class="hiddenmai">ustpms3@rt.ru;</textarea>
+						<textarea type="text" id="mimo9" class="hiddenmai">ustpms4@rt.ru;</textarea>
+						<textarea type="text" id="mimo10" class="hiddenmai">ustpms5@rt.ru;</textarea>
+						<textarea type="text" id="mimo11" class="hiddenmai">ustpms6@rt.ru;</textarea>
+						<textarea type="text" id="mimo12" class="hiddenmai">ustpms7@rt.ru;</textarea>
+						<textarea type="text" id="mimo13" class="hiddenmai">ustpms8@rt.ru;</textarea>
+						<textarea type="text" id="mimo14" class="hiddenmai">ustpms9@rt.ru;</textarea>
+						<textarea type="text" id="mimo15" class="hiddenmai">dl-scnm@rt.ru;</textarea>
+						<textarea type="text" id="mimo16" class="hiddenmai">guspd_mo@ip.center.rt.ru;</textarea>
+						<textarea type="text" id="mimo17" class="hiddenmai">ncc@mostelekom.net; noc@rosnet.ru;</textarea>
+						<textarea type="text" id="mimo18" class="hiddenmai">ospk.mmt@RT.RU;</textarea>
+						<textarea type="text" id="mimo19" class="hiddenmai">ospk_m7.mmt@RT.RU;</textarea>
+						<textarea type="text" id="mimo20" class="hiddenmai">spd@RT.RU; dispmo@rt.ru;</textarea>
+						<textarea type="text" id="mimo21" class="hiddenmai">spd.smena@RT.RU;</textarea>
+						<textarea type="text" id="mimo22" class="hiddenmai">csp.cuss.mimo@rt.ru;</textarea>
+						<textarea type="text" id="mimo23" class="hiddenmai">ce.guts.mimo@rt.ru;</textarea>
+						<div class="form-group">
+							<div class="textall" id="naan_text">МРФ</div>
+							<select class="form-control" id="naan" type="text" style="background-color: rgb(27, 27, 27); border: 1px solid rgb(81, 81, 81);">
+								<option value=" ">...</option>
+								<option>МРФ Центр</option>
+								<option>МРФ Северо-Запад</option>
+								<option>МРФ Юг</option>
+								<option>МРФ Волга</option>
+								<option>МРФ Урал</option>
+								<option>МРФ Сибирь</option>
+								<option>МРФ Дальний Восток</option>
+							</select>
+						</div>
+						<textarea id="Text_esc" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+					</section>
+				</div>
+				<!----КБ -->
+				<div class="tab">
+					<input type="radio" id="tab4" name="tab-group" class="myCheckbox">
+					<label for="tab4" class="tab-title3" id="tab-title-id">КБ</label>
+					<section class="tab-content">
+						
+							<p>
+								<input id="send_kb" type="button" value="КБ">
+							</p>
+							<p id="kbmanager2"></p>
+							<input id="zakazcl" autocomplete="off" type="text">
+							<input id="idcl" autocomplete="off" type="text">
+							<input id="iddogovor" autocomplete="off" type="text">
+							<input id="copy_kb" type="button" value="Копировать текст">
+						
+						<input type="checkbox" class="storage" name="checkBox" id="clickkb" checked="">
+						<div class="text" id="clickkbtext">Почты менеджеров:</div>
+						<div class="form-group">
+							<div class="textall" id="naan_text">МРФ</div>
+							<select class="form-control" id="naan2" type="text" style="background-color: rgb(27, 27, 27); border: 1px solid rgb(81, 81, 81);">
+								<option value=" ">...</option>
+								<option>МРФ Центр</option>
+								<option>МРФ Северо-Запад</option>
+								<option>МРФ Юг</option>
+								<option>МРФ Волга</option>
+								<option>МРФ Урал</option>
+								<option>МРФ Сибирь</option>
+								<option>МРФ Дальний Восток</option>
+							</select>
+						</div>
+						<textarea id="Text_kb" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></textarea>
+					</section>
+				</div>
+				<!----ПМ -->
+				<div class="tab">
+					<input type="radio" id="tab6" name="tab-group" class="myCheckbox">
+					<label for="tab6" class="tab-title3" id="tab-title-id">ПМ</label>
+					<section class="tab-content">
+						<button id="searchpmbtn" type="button" placeholedr="Поиск">Поиск по адресу</button>
+						
+						<input type="text" id="inputsearch" value="" autocomplete="off">
+						<input type="text" id="inputpmsearch" value="" autocomplete="off" disabled="">
+						<select class="form-control" id="naanpm" type="text" disabled="">
+							<option value=" ">...</option>
+							<option>Центр</option>
+							<option>Аргус</option>
+							<option>ДВ, Сибирь</option>
+						</select>
+						<button id="searchbtn" type="button" placeholedr="Поиск">Поиск по результатам</button>
+						
+						<div id="myProgress">
+							<div id="myBar"></div>
+						</div>
+						<div id="outputbt2" style="background: rgb(27, 27, 27); color: white; border: 1px solid rgb(81, 81, 81);"></div>
+					</section>
+				</div>
+				<!----Настройки -->
+				<div class="tab">
+					<input type="radio" id="tab5" name="tab-group" class="myCheckbox" title="Настройки">
+					<div id="tabset1">
+						<label for="tab5" class="tabset" id="tabsetset" style="font-size: 20px; color: #f0f0f000;" title="Настройки">!!!!!!</label>
+					</div>
+					<div id="tabset2" style="display: none;">
+						<img src="chrome-extension://bioihegjlfknjkjiecmffalfjmgdhddf/img/settingsblack.png" id="buttonset" title="Настройки" alt="">
+					</div>
+					<div id="tabset3" style="display: block;">
+						<img src="chrome-extension://bioihegjlfknjkjiecmffalfjmgdhddf/img/settingswhite.png" id="buttonset" title="Настройки" alt="">
+					</div>
+					<section class="tab-content">
+						<div class="form-group">
+							<div class="textall" id="mail-all-text">Кого добавлять в копию писем</div>
+							<select id="mailall" type="text" class="storage" style="background-color: rgb(27, 27, 27);">
+								<option value=""></option>
+								<option value="csc@rt.ru">Общая почта csc@rt.ru;</option>
+								<option value="" disabled="">КГЗ</option>
+								<option value="Oleg_G_Korshunov@rt.ru;">Коршунов Олег Геннадьевич</option>
+								<option value="Vladimir.Martemyanov@rt.ru;">Мартемьянов Владимир Дмитриевич</option>
+								<option value="Anton.A.Isaev@rt.ru;">Исаев Антон Александрович</option>
+								<option value="Aleksandr.A.Belyaev@rt.ru;">Беляев Александр Алексеевич</option>
+								<option value="nikita.bulgakov@rt.ru;">Булгаков Никита Сергеевич</option>
+								<option value="aleksandr.litvin@rt.ru;">Литвин Александр Романович</option>
+								<option value="igor.mikhaylin@rt.ru;">Михайлин Игорь Анатольевич</option>
+								<option value="daniil.r.granin@rt.ru;">Гранин Даниил Русланович</option>
+								<option value="Mikhail_S_Zakharov@center.rt.ru;">Захаров Михаил Сергеевич</option>
+								<option value="Aleksandr.Babaytsev@rt.ru;">Бабайцев Александр Александрович</option>
+								<option value="denis.levenkov@rt.ru;">Левенков Денис Вячеславович</option>
+								<option value="Konstantin.Chernykh@rt.ru;">Черных Константин Александрович</option>
+								<option value="yaroslav.donyukov@rt.ru;">Донюков Ярослав Олегович</option>
+								<option value="A.Gladkikh@rt.ru;">Гладких Алексей Валерьевич</option>
+								<option value="Vladislav.Drobyshev@rt.ru;">Дробышев Владислав Сергеевич</option>
+								<option value="Fedor.Goncharov@rt.ru;">Гончаров Федор Игоревич</option>
+								<option value="artem.novikov@rt.ru;">Новиков Артём Витальевич</option>
+								<option value="nikita.kozhevnikov@rt.ru;">Кожевников Никита Анатольевич</option>
+								<option value="ekaterina.kharchenko@rt.ru;">Харченко Екатерина Викторовна</option>
+								<option value="mariya.stepanischeva@rt.ru;">Степанищева Мария Андреевна</option>
+								<option value="" disabled="">ВТБ</option>
+								<option value="one_half_ltp_vtb@rt.ru;">1,5 ЛТП ВТБ</option>
+								<option value="" disabled="">Почта РФ</option>
+								<option value="pochta-noc@RT.RU;">Pochta-Noc</option>
+								<option value="Aleksey.Y.Andrianov@rt.ru;">Андрианов Алексей Юрьевич</option>
+								<option value="Evgeniy.V.Antonov@rt.ru;">Антонов Евгений Викторович</option>
+								<option value="Pavel.Babkin@rt.ru;">Бабкин Павел Юрьевич</option>
+								<option value="bogdanova.anna.d@rt.ru;">Богданова Анна Дмитриевна</option>
+								<option value="Aleksandra.Golovkova@rt.ru;">Головкова Александра Константиновна</option>
+								<option value="Vladimir_A_Gorynin@center.rt.ru;">Горынин Владимир Андреевич</option>
+								<option value="Aleksandr.A.Zotov@rt.ru;">Зотов Александр Александрович</option>
+								<option value="Andrey.Al.Kiselev@rt.ru;">Киселёв Андрей Александрович</option>
+								<option value="gleb.koscheev@rt.ru;">Кощеев Глеб Олегович</option>
+								<option value="Nazarev.Aleksey@rt.ru;">Назарьев Алексей Алексеевич</option>
+								<option value="Aleksey.Raschupkin@rt.ru;">Ращупкин Алексей Дмитриевич</option>
+								<option value="Yuliya.Repnikova@rt.ru;">Репникова Юлия Алексеевна</option>
+								<option value="Egor.Ryabokon@rt.ru;">Рябоконь Егор Вадимович</option>
+								<option value="Aleksey.Savvin@rt.ru;">Саввин Алексей Алексеевич</option>
+								<option value="pavel.r.smirnov@rt.ru;">Смирнов Павел Романович</option>
+								<option value="Oksana.N.Selezneva@rt.ru;">Селезнева Оксана Николаевна</option>
+								<option value="Nikita.Tenyaev@rt.ru;">Теняев Никита Андреевич</option>
+								<option value="roman.urmanov@rt.ru;">Урманов Роман Александрович</option>
+								<option value="Shevchenko.Mikhail@rt.ru;">Шевченко Михаил Сергеевич</option>
+								<option value="Yakushev.Mikhail@rt.ru;">Якушев Михаил Евгеньевич</option>
+								<option value="" disabled="">НК</option>
+								<option value="Aleksandr_A_Galchatnikov@center.rt.ru;">Галчатников Александр Александрович</option>
+								<option value="Pavel.P.Karpov@rt.ru;">Карпов Павел Павлович </option>
+								<option value="sergey.kitaev@rt.ru;">Китаев Сергей Вадимович</option>
+								<option value="lyudmila.kozlukova@rt.ru;">Козлукова Людмила Алексеевна </option>
+								<option value="kravchenko.lyudmila@rt.ru;">Кравченко Людмила Григорьевна</option>
+								<option value="vladislav.mazurantov@rt.ru;">Мазурантов Владислав Игоревич</option>
+								<option value="denis.meschanov@rt.ru;">Мещанов Денис Артурович</option>
+								<option value="mikhail.osoblivets@rt.ru;">Особливец Михаил Дмитриевич</option>
+								<option value="dmitriy.chertykovtse@rt.ru;">Чертыковцев Дмитрий Александрович</option>
+								<option value="ostroukhova.a@rt.ru;">Кольцова Анастасия Павловна</option>
+								<option value="Denis.Ambrosimov@rt.ru;">Абросимов Денис Васильевич</option>
+								<option value="Aleksandr.Maslyukov@rt.ru;">Маслюков Александр Александрович</option>
+								<option value="dmitriy.kaplenko@rt.ru;">Капленко Дмитрий Андреевич</option>
+								<option value="viryasov.andrey@rt.ru;">Вирясов Андрей Олегович</option>
+								<option value="nikita.kozin@rt.ru;">Козин Никита Владимирович</option>
+								<option value="nikita.chalov@rt.ru;">Чалов Никита Олегович</option>
+								<option value="Kirill.Ziborov@rt.ru;">Зиборов Кирилл Вячеславович</option>
+							</select>
+						</div>
+						<div class="form-group">
+							<div class="textall" id="mail-all-dop-text">Дополнительная копия</div>
+							<input id="mailalldop" type="text" class="storage" value="" placeholder="EMAIL" style="background-color: rgb(27, 27, 27);">
+						</div>
+						<div class="form-group">
+							<div class="textall" id="theme-text">Тема оформления</div>
+							<select id="theme" type="text" class="storage" style="background-color: rgb(27, 27, 27); width: 400px;">
+								<option value="Белая" selected="">Белая</option>
+								<option value="Темная">Темная</option>
+								<option value="Серая">Серая</option>
+								<option value="Оранжевая">Оранжевая</option>
+								<option value="Своя">Своя</option>
+							</select>
+							<input type="color" class="color" id="themeaccent" style="display: none;">
+							<select id="themeaccent2" type="text" class="storage" style="background-color: rgb(27, 27, 27); display: none;">
+							<option value="Светлый" selected="">Светлый</option>
+							<option value="Темный">Темный</option>
+							<option value="Черный">Черный</option>
+							<option value="Черный2">Черный2</option>
+							<option value="Инверсия">Инверсия</option>
+							</select>
+						</div>
+						<div style="position: absolute; width: 626px; top: 138px; border-radius: 6px; border: 2px solid #4e4e4e38; padding-left: 66px; left: 13px;"></div>
+						<div class="form-group">
+							<div class="textall" id="themebutton-text">Левая панель NTTM</div>
+							<select id="themebutton" type="text" class="storage" style="background-color: rgb(27, 27, 27);">
+								<option value="Стандартно">Стандартно</option>
+								<option value="Сверху" selected="">Сверху</option>
+							</select>
+						</div>
+						<div class="form-group">
+							<div class="textall" id="reloadpage-text">Таймер перезагрузки вкладок со списком инцидентов и заданий</div>
+							<select id="reloadpage" type="text" class="storage" style="background-color: rgb(27, 27, 27);">
+								<option value="100000000000" selected=""></option>
+								<option value="120000">2 мин.</option>
+								<option value="180000">3 мин.</option>
+								<option value="240000">4 мин.</option>
+								<option value="300000">5 мин.</option>
+								<option value="600000">10 мин.</option>
+								<option value="900000">15 мин.</option>
+							</select>
+						</div>
+						<div style="position: absolute; width: 626px; top: 348px; border-radius: 6px; border: 2px solid #4e4e4e38; padding-left: 66px; left: 13px;"></div>
+						<div class="form-group">
+							<div class="textall" id="interfacedata-text">Отображать информацию о интерфейсе на панели</div>
+							<input type="checkbox" class="storage" name="checkBox" id="interfacedata" checked="">
+						</div>
+						<div class="form-group">
+							<div class="textall" id="interfacedata-textall">Отображать информацию о интерфейсе в списках ТТ</div>
+							<input type="checkbox" class="storage" name="checkBox" id="interfacedataall">
+						</div>
+						<div id="setcheck" style="position: absolute; top: -151px; left: 0px;">
+							<div class="textall" id="thementtm-label">Скрывать значек расширения</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmlabel">
+							<div class="textall" id="thementtm-note">Заметки</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmnote" checked="">
+							<div class="textall" id="thementtm-calculator">Калькулятор времени</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmcalculator" checked="">
+							<div class="textall" id="thementtm-alltt">Открытие всех ТТ из списка</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmalltt" checked="">
+							<div class="textall" id="thementtm-ctrlenter">ESC переход и F2 меню c текстом</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmctrlenter" checked="">
+							<div class="textall" id="thementtm-title">Заголовки вкладок</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmtitle" checked="">
+							<div class="textall" id="thementtm-macip">Подсвечивать 
+							<label class="textall" id="markip" style="color: rgb(101, 136, 191);">✎IP<input type="color" id="ipcolor" style="opacity: 0; position: absolute; z-index: -1;" class="storage" value="#6588bf"></label> 
+							и 
+							<label class="textall" id="markmac" style="color: rgb(225, 161, 0);">✎MAC<input type="color" id="maccolor" style="opacity: 0; position: absolute; z-index: -1;" class="storage" value="#e1a100"></label> 
+							</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmmacip" checked="">
+							<div class="textall" id="thementtm-cep">Привязка к CEP</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmcep" checked="">
+							<div class="textall" id="monitor-cep">Информационные системы</div>
+							<input type="checkbox" class="storage" name="checkBox" id="monitor" checked="">
+							<div class="textall" id="info-data">Дополнительная информация</div>
+							<input type="checkbox" class="storage" name="checkBox" id="infodata" checked="">
+                                                        <div class="textall" id="login-data">Очистка от логинов</div>
+							<input type="checkbox" class="storage" name="checkBox" id="logindata" checked="">
+                                                        <div class="textall" id="shablon-data">Шаблон на выезд F8</div>
+							<input type="checkbox" class="storage" name="checkBox" id="shablondata" checked="">
+						</div>
+						<div style="position: absolute; width: 626px; top: 682px; border-radius: 6px; border: 2px solid #4e4e4e38; padding-left: 66px; left: 13px;"></div>
+						<div id="themevis" style="position: absolute; top: 247px;">
+							<div class="textall" id="thementtmlite-text">Доп. цвета</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmlite" checked="">
+							<div class="textall" id="thementtmline-text">Выделения в карточках</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtmline" checked="">
+							<label class="textall" id="markfiot" style="color: rgb(56, 136, 255);">✎Выделение <input type="color" id="colorfio" style="opacity: 0; position: absolute; z-index: -1;" class="storage" value="#3888ff">
+							</label>
+							<label class="textall" id="markfiot2" style="color: rgb(211, 47, 47);">✎Выделение <input type="color" id="colorfio2" style="opacity: 0; position: absolute; z-index: -1;" class="storage" value="#d32f2f">
+							</label>
+							<input id="dopfio" type="text" class="storage" value="" placeholder="Можно несколько через запятую" style="background-color: rgb(27, 27, 27);">
+							<input id="dopfio2" type="text" class="storage" value="Захаров, Чертыковцев, Галчатников, Гришин" placeholder="Можно несколько через запятую" style="background-color: rgb(27, 27, 27);">
+							<div class="textall" id="thementtm-text">Применить тему для NTTM</div>
+							<input type="checkbox" class="storage" name="checkBox" id="thementtm" checked="">
+							<select id="themeid" type="text" class="storage" style="background-color: rgb(27, 27, 27);">
+								<option value="Обычная" selected="">Обычная</option>
+								<option value="Обычная темная">Обычная темная</option>
+								<option value="Альтернативная">Альтернативная</option>
+								<option value="Альтернативная темная">Альтернативная темная</option>
+								<option value="Полу-черная">Полу-черная</option>
+                                                                <option value="Черная">Черная</option>
+								<option value="Зеленая">Зеленая</option>
+								<option value="Синяя">Синяя</option>
+								<option value="Черно-белая">Черно-белая</option>
+							</select>
+						</div>
+						<div class="counter-container">
+							<span style="margin-left: 72px; font-weight: bold; font-size: 16px;">Статистика</span>
+							<div class="counter">
+								<li>ОПМ:</li>
+								<span id="opmCounter">57</span>
+							</div>
+							<div class="counter">
+								<li>ВИ:</li>
+								<span id="viCounter">0</span>
+							</div>
+							<div class="counter">
+								<li>КДН:</li>
+								<span id="kdnCounter">0</span>
+							</div>
+							<div class="counter">
+								<li>Мониторинг доступ:</li>
+								<span id="accessMonitoringCounter">8</span>
+							</div>
+							<div class="counter">
+								<li>Мониторинг ядро:</li>
+								<span id="coreMonitoringCounter">0</span>
+							</div>
+							<div class="counter">
+								<li>ЦУМС:</li>
+								<span id="cumscCounter">1</span>
+							</div>
+							<div class="counter">
+								<li>КБ:</li>
+								<span id="kbCounter">1</span>
+							</div>
+						</div>
+						<button id="savereload">Сохранить настройки и перезагрузить страницы с NTTM</button>
+						<img src="chrome-extension://bioihegjlfknjkjiecmffalfjmgdhddf/img/icons/extension/48x48.jpeg" title="Здесь могла быть ваша реклама." style="position: absolute; right: 60px; top: 30px; width: 150px; box-shadow: 1px 7px 1px -2px rgba(0,0,0,.2), 2px 3px 2px 0 rgba(0,0,0,.14), 3px 3px 3px 0 rgb(0 0 0 / 35%);" alt="">
+						<div id="version" title="Вы знаете что такое чокопай? , Куржос Герман">Версия: 2.6<br>2026<br><a style="color: white; text-decoration: none;" href="https://t.me/IPuDDinGI" target="_blank">Куржос Герман</a></div>
+					</section>
+				</div>
+				<span id="refresh" title="Перезапросить все данные из ТТ" style="color: white;">↻</span>
+				<script src="chrome-extension://bioihegjlfknjkjiecmffalfjmgdhddf/js/popup.js"></script>
+	
+</div></div></body></html>
