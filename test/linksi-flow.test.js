@@ -1,0 +1,54 @@
+// Регрессия v2.36.0: макрос «Связать СИ» (F2 → «🔗 Привязать ГП/СИ → СЕР»):
+// выбирает «Результат» = «Связать СИ», ставит «+» в комментарий, читает номер аварии
+// из ЗНАЧЕНИЯ селекта (не плейсхолдера), шлёт связку в СЕР и открывает поиск CEP.
+// «ВЫПОЛНИТЬ» НЕ нажимает. Проверка по исходнику + стенд linksi-test.html.
+// Запуск: node test/linksi-flow.test.js
+const fs = require('fs');
+const path = require('path');
+const src = fs.readFileSync(path.join(__dirname, '..', 'content.js'), 'utf8');
+const stand = fs.readFileSync(path.join(__dirname, 'linksi-test.html'), 'utf8');
+const catalog = fs.readFileSync(path.join(__dirname, 'reference-catalog.js'), 'utf8');
+
+let passed = 0, failed = 0;
+const check = (name, cond) => { if (cond) passed++; else failed++; console.log((cond ? 'PASS' : 'FAIL') + ' — ' + name); };
+
+const start = src.indexOf('async function ttmMacroLinkGpSi');
+const end = src.indexOf('let ttmMacroMoOutageBusy');
+const body = src.slice(start, end);
+check('макрос существует', start !== -1 && end > start);
+
+// Шаги макроса
+check('номер ТТ берётся из URL карточки', body.includes('location.href.match(/;id=(\\d+)/)'));
+check('нужно открытое поле комментария (иначе предупреждение)', body.includes('ttmMacroFindCommentEditor()') && body.includes('прими задачу и повтори'));
+check('Результат = «Связать СИ» через общий надёжный выбор', body.includes("callsSelectMatOption(resultSelector, ['Связать СИ']"));
+check('селект результата ищется по обёртке result-group…rule-id-select-search', body.includes('[data-qa-id$="-rule-id-select-search"] mat-select'));
+check('«+» в пустой комментарий', body.includes("ttmMacroFillControl(editor, '+')"));
+check('номер аварии читается из значения (не плейсхолдер)', body.includes('.mat-select-value-text, .mat-mdc-select-value-text') && body.includes("if (acc && !/\\d/.test(acc)) acc = ''"));
+check('связка уходит в СЕР (serLinkFromTtm)', body.includes("action: 'serLinkFromTtm'"));
+check('после привязки открывается поиск CEP (cepSearchFromTtm)', body.includes("action: 'cepSearchFromTtm'"));
+check('без номера аварии CEP не открывается, есть предупреждение', body.includes('Номер аварии не определился'));
+check('«ВЫПОЛНИТЬ» макрос НЕ нажимает (нет кликов submit/complete)', !/submit-btn|complete-btn/.test(body.replace(/«ВЫПОЛНИТЬ»[^']*/g, '')) && !body.includes('.click()'));
+
+// Комментарий СЕР — из данных ТТМ (v2.36.0): организация/ЭП из блока данных, VIP/SLA из сайдбара
+check('сборщик данных ttmCollectSerCommentData существует', src.includes('function ttmCollectSerCommentData'));
+const colStart = src.indexOf('function ttmCollectSerCommentData');
+const colBody = src.slice(colStart, src.indexOf('async function ttmMacroLinkGpSi'));
+check('организация и ЭП — из .comment__text построчно (<p>)', colBody.includes('.comment__text') && colBody.includes("el.querySelectorAll('p')") && /Организация:\\s\*\(\[\^\\n\]\+\)/.test(colBody) && /ЭП:\\s\*\(Да\|Нет\)/i.test(colBody));
+check('запасной источник организации — блок «Клиент» сайдбара', colBody.includes('-sidebar-panel-client-block-link'));
+check('VIP — из «Категория клиента» (Стандарт → не VIP)', colBody.includes("sidebarVal('Категория клиента')") && /vip\|вип/i.test(colBody));
+check('SLA — «Осталось SLA», запас «Срок SLA»', colBody.includes("sidebarVal('Осталось SLA')") && colBody.includes("sidebarVal('Срок SLA')"));
+check('макрос шлёт реальные данные, а не хардкод', body.includes('type: serType, sla: serSla, ep: serEp, vip: serVip') && !body.includes("type: 'РВБ', sla: '', ep: true, vip: true"));
+check('ненайденные поля — прежние значения по умолчанию', body.includes("cd.type || 'РВБ'") && body.includes('cd.ep === null ? true : cd.ep') && body.includes('cd.vip === null ? true : cd.vip'));
+
+// Стенд
+check('стенд: карточка с обёртками результата и аварии (как в боевом)', stand.includes('result-group-0-rule-id-select-search') && stand.includes('result-group-0-acc-id-select-search'));
+check('стенд: блок данных comment__text (Организация/ЭП) и сайдбар (Категория клиента/Осталось SLA)', stand.includes('comment__text') && stand.includes('Организация:') && stand.includes('Категория клиента') && stand.includes('Осталось SLA'));
+check('стенд: управление данными (организация/ЭП/категория/SLA) и ожидаемый комментарий', stand.includes('id="d-org"') && stand.includes('id="d-ep"') && stand.includes('id="d-cat"') && stand.includes('id="d-sla"') && stand.includes('Ожидаемый комментарий СЕР'));
+check('стенд: опции «Связать СИ» и демо-аварии', stand.includes("'Связать СИ'") && stand.includes('62436486') && stand.includes('ПРМОН-67924920'));
+check('стенд: поле аварии появляется после выбора «Связать СИ»', stand.includes("val==='Связать СИ'?'':'none'"));
+check('стенд: панель проверки (результат, +, авария, ВЫПОЛНИТЬ не нажато)', stand.includes('Результат = «Связать СИ»') && stand.includes('«ВЫПОЛНИТЬ» НЕ нажато'));
+check('стенд: кнопки открытия карточки СЕР и поиска CEP', stand.includes('/ser-test.html#/event/') && stand.includes('/ser-test.html#/alarm/search'));
+check('стенд добавлен в хаб экранов', catalog.includes('linksi-test.html'));
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

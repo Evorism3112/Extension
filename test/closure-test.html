@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Закрытие / письмо — тестовый стенд</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 Roboto,"Segoe UI",Arial,sans-serif;background:#eef1f5;color:#2b3648}
+  header{background:#24344d;color:#fff;padding:10px 18px;font-weight:600;display:flex;gap:14px;align-items:center}
+  header .sub{font-weight:400;font-size:12px;color:#b9c4d4}
+  #view{max-width:860px;margin:18px auto;padding:0 16px}
+  .page-title{font-size:16px;font-weight:600;margin:6px 0 12px}
+  .task-card{background:#fff;border:1px solid #dfe4ea;border-radius:8px;margin:10px 0}
+  .incident-card{padding:14px 16px}
+  .task-top{display:flex;gap:12px;align-items:center;font-weight:600}
+  .task__type-name{color:#5a6478;font-weight:500}
+  .task-meta{font-size:12px;color:#8a94a6;margin:4px 0 10px}
+  quill-editor{display:block;border:1px solid #cfd5dd;border-radius:6px;margin:8px 0}
+  .ql-toolbar{font-size:11px;color:#8a94a6;border-bottom:1px solid #e6e9ee;padding:4px 8px}
+  .ql-editor{min-height:64px;padding:8px 10px;outline:none;font-size:13.5px}
+  .ql-editor.ql-blank:before{content:attr(data-placeholder);color:#aab2bd}
+  label{display:block;font-size:12px;color:#5a6478;margin:8px 0}
+  mat-select{display:block;border-bottom:1px solid #cfd5dd;padding:6px 2px;cursor:pointer;font-size:13.5px;background:#fff;min-width:260px}
+  .mat-select-placeholder{color:#aab2bd}
+  .mat-select-arrow{float:right;color:#8a94a6}
+  .cdk-overlay-pane{position:absolute;z-index:1000}
+  .mat-select-panel{background:#fff;border:1px solid #cfd5dd;border-radius:6px;box-shadow:0 8px 22px rgba(0,0,0,.18);max-height:260px;overflow-y:auto;min-width:260px}
+  .mat-select-search{padding:6px;border-bottom:1px solid #e6e9ee}
+  .mat-select-search input{width:100%;border:1px solid #cfd5dd;border-radius:4px;padding:4px 6px;font:13px Roboto,Arial}
+  mat-option{display:block;padding:7px 10px;font-size:13px;cursor:pointer}
+  mat-option:hover{background:#f2f4f7}
+  mat-option.mat-option-disabled{color:#aab2bd;cursor:default}
+  button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid #cfd5dd;background:#fff;padding:6px 12px}
+  button.primary{background:#24344d;color:#fff;border-color:#24344d;font-weight:600}
+  button:disabled{opacity:.5;cursor:default}
+  .attach-row{display:flex;gap:10px;align-items:center;margin:10px 0;font-size:13px}
+  mat-dialog-container{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:1100}
+  .dlg{background:#fff;border-radius:10px;padding:18px;width:400px;max-width:92vw}
+  .dlg h3{margin:0 0 8px;font-size:15px}
+  .dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+  .drop{border:2px dashed #cfd5dd;border-radius:8px;padding:18px;text-align:center;color:#8a94a6;font-size:13px;cursor:pointer;margin:8px 0}
+  .drop.drag{border-color:#24344d;background:#f2f4f7}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin:8px 0}
+  td,th{border:1px solid #e6e9ee;padding:6px 8px;text-align:left}
+  #stand{position:fixed;right:14px;top:60px;width:300px;background:#fff;border:1px solid #dfe4ea;border-radius:8px;padding:12px;font-size:12.5px;box-shadow:0 8px 22px rgba(0,0,0,.12);max-height:80vh;overflow-y:auto}
+  #stand h3{margin:0 0 8px;font-size:13px}
+  #stand .btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  #stand button{font-size:12px;padding:5px 8px}
+  #log{background:#f7f8fa;border:1px solid #e6e9ee;border-radius:6px;padding:6px 8px;font:11.5px/1.5 Consolas,monospace;max-height:220px;overflow-y:auto;white-space:pre-wrap}
+  .note{color:#8a94a6;font-size:11.5px;margin-top:8px}
+  .done{color:#2e7d32;font-weight:600;margin-top:8px}
+  @media(max-width:1200px){#stand{position:static;width:auto;margin:12px auto;max-width:860px}}
+</style>
+</head>
+<body>
+<header>Закрытие / письмо — тестовый стенд <span class="sub">проверка макросов расширения «Мониторинг ТТМ»</span></header>
+<div id="view"></div>
+<div id="stand">
+  <h3>Сценарии</h3>
+  <div class="btns">
+    <button id="go-closure">📞 Закрытие (телефон/почта)</button>
+    <button id="go-reg">📧 Регистрация по письму</button>
+    <button id="reset">↻ Сбросить</button>
+  </div>
+  <div class="note">
+    <b>Закрытие:</b> F2 → 1 «Закрытие заявки» → телефон+имя или вкладка «По почте» / брось .msg/.eml прямо в окно (режим «По почте» включится сам) → «Закрыть»: комментарий, «Результат», «Целевое подразделение», письмо, «ВЫПОЛНИТЬ» → «ДА» — всё само.<br><br>
+    <b>Регистрация:</b> «Добавить» → брось письмо в зону → галочки контактов сами (rt.ru пропускается) → «Сохранить» → колокольчики гаснут → «Сохранить и продолжить» (само или вручную) → куратор/канал E-mail/комментарий заполняются.<br><br>
+    Лог ниже показывает, что нажало расширение.
+  </div>
+  <h3 style="margin-top:10px">Лог</h3>
+  <div id="log"></div>
+</div>
+<div id="overlay-container" class="cdk-overlay-container"></div>
+<script>
+'use strict';
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function log(t){const n=document.getElementById('log');n.textContent+='['+new Date().toLocaleTimeString('ru-RU')+'] '+t+'\n';n.scrollTop=n.scrollHeight;}
+
+/* ---- Фейковый mat-select (как Angular Material: обёртка с data-qa-id, mat-select внутри) ---- */
+let openPanel=null;
+function closeSelectPanel(){if(openPanel){openPanel.pane.remove();openPanel=null;}}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSelectPanel();});
+document.addEventListener('click',e=>{if(openPanel&&!openPanel.pane.contains(e.target)&&!openPanel.trigger.contains(e.target))closeSelectPanel();},true);
+function createMatSelect({qa,options,value,placeholder,onSelect}){
+  const wrap=document.createElement('app-rt-mat-select-search');
+  wrap.className='rt-mat-select-search';
+  wrap.setAttribute('data-qa-id',qa);
+  const el=document.createElement('mat-select');
+  el.setAttribute('role','combobox');el.setAttribute('tabindex','0');
+  el.setAttribute('aria-owns','panel-'+qa);
+  el.className='mat-select';
+  wrap.appendChild(el);
+  let current=value||'';
+  function paint(){
+    el.innerHTML='<div class="mat-select-trigger"><div class="mat-select-value">'
+      +(current?'<span class="mat-select-value-text">'+esc(current)+'</span>':'<span class="mat-select-placeholder">'+esc(placeholder||'Выберите')+'</span>')
+      +'</div><div class="mat-select-arrow-wrapper"><div class="mat-select-arrow">▾</div></div></div>';
+  }
+  paint();
+  function open(){
+    closeSelectPanel();
+    const pane=document.createElement('div');pane.className='cdk-overlay-pane';
+    const r=el.getBoundingClientRect();
+    pane.style.left=Math.max(8,r.left)+'px';pane.style.top=(r.bottom+4)+'px';pane.style.width=Math.max(r.width,280)+'px';
+    const panel=document.createElement('div');panel.className='mat-select-panel';panel.id='panel-'+qa;
+    panel.innerHTML='<div class="mat-select-search"><input type="text" class="mat-select-search-input" placeholder="Поиск"></div><div class="opts"></div>';
+    const optsWrap=panel.querySelector('.opts');
+    function paintOptions(f){
+      const q=(f||'').toLowerCase();
+      const list=options.filter(o=>!q||o.toLowerCase().includes(q));
+      optsWrap.innerHTML=list.map(o=>'<mat-option role="option" class="mat-option" data-value="'+esc(o)+'"><span class="mat-option-text">'+esc(o)+'</span></mat-option>').join('')
+        ||'<mat-option class="mat-option mat-option-disabled"><span class="mat-option-text">Нет результатов</span></mat-option>';
+      optsWrap.querySelectorAll('mat-option[data-value]').forEach(op=>op.addEventListener('click',()=>{
+        current=op.getAttribute('data-value');paint();closeSelectPanel();
+        log('select «'+qa.split('-').slice(-3).join('-')+'» = '+current);
+        if(onSelect)onSelect(current);
+      }));
+    }
+    paintOptions('');
+    panel.querySelector('.mat-select-search-input').addEventListener('input',e=>paintOptions(e.target.value));
+    pane.appendChild(panel);
+    document.getElementById('overlay-container').appendChild(pane);
+    openPanel={pane,trigger:el};
+    panel.querySelector('.mat-select-search-input').focus();
+  }
+  el.addEventListener('click',open);
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
+  return {el,wrap,setValue(v){current=v||'';paint();},getValue(){return current;}};
+}
+
+/* ---- Сценарий 1: закрытие заявки (карточка с открытой формой) ---- */
+const CQ='ticket-24208416-tasks-0-0';
+function renderClosure(){
+  closeSelectPanel();
+  const v=document.getElementById('view');
+  v.innerHTML=`
+  <div class="page-title">Карточка ТТ 24208416 · принятое задание «Диагностика»</div>
+  <div class="task-card" data-qa-id="${CQ}">
+    <div class="incident-card" data-qa-id="${CQ}-card">
+      <div class="task-top"><span class="task__task-number">24208416-01-01</span><span class="task__type-name" data-qa-id="${CQ}-header-type-name">Диагностика</span></div>
+      <div class="task-meta">Принято · Панченко Евгений Иванович · НТП KEY3К</div>
+      <quill-editor data-qa-id="${CQ}-comment-input"><div class="ql-toolbar">Комментарий (мок quill)</div><div class="ql-editor ql-blank" contenteditable="true" data-placeholder="Комментарий"></div></quill-editor>
+      <label>Результат<span id="res-slot"></span></label>
+      <label id="unit-wrap" style="display:none">Целевое подразделение<span id="unit-slot"></span></label>
+      <div class="attach-row">
+        <button type="button" data-qa-id="${CQ}-attach-file-btn" id="clip">📎 Прикрепить</button>
+        <input type="file" id="card-file" multiple style="display:none">
+        <span id="file-name"></span>
+        <button type="button" id="upload-btn" style="display:none">Загрузить</button>
+      </div>
+      <button type="button" class="primary" data-qa-id="${CQ}-submit-btn" id="submit-btn">ВЫПОЛНИТЬ</button>
+      <div class="done" id="done-mark" style="display:none">✅ Задание выполнено (мок)</div>
+    </div>
+  </div>`;
+  const unitSel=createMatSelect({qa:CQ+'-result-group-0-target-unit-id-select-search',options:['NOC Мониторинг СПД Запад','Архив'],value:'NOC Мониторинг СПД Запад'});
+  document.getElementById('unit-slot').appendChild(unitSel.wrap);
+  const resSel=createMatSelect({qa:CQ+'-result-group-0-rule-id-select-search',placeholder:'Результат',
+    options:['Решение инцидента подтверждено предст. клиента','Требуется ожидание','Требуется проверка ОП','Клиент не отвечает'],
+    onSelect:val=>{
+      // ТТМ подставляет «Целевое подразделение» не сразу — эмулируем задержку
+      setTimeout(()=>{const w=document.getElementById('unit-wrap');if(w)w.style.display='';log('«Целевое подразделение» подставилось (мок)');},400);
+    }});
+  document.getElementById('res-slot').appendChild(resSel.wrap);
+
+  const fileInput=document.getElementById('card-file');
+  const uploadBtn=document.getElementById('upload-btn');
+  fileInput.addEventListener('change',()=>{
+    if(!fileInput.files.length)return;
+    document.getElementById('file-name').textContent='📎 '+Array.from(fileInput.files).map(f=>f.name).join(', ');
+    uploadBtn.style.display='';uploadBtn.disabled=false;
+    log('файл в поле: '+Array.from(fileInput.files).map(f=>f.name).join(', '));
+  });
+  document.getElementById('clip').addEventListener('click',()=>{fileInput.style.display='';fileInput.click();});
+  uploadBtn.addEventListener('click',()=>{
+    log('«Загрузить» нажата — загружаю (мок)…');
+    uploadBtn.disabled=true;
+    setTimeout(()=>{uploadBtn.style.display='none';log('✅ файл загружен (кнопка загрузки исчезла)');},500);
+  });
+  document.getElementById('submit-btn').addEventListener('click',()=>{
+    log('«ВЫПОЛНИТЬ» нажата — окно подтверждения');
+    const d=document.createElement('mat-dialog-container');
+    d.setAttribute('role','dialog');
+    d.innerHTML='<div class="dlg"><h3>Подтверждение</h3><p>Выполнить задание?</p><div class="row"><button type="button" id="dlg-no">НЕТ</button><button type="button" class="primary" data-qa-id="confirm-dialog-accept-btn" id="dlg-yes">ДА</button></div></div>';
+    document.body.appendChild(d);
+    d.querySelector('#dlg-no').addEventListener('click',()=>{d.remove();log('подтверждение отменено');});
+    d.querySelector('#dlg-yes').addEventListener('click',()=>{
+      d.remove();
+      const sb=document.getElementById('submit-btn');if(sb)sb.disabled=true;
+      const dm=document.getElementById('done-mark');if(dm)dm.style.display='';
+      log('✅ «ДА» нажато — задание выполнено (мок)');
+    });
+  });
+  log('сценарий «Закрытие» готов: F2 → 1, либо брось письмо в окно макроса');
+}
+
+/* ---- Сценарий 2: регистрация по письму (контакты → галочки → как почту) ---- */
+const LETTER_EMAILS=['1Line.NOC@x5.ru','top.support@rt.ru','DIS.NOC.INS@x5.ru'];
+let regStep=1,contactRows=[];
+function renderReg(){
+  closeSelectPanel();
+  const v=document.getElementById('view');
+  if(regStep===1){
+    v.innerHTML=`
+    <div class="page-title">Создание ТТ 24208416 · шаг «Контактная информация»</div>
+    <mat-card style="display:block;background:#fff;border:1px solid #dfe4ea;border-radius:8px;padding:14px 16px">
+      <button type="button" data-qa-id="ticket-contacts-add-contact-btn" id="add-contact">Добавить</button>
+      <table id="contacts-table"><tbody></tbody></table>
+      <div style="margin-top:10px"><button type="button" class="primary" data-qa-id="save-and-next-btn" id="next-btn">СОХРАНИТЬ И ПРОДОЛЖИТЬ</button></div>
+      <div class="note">Брось .msg/.eml на страницу — текст письма запомнится для комментария; или «Добавить» → письмо в зону → галочки контактов.</div>
+    </mat-card>`;
+    const tbody=document.querySelector('#contacts-table tbody');
+    contactRows.forEach((c,i)=>{
+      const tr=document.createElement('tr');
+      tr.innerHTML='<td data-qa-id="ticket-contacts-contact-'+i+'-email">'+esc(c.email)+'</td>'
+        +'<td><button type="button" data-qa-id="ticket-contacts-subscribe-contact-'+i+'" title="Уведомления"><mat-icon class="mat-icon material-icons-outlined">'+(c.off?'notifications_off':'notifications_active')+'</mat-icon></button></td>';
+      tr.querySelector('button').addEventListener('click',()=>{
+        c.off=!c.off;
+        tr.querySelector('mat-icon').textContent=c.off?'notifications_off':'notifications_active';
+        log('колокольчик '+c.email+' → '+(c.off?'перечёркнут':'включён'));
+      });
+      tbody.appendChild(tr);
+    });
+    document.getElementById('add-contact').addEventListener('click',openContactModal);
+    document.getElementById('next-btn').addEventListener('click',()=>{
+      log('«Сохранить и продолжить» нажата — следующий шаг через 0.5 с (мок)');
+      setTimeout(()=>{regStep=2;renderReg();},500);
+    });
+  }else{
+    v.innerHTML=`
+    <div class="page-title">Создание ТТ 24208416 · шаг «Завершение регистрации»</div>
+    <mat-card style="display:block;background:#fff;border:1px solid #dfe4ea;border-radius:8px;padding:14px 16px">
+      <label>Подразделение куратора<span id="r-unit"></span></label>
+      <label>Куратор<span id="r-cur"></span></label>
+      <label>Канал обращения<span id="r-ch"></span></label>
+      <label>Комментарий</label>
+      <quill-editor data-qa-id="petition-reason-close-comment-input"><div class="ql-toolbar">Комментарий (мок quill)</div><div class="ql-editor ql-blank" contenteditable="true" data-placeholder="Комментарий"></div></quill-editor>
+      <button type="button" class="primary" data-qa-id="complete-btn" id="reg-btn">ЗАРЕГИСТРИРОВАТЬ</button>
+    </mat-card>`;
+    document.getElementById('r-unit').appendChild(createMatSelect({qa:'ticket-curator-curator-unit-id-select-search',placeholder:'Подразделение',options:['НТП КЕУЗК','НТП KEY3К','Другое подразделение']}).wrap);
+    document.getElementById('r-cur').appendChild(createMatSelect({qa:'ticket-curator-curator-id-select-search',placeholder:'Куратор',options:['Панченко Евгений Иванович','Иванов Иван Иванович']}).wrap);
+    document.getElementById('r-ch').appendChild(createMatSelect({qa:'petition-reason-delivery-type-select-select-search',placeholder:'Канал',options:['Телефон','E-mail','Личный кабинет']}).wrap);
+    document.getElementById('reg-btn').addEventListener('click',()=>log('✅ «ЗАРЕГИСТРИРОВАТЬ» нажата (мок)'));
+    log('шаг «Завершение регистрации» отрисован — расширение должно заполнить куратора/канал/комментарий');
+  }
+}
+function openContactModal(){
+  const old=document.getElementById('contact-modal');if(old)old.remove();
+  const d=document.createElement('mat-dialog-container');
+  d.id='contact-modal';d.setAttribute('role','dialog');
+  d.innerHTML='<div class="dlg"><h3>Создание контакта</h3>'
+    +'<div class="drop" id="c-drop">Перетащите письмо (.msg/.eml) сюда или нажмите для выбора</div>'
+    +'<input type="file" id="c-file" style="display:none">'
+    +'<div id="c-table-wrap" style="display:none"><b>Выбрать из письма</b><table><tbody>'
+    +LETTER_EMAILS.map((e,i)=>'<tr><td data-qa-id="ticket-contact-from-file-email-cell-'+i+'">'+esc(e)+'</td><td><input type="checkbox" data-qa-id="select-row-'+i+'-checkbox"></td></tr>').join('')
+    +'</tbody></table></div>'
+    +'<div class="row"><button type="button" id="c-cancel">Отмена</button><button type="button" class="primary" data-qa-id="contact-actionsave-btn" id="c-save">Сохранить</button></div></div>';
+  document.body.appendChild(d);
+  const drop=d.querySelector('#c-drop'),file=d.querySelector('#c-file');
+  const showTable=()=>setTimeout(()=>{const w=d.querySelector('#c-table-wrap');if(w)w.style.display='';log('таблица «Выбрать из письма» появилась');},300);
+  drop.addEventListener('click',()=>file.click());
+  file.addEventListener('change',()=>{if(file.files.length)showTable();});
+  ['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('drag');}));
+  drop.addEventListener('dragleave',()=>drop.classList.remove('drag'));
+  drop.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();drop.classList.remove('drag');if(e.dataTransfer&&e.dataTransfer.files.length)showTable();});
+  d.querySelector('#c-cancel').addEventListener('click',()=>d.remove());
+  d.querySelector('#c-save').addEventListener('click',()=>{
+    const checked=Array.from(d.querySelectorAll('#c-table-wrap input[type="checkbox"]')).map((c,i)=>c.checked?LETTER_EMAILS[i]:null).filter(Boolean);
+    checked.forEach(e=>{if(!contactRows.some(c=>c.email===e))contactRows.push({email:e,off:false});});
+    d.remove();
+    log('«Сохранить» контакта нажата — добавлены: '+(checked.join(', ')||'никто'));
+    renderReg();
+  });
+  log('открыто «Создание контакта»');
+}
+
+/* ---- Роутинг и панель ---- */
+function route(){return /createticket/i.test(location.hash)?'reg':'closure';}
+function render(){if(route()==='reg')renderReg();else renderClosure();}
+window.addEventListener('hashchange',()=>{regStep=1;render();});
+document.getElementById('go-closure').addEventListener('click',()=>{location.hash='#/tickets/editticket;id=24208416;type=1;taskId=900001?tab=tasks';regStep=1;render();});
+document.getElementById('go-reg').addEventListener('click',()=>{location.hash='#/tickets/createticket;id=24208416';regStep=1;contactRows=[];render();});
+document.getElementById('reset').addEventListener('click',()=>{regStep=1;contactRows=[];document.getElementById('log').textContent='';render();});
+if(!location.hash)location.hash='#/tickets/editticket;id=24208416;type=1;taskId=900001?tab=tasks';
+render();
+</script>
+</body>
+</html>

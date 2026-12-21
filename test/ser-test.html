@@ -181,9 +181,57 @@ let tabActive='general';
 let viewMode='grid';
 
 // ---- Роутинг ----
-function route(){const h=location.hash||'#/search';const m=h.match(/^#\/event\/([^?]+)(?:\?(.*))?$/);return m?{view:'event',id:decodeURIComponent(m[1]),query:m[2]||''}:{view:'search'};}
+function route(){const h=location.hash||'#/search';if(/^#\/alarm\/search/.test(h))return{view:'alarm'};const m=h.match(/^#\/event\/([^?]+)(?:\?(.*))?$/);return m?{view:'event',id:decodeURIComponent(m[1]),query:m[2]||''}:{view:'search'};}
 function go(h){location.hash=h;}
 window.addEventListener('hashchange',render);
+
+// ---- Поиск аварии CEP (#/alarm/search, как боевой «СЕР список») ----
+// Номера/подписи демо-аварий: поиск сравнивает и с номером, и с подписью (ПРМОН-…),
+// хвост «, теги» после запятой в демо-матчинге игнорируется (как и в боевом CEP — теги уточняют запрос)
+const ALARM_NUMS = {'33bd8399-e454-4d0f-849f-a9367d6a820b':'62436486','1dcbae76-40e9-4773-a2b0-d13cfbe37019':'ПРМОН-67924920'};
+let alarmQuery='',alarmResults=null,alarmLoading=false;
+function alarmNorm(s){return String(s||'').toLowerCase().replace(/\s+/g,'').replace(/^прмон-/,'');}
+function doAlarmSearch(){
+  const core=alarmQuery.split(',')[0].trim();
+  if(!core){alarmResults=[];alarmLoading=false;render();return;}
+  alarmLoading=true;alarmResults=null;render();
+  setTimeout(()=>{
+    const q=alarmNorm(core);
+    alarmResults=Object.keys(EVENTS).filter(id=>{
+      const e=EVENTS[id];const num=ALARM_NUMS[id]||'';
+      return alarmNorm(e.tt).includes(q)||q.includes(alarmNorm(e.tt))||alarmNorm(num).includes(q)||q.includes(alarmNorm(num));
+    });
+    alarmLoading=false;render();
+  },500);
+}
+function renderAlarmSearch(){
+  const sb=document.getElementById('ser-standbar');if(sb)sb.remove();
+  document.getElementById('side').style.display='none';
+  const m=document.getElementById('main');
+  let html='<div class="searchwrap" style="margin-top:60px"><h2>Поиск аварии (CEP)</h2>'
+    +'<div class="srow">'
+    +'<div class="inp"><input type="text" id="aq" class="MuiInput-input MuiInputBase-input" placeholder="например ПРМОН-586372, TG:534585" value="'+esc(alarmQuery)+'"></div>'
+    +'<div class="ext"><div class="lab">Внешняя система</div><select id="aext"><option selected>TTM</option><option>СОВА</option></select></div>'
+    +'<button class="go" id="ago" title="Искать">'+I.search+'</button>'
+    +'</div>';
+  if(alarmLoading){
+    html+='<div class="found"><p style="color:#5a6478;font-size:13.5px">Загружаю информацию по событию '+esc(alarmQuery.split(',')[0].trim())+'...</p></div>';
+  }else if(alarmResults!==null){
+    html+='<div class="found"><h3>Вот что удалось найти</h3>';
+    if(!alarmResults.length)html+='<div class="empty">Ничего не найдено. Попробуйте другой номер или подпись.</div>';
+    alarmResults.forEach(id=>{const e=EVENTS[id];
+      html+='<div class="res" data-open="'+id+'"><span class="flame">'+I.flame+'</span><div class="t"><div class="name">'+esc(e.title)+' · '+esc(ALARM_NUMS[id]||e.tt)+'</div><div class="uuid">'+id+'</div></div><button class="extlink" data-open="'+id+'" title="Открыть событие">'+I.ext+'</button></div>';});
+    html+='</div>';
+  }
+  html+='</div>';
+  m.innerHTML=html;
+  const q=m.querySelector('#aq');
+  q.addEventListener('input',()=>{alarmQuery=q.value;});
+  q.addEventListener('keydown',e=>{if(e.key==='Enter')doAlarmSearch();});
+  m.querySelector('#ago').addEventListener('click',doAlarmSearch);
+  m.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();go('#/event/'+b.dataset.open);}));
+  if(alarmResults===null&&!alarmLoading)q.focus();
+}
 
 // ---- Поиск ----
 function doSearch(){
@@ -355,13 +403,13 @@ function renderEvent(id){
   }
 }
 
-function render(){const r=route();if(r.view==='event')renderEvent(r.id);else renderSearch();}
+function render(){const r=route();if(r.view==='event')renderEvent(r.id);else if(r.view==='alarm')renderAlarmSearch();else renderSearch();}
 
 // ---- Левая рейка ----
 document.getElementById('rail-bell').innerHTML=I.bell;
 document.getElementById('rail-warn').innerHTML=I.warn;
 document.getElementById('rail-bell').addEventListener('click',()=>toast('Уведомления: нет новых (мок)'));
-document.getElementById('rail-warn').addEventListener('click',()=>toast('Аварии: 1 активная (П6) (мок)'));
+document.getElementById('rail-warn').addEventListener('click',()=>go('#/alarm/search'));
 
 if(!location.hash)location.hash='#/search';
 render();

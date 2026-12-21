@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Связать СИ → СЕР + CEP — тестовый стенд</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 Roboto,"Segoe UI",Arial,sans-serif;background:#eef1f5;color:#2b3648}
+  header{background:#24344d;color:#fff;padding:10px 18px;font-weight:600;display:flex;gap:14px;align-items:center}
+  header .sub{font-weight:400;font-size:12px;color:#b9c4d4}
+  #view{max-width:860px;margin:18px auto;padding:0 16px}
+  .page-title{font-size:16px;font-weight:600;margin:6px 0 12px}
+  .task-card{background:#fff;border:1px solid #dfe4ea;border-radius:8px;margin:10px 0}
+  .incident-card{padding:14px 16px}
+  .task-top{display:flex;gap:12px;align-items:center;font-weight:600}
+  .task__type-name{color:#5a6478;font-weight:500}
+  .task-meta{font-size:12px;color:#8a94a6;margin:4px 0 10px}
+  quill-editor{display:block;border:1px solid #cfd5dd;border-radius:6px;margin:8px 0}
+  .ql-toolbar{font-size:11px;color:#8a94a6;border-bottom:1px solid #e6e9ee;padding:4px 8px}
+  .ql-editor{min-height:54px;padding:8px 10px;outline:none;font-size:13.5px}
+  label{display:block;font-size:12px;color:#5a6478;margin:8px 0}
+  mat-select{display:block;border-bottom:1px solid #cfd5dd;padding:6px 2px;cursor:pointer;font-size:13.5px;background:#fff;min-width:260px}
+  .mat-select-placeholder{color:#aab2bd}
+  .mat-select-arrow{float:right;color:#8a94a6}
+  .cdk-overlay-pane{position:absolute;z-index:1000}
+  .mat-select-panel{background:#fff;border:1px solid #cfd5dd;border-radius:6px;box-shadow:0 8px 22px rgba(0,0,0,.18);max-height:260px;overflow-y:auto;min-width:260px}
+  .mat-select-search{padding:6px;border-bottom:1px solid #e6e9ee}
+  .mat-select-search input{width:100%;border:1px solid #cfd5dd;border-radius:4px;padding:4px 6px;font:13px Roboto,Arial}
+  mat-option{display:block;padding:7px 10px;font-size:13px;cursor:pointer}
+  mat-option:hover{background:#f2f4f7}
+  mat-option.mat-option-disabled{color:#aab2bd;cursor:default}
+  button{font:inherit;cursor:pointer;border-radius:6px;border:1px solid #cfd5dd;background:#fff;padding:6px 12px}
+  button.primary{background:#24344d;color:#fff;border-color:#24344d;font-weight:600}
+  button:disabled{opacity:.5;cursor:default}
+  #stand{position:fixed;right:14px;top:60px;width:320px;background:#fff;border:1px solid #dfe4ea;border-radius:8px;padding:12px;font-size:12.5px;box-shadow:0 8px 22px rgba(0,0,0,.12);max-height:84vh;overflow-y:auto}
+  #stand h3{margin:0 0 8px;font-size:13px}
+  #stand .btns{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+  #stand button{font-size:12px;padding:5px 8px}
+  .note{color:#8a94a6;font-size:11.5px;margin-top:8px}
+  #check{border:1px solid #e6e9ee;border-radius:6px;padding:8px;font-size:12px;background:#f7f8fa}
+  #check .row{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+  #check .ok{color:#2e7d32;font-weight:600}
+  #check .bad{color:#c62828;font-weight:600}
+  #check .wait{color:#8a94a6}
+  #log{background:#f7f8fa;border:1px solid #e6e9ee;border-radius:6px;padding:6px 8px;font:11.5px/1.5 Consolas,monospace;max-height:180px;overflow-y:auto;white-space:pre-wrap;margin-top:8px}
+  @media(max-width:1240px){#stand{position:static;width:auto;margin:12px auto;max-width:860px}}
+</style>
+</head>
+<body>
+<header>Связать СИ → СЕР + CEP — тестовый стенд <span class="sub">проверка макроса F2 → «🔗 Привязать ГП/СИ → СЕР»</span></header>
+<div id="view"></div>
+<div id="stand">
+  <h3>Порядок проверки</h3>
+  <div class="note" style="margin-top:0">
+    1. Открой карточку СЕР (кнопка ниже) — она нужна макросу для комментария.<br>
+    2. В карточке выбери «Номер аварии» (или оставь — макрос прочитает выбранное).<br>
+    3. F2 → «🔗 Привязать ГП/СИ → СЕР».<br>
+    4. Макрос сам: «Результат» = «Связать СИ», «+» в комментарий, номер аварии → СЕР
+    (комментарий + «Клиентский инцидент» + ТТ) и откроет поиск CEP с номером аварии.<br>
+    5. «ВЫПОЛНИТЬ» макрос НЕ нажимает — проверь ниже.
+  </div>
+  <div class="btns" style="margin-top:8px">
+    <button id="open-ser">🗂 Открыть карточку СЕР</button>
+    <button id="open-cep">🔎 Открыть поиск CEP</button>
+    <button id="reset">↻ Сбросить</button>
+  </div>
+  <h3>Данные ТТМ для комментария СЕР</h3>
+  <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:8px">
+    <label style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0">Организация <input id="d-org" value="РВБ" style="width:150px;border:1px solid #cfd5dd;border-radius:4px;padding:3px 6px;font:12px Roboto,Arial"></label>
+    <label style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0">ЭП <select id="d-ep" style="width:150px;border:1px solid #cfd5dd;border-radius:4px;padding:3px 6px;font:12px Roboto,Arial"><option>Да</option><option>Нет</option></select></label>
+    <label style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0">Категория клиента <select id="d-cat" style="width:150px;border:1px solid #cfd5dd;border-radius:4px;padding:3px 6px;font:12px Roboto,Arial"><option>Стандарт</option><option>VIP</option></select></label>
+    <label style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:0">Осталось SLA <input id="d-sla" value="23 ч. 32 мин." style="width:150px;border:1px solid #cfd5dd;border-radius:4px;padding:3px 6px;font:12px Roboto,Arial"></label>
+  </div>
+  <h3>Проверка результата</h3>
+  <div id="check"></div>
+  <div id="log"></div>
+</div>
+<div id="overlay-container" class="cdk-overlay-container"></div>
+<script>
+'use strict';
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function log(t){const n=document.getElementById('log');n.textContent+='['+new Date().toLocaleTimeString('ru-RU')+'] '+t+'\n';n.scrollTop=n.scrollHeight;}
+
+/* ---- Фейковый mat-select (как Angular Material: обёртка с data-qa-id, mat-select внутри) ---- */
+let openPanel=null;
+function closeSelectPanel(){if(openPanel){openPanel.pane.remove();openPanel=null;}}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSelectPanel();});
+document.addEventListener('click',e=>{if(openPanel&&!openPanel.pane.contains(e.target)&&!openPanel.trigger.contains(e.target))closeSelectPanel();},true);
+function createMatSelect({qa,options,value,placeholder,onSelect}){
+  const wrap=document.createElement('app-rt-mat-select-search');
+  wrap.className='rt-mat-select-search';
+  wrap.setAttribute('data-qa-id',qa);
+  const el=document.createElement('mat-select');
+  el.setAttribute('role','combobox');el.setAttribute('tabindex','0');
+  el.setAttribute('aria-owns','panel-'+qa);
+  el.className='mat-select';
+  wrap.appendChild(el);
+  let current=value||'';
+  function paint(){
+    el.innerHTML='<div class="mat-select-trigger"><div class="mat-select-value">'
+      +(current?'<span class="mat-select-value-text">'+esc(current)+'</span>':'<span class="mat-select-placeholder">'+esc(placeholder||'Выберите')+'</span>')
+      +'</div><div class="mat-select-arrow-wrapper"><div class="mat-select-arrow">▾</div></div></div>';
+  }
+  paint();
+  function open(){
+    closeSelectPanel();
+    const pane=document.createElement('div');pane.className='cdk-overlay-pane';
+    const r=el.getBoundingClientRect();
+    pane.style.left=Math.max(8,r.left)+'px';pane.style.top=(r.bottom+4)+'px';pane.style.width=Math.max(r.width,280)+'px';
+    const panel=document.createElement('div');panel.className='mat-select-panel';panel.id='panel-'+qa;
+    panel.innerHTML='<div class="mat-select-search"><input type="text" class="mat-select-search-input" placeholder="Поиск"></div><div class="opts"></div>';
+    const optsWrap=panel.querySelector('.opts');
+    function paintOptions(f){
+      const q=(f||'').toLowerCase();
+      const list=options.filter(o=>!q||o.toLowerCase().includes(q));
+      optsWrap.innerHTML=list.map(o=>'<mat-option role="option" class="mat-option" data-value="'+esc(o)+'"><span class="mat-option-text">'+esc(o)+'</span></mat-option>').join('')
+        ||'<mat-option class="mat-option mat-option-disabled"><span class="mat-option-text">Нет результатов</span></mat-option>';
+      optsWrap.querySelectorAll('mat-option[data-value]').forEach(op=>op.addEventListener('click',()=>{
+        current=op.getAttribute('data-value');paint();closeSelectPanel();
+        log('select «'+qa.split('-').slice(-3).join('-')+'» = '+current);
+        if(onSelect)onSelect(current);
+      }));
+    }
+    paintOptions('');
+    panel.querySelector('.mat-select-search-input').addEventListener('input',e=>paintOptions(e.target.value));
+    pane.appendChild(panel);
+    document.getElementById('overlay-container').appendChild(pane);
+    openPanel={pane,trigger:el};
+    panel.querySelector('.mat-select-search-input').focus();
+  }
+  el.addEventListener('click',open);
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open();}});
+  return {el,wrap,setValue(v){current=v||'';paint();},getValue(){return current;}};
+}
+
+/* ---- Карточка ТТМ с открытой формой принятого задания ---- */
+const CQ='ticket-24208416-tasks-0-0';
+const AVARIAS=['62436486','ПРМОН-67924920'];
+let submitPressed=false,resSel=null,accSel=null;
+function render(){
+  closeSelectPanel();
+  submitPressed=false;
+  const v=document.getElementById('view');
+  v.innerHTML=`
+  <div class="page-title">Карточка ТТ 24208416 · принятое задание «Диагностика»</div>
+  <div class="task-card" style="padding:12px 16px">
+    <div style="font-size:12px;color:#8a94a6;margin-bottom:4px">Данные регистрации (вкладка «Об инциденте», div.comment__text)</div>
+    <div class="comment__text" style="font-size:13px">
+      <p style="margin:2px 0">Интернет</p>
+      <p style="margin:2px 0">1. Кто обратился: Ирина</p>
+      <p style="margin:2px 0">2. Категория: Интернет</p>
+      <p style="margin:2px 0">3. Суть проблемы: Нет интернета</p>
+      <p style="margin:2px 0">4. Организация: <span id="d-org-v">РВБ</span></p>
+      <p style="margin:2px 0">5. Адрес предоставления услуги: Москва щёлковское шосе 87</p>
+      <p style="margin:2px 0">8. Контактный номер: 9654657409 - Данил</p>
+      <p style="margin:2px 0">9. График работы: 8-20</p>
+      <p style="margin:2px 0">10. ЭП: <span id="d-ep-v">Да</span></p>
+      <p style="margin:2px 0">11. Перезагрузка оборудования: Да</p>
+    </div>
+  </div>
+  <div class="task-card" style="padding:12px 16px">
+    <div style="font-size:12px;color:#8a94a6;margin-bottom:4px">Сайдбар «Информация» (mat-list-item)</div>
+    <mat-list class="mat-list mat-list-base">
+      <mat-list-item class="mat-list-item" style="display:block;padding:3px 0"><span class="mat-list-text"><small class="mat-line" style="display:block;font-size:11.5px;color:#9aa1ab">Категория клиента</small><p class="mat-line vip-color-1" id="d-cat-v" style="margin:1px 0;font-size:13.5px">Стандарт</p></span></mat-list-item>
+      <mat-list-item class="mat-list-item" style="display:block;padding:3px 0"><span class="mat-list-text"><small class="mat-line" style="display:block;font-size:11.5px;color:#9aa1ab">Осталось SLA</small><p class="mat-line ticket-sla green" style="margin:1px 0;font-size:13.5px"><span id="d-sla-v">23 ч. 32 мин.</span></p></span></mat-list-item>
+      <mat-list-item class="mat-list-item" style="display:block;padding:3px 0"><span class="mat-list-text"><small class="mat-line" style="display:block;font-size:11.5px;color:#9aa1ab">Срок SLA</small><p class="mat-line" style="margin:1px 0;font-size:13.5px"><span>22.12.2026 13:03</span></p></span></mat-list-item>
+    </mat-list>
+  </div>
+  <div class="task-card" data-qa-id="${CQ}">
+    <div class="incident-card" data-qa-id="${CQ}-card">
+      <div class="task-top"><span class="task__task-number">24208416-01-01</span><span class="task__type-name" data-qa-id="${CQ}-header-type-name">Диагностика</span></div>
+      <div class="task-meta">Принято · Панченко Евгений Иванович · НТП KEY3К</div>
+      <quill-editor data-qa-id="${CQ}-comment-input"><div class="ql-toolbar">Комментарий (мок quill)</div><div class="ql-editor ql-blank" contenteditable="true"></div></quill-editor>
+      <label>Результат<span id="res-slot"></span></label>
+      <label id="acc-wrap" style="display:none">Номер аварии (ГП/СИ)<span id="acc-slot"></span></label>
+      <div style="margin-top:12px"><button type="button" class="primary" data-qa-id="${CQ}-submit-btn" id="submit-btn">ВЫПОЛНИТЬ</button></div>
+    </div>
+  </div>`;
+  resSel=createMatSelect({qa:CQ+'-result-group-0-rule-id-select-search',placeholder:'Результат',
+    options:['Связать СИ','Требуется ожидание','Требуется проверка ОП','Клиент не отвечает'],
+    onSelect:val=>{
+      const w=document.getElementById('acc-wrap');
+      if(w)w.style.display=val==='Связать СИ'?'':'none';
+    }});
+  document.getElementById('res-slot').appendChild(resSel.wrap);
+  accSel=createMatSelect({qa:CQ+'-result-group-0-acc-id-select-search',placeholder:'Номер аварии (ГП/СИ)',options:AVARIAS});
+  document.getElementById('acc-slot').appendChild(accSel.wrap);
+  document.getElementById('submit-btn').addEventListener('click',()=>{
+    submitPressed=true;
+    log('⚠️ «ВЫПОЛНИТЬ» нажата — макрос НЕ должен этого делать!');
+  });
+  log('стенд готов: открой карточку СЕР, выбери аварию, F2 → «🔗 Привязать ГП/СИ → СЕР»');
+}
+
+/* ---- Панель проверки: живо показывает, что сделал макрос ---- */
+function valOf(sel){
+  const el=document.querySelector(sel);
+  if(!el)return '';
+  const v=el.querySelector('.mat-select-value-text');
+  return v?v.textContent.trim():'';
+}
+function renderCheck(){
+  const res=valOf('[data-qa-id="'+CQ+'-result-group-0-rule-id-select-search"] mat-select');
+  const acc=valOf('[data-qa-id="'+CQ+'-result-group-0-acc-id-select-search"] mat-select');
+  const ed=document.querySelector('[data-qa-id="'+CQ+'-comment-input"] .ql-editor');
+  const comment=(ed?ed.textContent:'').trim();
+  const rows=[
+    ['Результат = «Связать СИ»', res==='Связать СИ', res||'пусто'],
+    ['Комментарий «+»', comment==='+', comment||'пусто'],
+    ['Номер аварии выбран', !!acc, acc||'пусто'],
+    ['«ВЫПОЛНИТЬ» НЕ нажато', !submitPressed, submitPressed?'НАЖАТА!':'не нажата']
+  ];
+  // ожидаемый комментарий СЕР из текущих данных ТТМ (формат ser.js buildComment)
+  const org=(document.getElementById('d-org').value||'').trim()||'РВБ';
+  const ep=document.getElementById('d-ep').value==='Да';
+  const vip=/vip/i.test(document.getElementById('d-cat').value);
+  const sla=(document.getElementById('d-sla').value||'').trim();
+  const expected='ТТ 24208416 // '+org+' '+(ep?'//ЭП есть':'')+(vip?'// VIP':'')+'//Требуется решение СИ//SLA '+sla;
+  document.getElementById('check').innerHTML=rows.map(([name,ok,val])=>
+    '<div class="row"><span>'+esc(name)+'</span><span class="'+(ok?'ok':'wait')+'">'+(ok?'✓':'…')+'</span></div>'
+    +'<div class="row" style="color:#8a94a6;font-size:11px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:230px">'+esc(val)+'</span></div>'
+  ).join('')
+    +'<div class="row" style="margin-top:6px"><span>Ожидаемый комментарий СЕР:</span></div>'
+    +'<div style="color:#2b3648;font-size:11px;word-break:break-word">'+esc(expected)+'</div>';
+}
+setInterval(renderCheck,500);
+
+/* ---- Управление данными ТТМ (организация/ЭП/категория/SLA) ---- */
+[['d-org','d-org-v'],['d-ep','d-ep-v'],['d-cat','d-cat-v'],['d-sla','d-sla-v']].forEach(([inp,out])=>{
+  const i=document.getElementById(inp);
+  const apply=()=>{const o=document.getElementById(out);if(o)o.textContent=i.value;log('данные ТТМ: '+inp.replace('d-','')+' = '+i.value);};
+  i.addEventListener('input',apply);
+  i.addEventListener('change',apply);
+});
+function syncDataSpans(){
+  [['d-org','d-org-v'],['d-ep','d-ep-v'],['d-cat','d-cat-v'],['d-sla','d-sla-v']].forEach(([inp,out])=>{
+    const o=document.getElementById(out);if(o)o.textContent=document.getElementById(inp).value;
+  });
+}
+
+/* ---- Кнопки стенда ---- */
+document.getElementById('open-ser').addEventListener('click',()=>{
+  window.open('/ser-test.html#/event/33bd8399-e454-4d0f-849f-a9367d6a820b','_blank');
+  log('открыта карточка СЕР (в новой вкладке)');
+});
+document.getElementById('open-cep').addEventListener('click',()=>{
+  window.open('/ser-test.html#/alarm/search','_blank');
+  log('открыт поиск CEP (в новой вкладке)');
+});
+document.getElementById('reset').addEventListener('click',()=>{document.getElementById('log').textContent='';render();syncDataSpans();});
+if(!location.hash)location.hash='#/tickets/editticket;id=24208416;type=1;taskId=900001?tab=tasks';
+render();
+renderCheck();
+</script>
+</body>
+</html>

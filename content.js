@@ -38,6 +38,8 @@ const DEFAULT_FEATURE_FLAGS = {
   soundAlerts: true,          // Звуковые сигналы оповещений
   browserNotifications: true, // Системные всплывающие уведомления браузера
   toolbarButtons: true,       // Встроенные кнопки расширения в тулбаре ТТМ
+  edgeLauncher: true,         // Выезжающий язычок 📞/🔔/⚙ у правого края экрана (не зависит от шапки ТТМ)
+  cepAutoSearch: true,        // После привязки аварии открывать CEP и искать аварию по номеру/подписи
   closeOnOutsideClick: true   // Сворачивать панели при клике вне окна
 };
 
@@ -88,7 +90,8 @@ const FEATURE_ITEMS_META = [
       { key: 'callsIssueSuggest', title: 'Подсказка категории из сути', desc: 'По тексту «Сути проблемы» подсвечивает подходящую категорию и предлагает «Тип обращения» — клик по подсказке применяет категорию' },
       { key: 'callsVipBadge', title: 'VIP-бейдж в звонках', desc: 'Если введённый ТТ помечен VIP в журнале мониторинга — золотой бейдж в шапке панели «Звонки»' },
       { key: 'regIssueAuto', title: 'Причина обращения из звонка', desc: 'На регистрации ТТ сама ставит Тип услуги, Вид услуги и Тип обращения по категории и «Сути проблемы» — только в пустые поля' },
-      { key: 'addrAutoFill', title: 'Автозаполнение после адреса', desc: 'Как только на создании ТТ (Интернет) появился адрес — сама заполняет технологию «Оптика», интерфейс «GigabitEthernet», единицы «Кб/с», тип канала «Основной», скорость / CE / PE — прочерк (тот же макрос, что F2 → «Форма тикета»)' }
+      { key: 'addrAutoFill', title: 'Автозаполнение после адреса', desc: 'Как только на создании ТТ (Интернет) появился адрес — сама заполняет технологию «Оптика», интерфейс «GigabitEthernet», единицы «Кб/с», тип канала «Основной», скорость / CE / PE — прочерк (тот же макрос, что F2 → «Форма тикета»)' },
+      { key: 'cepAutoSearch', title: 'CEP после привязки аварии', desc: 'После «Связать СИ» открывает поиск CEP и ищет аварию по номеру и подписи (префиксы подписи и теги, дописываемые к номеру, — в ⚙ → «CEP — поиск аварии»)' }
     ]
   },
   {
@@ -97,7 +100,8 @@ const FEATURE_ITEMS_META = [
       { key: 'soundAlerts', title: 'Звуковые оповещения', desc: 'Звуковой сигнал при появлении новых событий и просрочек' },
       { key: 'browserNotifications', title: 'Всплывающие уведомления', desc: 'Системные пуш-уведомления браузера поверх окон' },
       { key: 'closeOnOutsideClick', title: 'Закрывать панели кликом мимо', desc: 'Сворачивать открытые панели уведомлений и звонков при клике по странице ТТМ' },
-      { key: 'toolbarButtons', title: 'Кнопки 🔔/📞/⭐ в тулбаре ТТМ', desc: 'Показывать колокольчик, звонок, звёздочку и mute в шапке ТТМ (кнопка ⚙️ остаётся)' }
+      { key: 'toolbarButtons', title: 'Кнопки 🔔/📞/⭐ в тулбаре ТТМ', desc: 'Показывать колокольчик, звонок, звёздочку и mute в шапке ТТМ (кнопка ⚙️ остаётся)' },
+      { key: 'edgeLauncher', title: 'Выезжающий язычок у края экрана', desc: '📞/🔔/⚙ у края экрана: наведи — выедет, наведи на кнопку — откроется панель, клик — закрепить открытой. Язычок перетаскивается вверх/вниз и к другому краю (двойной клик — сброс). Работает, даже если после обновления сайта кнопок в шапке нет' }
     ]
   }
 ];
@@ -108,6 +112,11 @@ function applyFeatureFlags(raw) {
     document.querySelectorAll('.ttm-toolbar-bell-btn, .ttm-toolbar-call-btn, .ttm-fav-toolbar-btn, .ttm-mute-toolbar-btn, #plugin-interface-container').forEach(el => el.remove());
   } else if (typeof refreshToolbarButtons === 'function') {
     refreshToolbarButtons();
+  }
+  if (!FEATURE_FLAGS.edgeLauncher) {
+    document.getElementById('ttm-edge-launcher')?.remove();
+  } else if (typeof ensureEdgeLauncher === 'function') {
+    ensureEdgeLauncher();
   }
   syncFeatureTogglesUI();
   if (typeof callsApplyLayout === 'function') callsApplyLayout();
@@ -3131,6 +3140,17 @@ async function ttmWaitNoOpenPanels(ms = 2500) {
   }
 }
 
+// После обновления сайта пункты списка могут быть как старыми mat-option, так и
+// MDC-вариантом mat-mdc-option — ищем оба, иначе «в поиске ищет, но не выбирает»
+const TTM_OPTION_SEL = 'mat-option, mat-mdc-option';
+function ttmOptionUsable(o) {
+  return !o.classList.contains('mat-option-disabled')
+    && !o.classList.contains('mat-mdc-option-disabled')
+    && !o.classList.contains('mdc-list-item--disabled')
+    && o.getAttribute('aria-disabled') !== 'true'
+    && !/нет результатов|не найден|no entries/i.test(o.textContent || '');
+}
+
 function ttmPickOption(options, wanted) {
   const w = wanted.map(ttmNorm).filter(Boolean);
   const items = options.map(o => ({ el: o, text: ttmNorm(ttmTextNoIcons(o)) }));
@@ -3171,7 +3191,7 @@ async function ttmSelectMatOption(selector, { match, search, label, timeout = 60
   trigger.click();
   let panel = await ttmMacroWaitFor(() => ttmSelectPanelFor(trigger), 1200);
   // пункты в панели дорисовываются следом за самой панелью
-  if (panel) await ttmMacroWaitFor(() => panel.querySelector('mat-option') ? true : null, 400);
+  if (panel) await ttmMacroWaitFor(() => panel.querySelector(TTM_OPTION_SEL) ? true : null, 400);
   if (!panel) {
     // некоторые mat-select открываются только с клавиатуры
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
@@ -3183,9 +3203,7 @@ async function ttmSelectMatOption(selector, { match, search, label, timeout = 60
   const pane = panel.closest('.cdk-overlay-pane') || panel;
   // Нужный пункт уже виден в открывшемся списке (точное совпадение или «начинается с») —
   // не печатаем поиск и не ждём, пока список отфильтруется на сервере
-  const usableOptions = () => Array.from(panel.querySelectorAll('mat-option'))
-    .filter(o => !o.classList.contains('mat-option-disabled') && o.getAttribute('aria-disabled') !== 'true'
-      && !/нет результатов|не найден|no entries/i.test(o.textContent || ''));
+  const usableOptions = () => Array.from(panel.querySelectorAll(TTM_OPTION_SEL)).filter(ttmOptionUsable);
   let direct = null;
   {
     const items = usableOptions().map(o => ({ el: o, text: ttmNorm(ttmTextNoIcons(o)) }));
@@ -3209,18 +3227,17 @@ async function ttmSelectMatOption(selector, { match, search, label, timeout = 60
   const found = direct || await ttmMacroWaitFor(() => {
     if (!document.contains(panel)) return null;
     // список честно ответил «Нет результатов» и держит это 1,5 с — дальше ждать бессмысленно
-    const noRes = Array.from(panel.querySelectorAll('mat-option')).some(o => /нет результатов|не найден|no entries/i.test(o.textContent || ''));
+    const noRes = Array.from(panel.querySelectorAll(TTM_OPTION_SEL)).some(o => /нет результатов|не найден|no entries/i.test(o.textContent || ''));
     if (noRes) { noResultsSince = noResultsSince || Date.now(); if (Date.now() - noResultsSince > 900) { gaveUp = true; return true; } }
     else noResultsSince = 0;
-    lastOptions = Array.from(panel.querySelectorAll('mat-option'))
-      .filter(o => !o.classList.contains('mat-option-disabled') && o.getAttribute('aria-disabled') !== 'true'
-        && !/нет результатов|не найден|no entries/i.test(o.textContent || ''));
+    lastOptions = Array.from(panel.querySelectorAll(TTM_OPTION_SEL)).filter(ttmOptionUsable);
     const r = ttmPickOption(lastOptions, wanted);
     return r.pick ? r : null;
   }, timeout);
 
   if (!found || gaveUp) {
     const seen = lastOptions.slice(0, 5).map(o => ttmTextNoIcons(o).replace(/\s+/g, ' ').trim());
+    console.warn('[TTM Select] Не нашёл пункт', wanted, '| панель:', panel.className, '| видел:', seen);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
     trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
     await ttmWaitNoOpenPanels(1500);
@@ -3229,7 +3246,9 @@ async function ttmSelectMatOption(selector, { match, search, label, timeout = 60
 
   const pickedText = ttmTextNoIcons(found.pick.el).replace(/\s+/g, ' ').trim();
   const pickedNorm = ttmNorm(pickedText);
-  found.pick.el.click();
+  const optionEl = found.pick.el;
+  console.log('[TTM Select] Пункт найден:', pickedText, '| тег:', optionEl.tagName.toLowerCase());
+  optionEl.click();
 
   // значение должно реально встать в поле. Сравниваем гибко: поле может показывать название
   // короче/длиннее пункта списка (обрезка, «(НТП KEY3K)» и т.п.)
@@ -3239,14 +3258,38 @@ async function ttmSelectMatOption(selector, { match, search, label, timeout = 60
     const a = cur.slice(0, 20), b = pickedNorm.slice(0, 20);
     return cur === pickedNorm || cur.includes(b) || pickedNorm.includes(a);
   };
-  const applied = await ttmMacroWaitFor(() => sameValue() ? true : null, 4000);
+  let applied = await ttmMacroWaitFor(() => sameValue() ? true : null, 900);
+  if (!applied && document.contains(optionEl)) {
+    // после обновления сайта одиночный .click() по пункту может не срабатывать —
+    // пробуем полную последовательность «как настоящая мышь» по пункту и его тексту
+    console.log('[TTM Select] Клик не применился, пробую mousedown/mouseup/click');
+    const fireMouse = (el) => {
+      for (const type of ['mousedown', 'mouseup', 'click']) {
+        el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+      }
+    };
+    fireMouse(optionEl);
+    const textEl = optionEl.querySelector('.mat-option-text, .mdc-list-item__primary-text, .mat-mdc-option-text');
+    if (textEl) fireMouse(textEl);
+    applied = await ttmMacroWaitFor(() => sameValue() ? true : null, 1200);
+  }
+  if (!applied && document.contains(optionEl)) {
+    // клавиатурный запас: Enter по пункту (всплывает до обработчика списка)
+    console.log('[TTM Select] Мышь не помогла, пробую Enter по пункту');
+    if (optionEl.focus) optionEl.focus();
+    optionEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    applied = await ttmMacroWaitFor(() => sameValue() ? true : null, 1200);
+  }
   if (applied) {
     ttmClosingPanels.add(panel);
     await ttmMacroWaitFor(() => document.contains(panel) ? null : true, 150); // короткий шанс закрыться
   } else {
     await ttmWaitNoOpenPanels(1500);
   }
-  if (!applied) return { ok: false, reason: 'notapplied', value: pickedText };
+  if (!applied) {
+    console.warn('[TTM Select] Значение не встало после клика/мыши/Enter:', pickedText, '| поле показывает:', currentValue());
+    return { ok: false, reason: 'notapplied', value: pickedText };
+  }
   return { ok: true, value: pickedText, ambiguous: found.all.length > 1 ? found.all.length : 0 };
 }
 
@@ -4013,6 +4056,7 @@ function createSettingsPanel() {
         <div class="ttm-ff-group" id="ttm-sp-curator"></div>
         <div class="ttm-ff-group" id="ttm-sp-departure"></div>
         <div class="ttm-ff-group" id="ttm-sp-monitoring"></div>
+        <div class="ttm-ff-group" id="ttm-sp-cep"></div>
         <div class="ttm-ff-group"><div class="ttm-ff-group-title">⌨️ Горячие клавиши</div><div id="ttm-sp-hotkeys"></div></div>
         <div id="ttm-sp-features"></div>
       </div>
@@ -4213,7 +4257,54 @@ function createSettingsPanel() {
 
   renderFeatureTogglesInto(document.getElementById('ttm-sp-features'));
   ttmRenderHotkeySettings(document.getElementById('ttm-sp-hotkeys'));
+  ttmRenderCepSettings(document.getElementById('ttm-sp-cep'));
   return panel;
+}
+
+// Блок настроек CEP: URL поиска, теги (дописываются к номеру через запятую, как в
+// примере CEP «ПРМОН-586372, TG:534585») и префиксы подписи (подпись бывает и просто номером)
+function ttmRenderCepSettings(container) {
+  if (!container) return;
+  chrome.storage.local.get({ cepSearchUrl: '', cepTags: '', cepPrefixes: 'ПРМОН-' }, (cfg) => {
+    const escAttr = (s) => String(s || '').replace(/"/g, '&quot;');
+    const inpStyle = 'background:rgba(24,27,32,0.85);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:6px 8px;color:#f8fafc;font-size:12px;width:100%;';
+    container.innerHTML = `
+      <div class="ttm-ff-group-title">🔎 CEP — поиск аварии после привязки</div>
+      <div style="display:flex;flex-direction:column;gap:8px;padding:2px 4px;">
+        <div style="display:flex;flex-direction:column;gap:3px;">
+          <span style="font-size:10px;color:#94a3b8;">URL поиска CEP (пусто = по умолчанию)</span>
+          <input type="text" id="ttm-cep-url" value="${escAttr(cfg.cepSearchUrl)}" placeholder="https://10.144.198.132/cep/prod/#/alarm/search" style="${inpStyle}">
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px;">
+          <span style="font-size:10px;color:#94a3b8;">Теги — дописываются к номеру через запятую (можно несколько)</span>
+          <input type="text" id="ttm-cep-tags" value="${escAttr(cfg.cepTags)}" placeholder="например TG:534585, РСПД" style="${inpStyle}">
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px;">
+          <span style="font-size:10px;color:#94a3b8;">Префиксы подписи через запятую (подпись бывает и просто номером)</span>
+          <input type="text" id="ttm-cep-prefixes" value="${escAttr(cfg.cepPrefixes)}" placeholder="ПРМОН-" style="${inpStyle}">
+        </div>
+        <div style="font-size:10.5px;color:#94a3b8;line-height:1.45;">После «Связать СИ» расширение открывает CEP и ищет аварию: сначала просто номер, затем номер с префиксами подписи; к каждому варианту дописываются теги («номер, теги»). Поиск перебирает варианты, пока не найдёт.</div>
+        <div id="ttm-cep-status" style="font-size:10.5px;color:#7cbf95;min-height:13px;"></div>
+      </div>
+    `;
+    let cepTimer = null;
+    const saveCepCfg = () => {
+      clearTimeout(cepTimer);
+      cepTimer = setTimeout(() => {
+        chrome.storage.local.set({
+          cepSearchUrl: (document.getElementById('ttm-cep-url').value || '').trim(),
+          cepTags: (document.getElementById('ttm-cep-tags').value || '').trim(),
+          cepPrefixes: (document.getElementById('ttm-cep-prefixes').value || '').trim()
+        }, () => {
+          const st = document.getElementById('ttm-cep-status');
+          if (st) { st.textContent = '✅ Сохранено'; setTimeout(() => { st.textContent = ''; }, 1500); }
+        });
+      }, 400);
+    };
+    ['ttm-cep-url', 'ttm-cep-tags', 'ttm-cep-prefixes'].forEach(id => {
+      document.getElementById(id).addEventListener('input', saveCepCfg);
+    });
+  });
 }
 
 function ensureToolbarSettingsButton() {
@@ -4269,13 +4360,272 @@ function ensureToolbarSettingsButton() {
   }
 }
 
+// ============ Выезжающий язычок у края экрана (📞 🔔 ⚙) ============
+// Не зависит от вёрстки ТТМ: после обновления сайта кнопки в тулбаре могут пропасть
+// (селекторы .toolbar-row / .quick-access__button-list больше не находятся), а этот
+// язычок живёт прямо в document.body и работает на любой странице ТТМ.
+// Наведение на язычок — выезжает; наведение на кнопку — открывает панель (убрал мышь —
+// панель свернулась); клик по кнопке — закрепить открытой / закрыть как обычная кнопка.
+
+const EDGE_LAUNCHER_ITEMS = [
+  { kind: 'calls', icon: '📞', label: 'Звонки', hint: 'Панель звонков' },
+  { kind: 'notif', icon: '🔔', label: 'Уведомления', hint: 'Журнал уведомлений' },
+  { kind: 'settings', icon: '⚙️', label: 'Настройки', hint: 'Настройки расширения' }
+];
+
+let edgeHoverTimer = null;   // задержка перед открытием панели по наведению на кнопку
+let edgeCloseTimer = null;   // задержка перед сворачиванием панели, когда мышь ушла
+let edgeHoverKind = null;    // какая панель сейчас открыта именно наведением
+
+function edgePanelId(kind) {
+  return kind === 'calls' ? 'ttm-calls-panel' : kind === 'settings' ? 'ttm-settings-panel' : 'ttm-float-panel';
+}
+
+function edgeGetPanel(kind) {
+  if (kind === 'calls') { createCallsPanel(); return document.getElementById('ttm-calls-panel'); }
+  if (kind === 'settings') return createSettingsPanel();
+  createPanel();
+  return document.getElementById('ttm-float-panel');
+}
+
+function edgeSetPanelActive(panel, kind, active) {
+  panel.classList.toggle('active', active);
+  if (kind === 'calls') {
+    if (active) chrome.storage.local.set({ callsPanelOwner: CALLS_INSTANCE_ID });
+    else chrome.storage.local.remove('callsPanelOwner');
+  }
+}
+
+// Панель могла закрыться любым способом (✕, клик мимо, Esc, другая вкладка забрала
+// владение) — снимаем отметку «открыта наведением», чтобы она потом не свернулась сама
+function edgeWatchPanel(panel, kind) {
+  if (panel.dataset.edgeWatched) return;
+  panel.dataset.edgeWatched = '1';
+  panel.addEventListener('mouseenter', () => clearTimeout(edgeCloseTimer));
+  panel.addEventListener('mouseleave', () => edgeScheduleClose());
+  new MutationObserver(() => {
+    if (!panel.classList.contains('active')) {
+      delete panel.dataset.edgeHover;
+      if (edgeHoverKind === kind) edgeHoverKind = null;
+    }
+  }).observe(panel, { attributes: true, attributeFilter: ['class'] });
+}
+
+function edgeScheduleClose() {
+  clearTimeout(edgeCloseTimer);
+  edgeCloseTimer = setTimeout(() => {
+    if (!edgeHoverKind) return;
+    const panel = document.getElementById(edgePanelId(edgeHoverKind));
+    const launcher = document.getElementById('ttm-edge-launcher');
+    if (!panel || !panel.classList.contains('active') || panel.dataset.pinned === '1') return;
+    if (panel.matches(':hover') || (launcher && launcher.matches(':hover'))) return;
+    edgeSetPanelActive(panel, edgeHoverKind, false);
+    delete panel.dataset.edgeHover;
+    edgeHoverKind = null;
+  }, 450);
+}
+
+function edgeOpenPanel(kind, viaHover) {
+  const panel = edgeGetPanel(kind);
+  if (!panel) return;
+  if (viaHover) {
+    if (panel.classList.contains('active')) return; // уже открыта — не трогаем
+    // одновременно «наведением» открыта только одна панель — предыдущую сворачиваем
+    EDGE_LAUNCHER_ITEMS.forEach(it => {
+      if (it.kind === kind) return;
+      const p = document.getElementById(edgePanelId(it.kind));
+      if (p && p.dataset.edgeHover === '1' && p.dataset.pinned !== '1') {
+        edgeSetPanelActive(p, it.kind, false);
+        delete p.dataset.edgeHover;
+      }
+    });
+    edgeSetPanelActive(panel, kind, true);
+    panel.dataset.edgeHover = '1';
+    edgeHoverKind = kind;
+    edgeWatchPanel(panel, kind);
+  } else {
+    const isActive = panel.classList.contains('active');
+    const wasHover = panel.dataset.edgeHover === '1';
+    delete panel.dataset.edgeHover;
+    if (edgeHoverKind === kind) edgeHoverKind = null;
+    // клик по открытой наведением панели — закрепить её, а не закрыть
+    edgeSetPanelActive(panel, kind, isActive && wasHover ? true : !isActive);
+  }
+}
+
+function ensureEdgeLauncher() {
+  if (!IS_TOP_FRAME || !isTtmSite() || !FEATURE_FLAGS.edgeLauncher) return;
+  if (document.getElementById('ttm-edge-launcher')) return;
+
+  const style = document.createElement('style');
+  style.id = 'ttm-edge-launcher-style';
+  style.textContent = `
+    #ttm-edge-launcher{
+      position:fixed;right:0;top:50%;transform:translateY(-50%);
+      z-index:1000000;display:flex;align-items:center;
+      font-family:'Inter','Segoe UI','Roboto',system-ui,-apple-system,sans-serif;
+    }
+    #ttm-edge-launcher .ttm-edge-body{
+      display:flex;flex-direction:column;gap:4px;
+      background:rgba(31,35,41,0.96);
+      border:1px solid rgba(255,255,255,0.08);border-right:none;
+      border-radius:12px 0 0 12px;
+      box-shadow:0 12px 32px rgba(0,0,0,0.45);
+      max-width:0;opacity:0;overflow:hidden;padding:8px 0;
+      transition:max-width 0.22s cubic-bezier(0.16,1,0.3,1),opacity 0.18s ease,padding 0.22s cubic-bezier(0.16,1,0.3,1);
+      pointer-events:none;
+    }
+    #ttm-edge-launcher.expanded .ttm-edge-body{
+      max-width:180px;opacity:1;padding:8px;pointer-events:auto;
+    }
+    #ttm-edge-launcher .ttm-edge-tab{
+      width:16px;height:96px;display:flex;align-items:center;justify-content:center;
+      background:rgba(31,35,41,0.85);color:#8eaef3;
+      border:1px solid rgba(255,255,255,0.1);border-right:none;
+      border-radius:10px 0 0 10px;cursor:pointer;
+      box-shadow:0 6px 18px rgba(0,0,0,0.35);
+      transition:background 0.18s ease;
+      font-size:12px;line-height:1;user-select:none;flex-shrink:0;
+    }
+    #ttm-edge-launcher:hover .ttm-edge-tab{background:rgba(91,141,239,0.3);}
+    #ttm-edge-launcher.left{flex-direction:row-reverse;}
+    #ttm-edge-launcher.left .ttm-edge-body{border-radius:0 12px 12px 0;border-right:1px solid rgba(255,255,255,0.08);border-left:none;}
+    #ttm-edge-launcher.left .ttm-edge-tab{border-radius:0 10px 10px 0;border-right:1px solid rgba(255,255,255,0.1);border-left:none;}
+    #ttm-edge-launcher .ttm-edge-tab{cursor:grab;}
+    #ttm-edge-launcher.ttm-edge-dragging{opacity:0.9;}
+    #ttm-edge-launcher.ttm-edge-dragging .ttm-edge-tab{cursor:grabbing;}
+    #ttm-edge-launcher.ttm-edge-dragging .ttm-edge-body{transition:none;}
+    #ttm-edge-launcher .ttm-edge-btn{
+      display:flex;align-items:center;gap:9px;width:150px;
+      background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);
+      border-radius:9px;padding:8px 10px;color:#e2e8f0;
+      font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer;
+      white-space:nowrap;text-align:left;
+      transition:background 0.15s ease,border-color 0.15s ease;
+    }
+    #ttm-edge-launcher .ttm-edge-btn:hover{background:rgba(91,141,239,0.18);border-color:rgba(91,141,239,0.4);}
+    #ttm-edge-launcher .ttm-edge-btn[data-edge-kind="calls"]:hover{background:rgba(90,169,119,0.18);border-color:rgba(90,169,119,0.4);}
+    #ttm-edge-launcher .ttm-edge-icon{position:relative;font-size:15px;flex-shrink:0;}
+    #ttm-edge-launcher .ttm-edge-badge{
+      position:absolute;top:-6px;right:-8px;background:#c95656;color:#fff;
+      font-size:9px;font-weight:700;min-width:15px;height:15px;border-radius:999px;
+      display:none;align-items:center;justify-content:center;padding:0 4px;pointer-events:none;
+    }
+  `;
+  document.head.appendChild(style);
+
+  const launcher = document.createElement('div');
+  launcher.id = 'ttm-edge-launcher';
+  launcher.innerHTML = `
+    <div class="ttm-edge-body">
+      ${EDGE_LAUNCHER_ITEMS.map(it => `
+        <button type="button" class="ttm-edge-btn ttm-open-trigger" data-edge-kind="${it.kind}" title="${it.hint}: наведи — откроется, клик — закрепить открытой">
+          <span class="ttm-edge-icon">${it.icon}${it.kind === 'notif' ? '<span class="ttm-edge-badge" id="ttm-edge-bell-badge">0</span>' : ''}</span>
+          <span class="ttm-edge-label">${it.label}</span>
+        </button>`).join('')}
+    </div>
+    <div class="ttm-edge-tab" title="Мониторинг ТТМ — наведи, чтобы открыть; перетащи вверх/вниз или к другому краю (двойной клик — в центр правого края)">
+      <span class="ttm-edge-grip">⋮</span>
+    </div>`;
+  document.body.appendChild(launcher);
+
+  // Перемещение язычка: тянем за полоску вверх/вниз вдоль края; если утащить за
+  // середину экрана — прилипает к другому краю. Позиция и край запоминаются.
+  let edgeDragging = false;
+  const tab = launcher.querySelector('.ttm-edge-tab');
+
+  const clampEdgeTop = (y) => Math.min(window.innerHeight - 60, Math.max(60, Math.round(y)));
+
+  const applyEdgePos = (side, topPx) => {
+    launcher.classList.toggle('left', side === 'left');
+    launcher.style.right = side === 'left' ? 'auto' : '0';
+    launcher.style.left = side === 'left' ? '0' : 'auto';
+    launcher.style.top = typeof topPx === 'number' ? topPx + 'px' : '50%';
+  };
+
+  chrome.storage.local.get({ edgeLauncherPos: null }, (d) => {
+    const p = d.edgeLauncherPos;
+    if (p && (p.side === 'left' || p.side === 'right')) {
+      applyEdgePos(p.side, typeof p.top === 'number' ? clampEdgeTop(p.top) : null);
+    }
+  });
+
+  tab.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    edgeDragging = true;
+    launcher.classList.add('ttm-edge-dragging', 'expanded');
+    const move = (ev) => {
+      applyEdgePos(ev.clientX < window.innerWidth / 2 ? 'left' : 'right', clampEdgeTop(ev.clientY));
+    };
+    const up = (ev) => {
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+      edgeDragging = false;
+      launcher.classList.remove('ttm-edge-dragging');
+      const side = ev.clientX < window.innerWidth / 2 ? 'left' : 'right';
+      const top = clampEdgeTop(ev.clientY);
+      applyEdgePos(side, top);
+      chrome.storage.local.set({ edgeLauncherPos: { side, top } });
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  });
+
+  tab.addEventListener('dblclick', () => {
+    applyEdgePos('right', null);
+    chrome.storage.local.remove('edgeLauncherPos');
+  });
+
+  window.addEventListener('resize', () => {
+    if (launcher.style.top && launcher.style.top.endsWith('px')) {
+      launcher.style.top = clampEdgeTop(parseInt(launcher.style.top, 10)) + 'px';
+    }
+  });
+
+  launcher.addEventListener('mouseenter', () => {
+    clearTimeout(edgeCloseTimer);
+    launcher.classList.add('expanded');
+  });
+  launcher.addEventListener('mouseleave', () => {
+    if (edgeDragging) return; // во время перетаскивания не сворачиваем
+    launcher.classList.remove('expanded');
+    edgeScheduleClose();
+  });
+
+  launcher.querySelectorAll('.ttm-edge-btn').forEach(btn => {
+    const kind = btn.dataset.edgeKind;
+    btn.addEventListener('mouseenter', () => {
+      clearTimeout(edgeHoverTimer);
+      edgeHoverTimer = setTimeout(() => edgeOpenPanel(kind, true), 350);
+    });
+    btn.addEventListener('mouseleave', () => clearTimeout(edgeHoverTimer));
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      clearTimeout(edgeHoverTimer);
+      edgeOpenPanel(kind, false);
+    });
+  });
+
+  updateToolbarBellBadge();
+}
+
 function updateToolbarBellBadge() {
   const badge = document.getElementById('ttm-toolbar-bell-badge');
-  if (!badge) return;
+  const edgeBadge = document.getElementById('ttm-edge-bell-badge');
+  if (!badge && !edgeBadge) return;
   chrome.storage.local.get({ unreadCount: 0 }, (data) => {
     const count = data.unreadCount || 0;
-    badge.textContent = count > 99 ? '99+' : String(count);
-    badge.style.display = count > 0 ? 'flex' : 'none';
+    const text = count > 99 ? '99+' : String(count);
+    if (badge) {
+      badge.textContent = text;
+      badge.style.display = count > 0 ? 'flex' : 'none';
+    }
+    if (edgeBadge) {
+      edgeBadge.textContent = text;
+      edgeBadge.style.display = count > 0 ? 'flex' : 'none';
+    }
   });
 }
 
@@ -5970,6 +6320,7 @@ function refreshToolbarButtons() {
   updateToolbarBellBadge();
   ensureToolbarCallButton();
   ensureToolbarSettingsButton();
+  ensureEdgeLauncher();
   updateLiveStatusIndicator();
 }
 const domObserver = new MutationObserver((mutations) => {
@@ -6035,7 +6386,7 @@ if (isTtmSite()) {
   document.addEventListener('click', (e) => {
     if (!FEATURE_FLAGS.closeOnOutsideClick) return;
     // Не закрывать при клике по пультам или кнопкам открытия
-    if (e.target.closest('#ttm-mock-switcher, .ttm-toolbar-bell-btn, .ttm-toolbar-call-btn, .ttm-toolbar-settings-btn, .ttm-open-trigger')) return;
+    if (e.target.closest('#ttm-mock-switcher, #ttm-edge-launcher, .ttm-toolbar-bell-btn, .ttm-toolbar-call-btn, .ttm-toolbar-settings-btn, .ttm-open-trigger')) return;
 
     const notifPanel = document.getElementById('ttm-float-panel');
     if (notifPanel && notifPanel.classList.contains('active') && notifPanel.dataset.pinned !== '1') {
@@ -6063,7 +6414,7 @@ if (isTtmSite()) {
 
 function init() {
   createPanel(); // сама подгружает и рисует уже сохранённый журнал — новый скан НЕ запускается
-  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
+  ensureFavoriteToolbarButton(); ensureMuteToolbarButton(); ensureToolbarBellButton(); ensureToolbarCallButton(); ensureToolbarSettingsButton(); ensureEdgeLauncher(); if (typeof ensureMrtgHelperBlocks === 'function') ensureMrtgHelperBlocks(); // сразу пробуем вставить кнопки, не дожидаясь первой мутации DOM
   updateLiveStatusIndicator();
   domObserver.observe(document.body, { childList: true, subtree: true });
   syncAuthToken();
@@ -6819,7 +7170,7 @@ function ttmMacroVisible(el) {
 // работаем только с тем, что уже отрисовано (карточки заданий, форма регистрации и т.п.)
 // Свои окна расширения (панель «Звонки», лента, меню, поиск…) — НЕ поля ТТМ. Раньше их
 // текстовые поля тоже считались «полями комментария» и сбивали поиск новой карточки
-const TTM_OWN_UI_SEL = '#ttm-calls-panel, #ttm-float-panel, #ttm-settings-panel, #ttm-macro-backdrop, #ttm-macro-menu, #ttm-qs-host, #ttm-whatsnew, #ttm-macro-toast';
+const TTM_OWN_UI_SEL = '#ttm-calls-panel, #ttm-float-panel, #ttm-settings-panel, #ttm-macro-backdrop, #ttm-macro-menu, #ttm-qs-host, #ttm-whatsnew, #ttm-macro-toast, #ttm-edge-launcher';
 function ttmMacroVisibleCommentEditors() {
   return Array.from(document.querySelectorAll('.ql-editor[contenteditable="true"], textarea'))
     .filter(el => ttmMacroVisible(el) && !el.closest(TTM_OWN_UI_SEL));
@@ -7045,6 +7396,48 @@ function ttmMacroInsertDepartureBlank() {
 // «Привязать ГП/СИ → СЕР»: запуск ИЗ ТТМ — передаём в открытую карточку СЕР номер ТТ
 // и параметры; СЕР (ser.js) пишет комментарий в своём формате, отмечает «Клиентский
 // инцидент» и вписывает номер ТТ. Выбор самой аварии ГП/СИ остаётся нативным «связать СИ».
+// Данные для комментария СЕР — из самой карточки ТТМ («Об инциденте»):
+// организация и ЭП — из текста данных регистрации (div.comment__text, строки «N. Поле: значение»),
+// VIP — из «Категория клиента» в сайдбаре («Стандарт» → не VIP), SLA — «Осталось SLA» (запас — «Срок SLA»).
+// null = поле не нашлось — макрос оставит прежнее значение по умолчанию
+function ttmCollectSerCommentData() {
+  const out = { type: '', ep: null, vip: null, sla: '' };
+  // строки «N. Поле: значение» лежат в отдельных <p> — textContent всего блока склеил бы
+  // их без переносов, и «Организация:» захватила бы весь хвост; собираем построчно
+  const lines = [];
+  document.querySelectorAll('.comment__text').forEach(el => {
+    if (!ttmMacroVisible(el) || el.closest(TTM_OWN_UI_SEL)) return;
+    const ps = el.querySelectorAll('p');
+    if (ps.length) ps.forEach(p => lines.push(p.textContent || ''));
+    else lines.push(el.textContent || '');
+  });
+  const all = lines.join('\n');
+  const org = all.match(/Организация:\s*([^\n]+)/);
+  if (org) out.type = org[1].trim();
+  const ep = all.match(/ЭП:\s*(Да|Нет)/i);
+  if (ep) out.ep = /да/i.test(ep[1]);
+  if (!out.type) {
+    const link = document.querySelector('[data-qa-id$="-sidebar-panel-client-block-link"]');
+    if (link) out.type = (link.textContent || '').trim();
+  }
+  // значение поля сайдбара по подписи (mat-list-item: small-подпись → p-значение)
+  const sidebarVal = (label) => {
+    const items = document.querySelectorAll('mat-list-item, .mat-list-item');
+    for (const item of items) {
+      const l = item.querySelector('small, .mat-line');
+      if (l && l.textContent.trim() === label) {
+        const v = item.querySelector('p span, p');
+        return v ? v.textContent.trim() : '';
+      }
+    }
+    return '';
+  };
+  const cat = sidebarVal('Категория клиента');
+  if (cat) out.vip = /vip|вип/i.test(cat);
+  out.sla = sidebarVal('Осталось SLA') || sidebarVal('Срок SLA');
+  return out;
+}
+
 async function ttmMacroLinkGpSi() {
   const m = location.href.match(/;id=(\d+)/);
   const tt = m ? m[1] : '';
@@ -7058,7 +7451,7 @@ async function ttmMacroLinkGpSi() {
   if (cardQa) {
     const resultSelector = `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`;
     const ok = await new Promise((resolve) => {
-      callsSelectMatOption(resultSelector, ['Связать СИ'], null, 'Связать СИ', resolve, { maxAttempts: 30 });
+      callsSelectMatOption(resultSelector, ['Связать СИ'], null, 'Связать СИ', resolve, { maxAttempts: 50 });
     });
     if (!ok) { ttmMacroToast('⚠️ Не нашёл «Связать СИ» в поле «Результат» — выбери вручную и повтори', true, 9000); return; }
   }
@@ -7072,19 +7465,45 @@ async function ttmMacroLinkGpSi() {
   if (cardQa) {
     const accSelect = document.querySelector(`[data-qa-id^="${cardQa}-result-group-"][data-qa-id*="acc"] mat-select`)
       || document.querySelector(`[data-qa-id^="${cardQa}-result-group-"][data-qa-id*="global"] mat-select`);
-    if (accSelect) acc = (accSelect.textContent || '').trim();
+    if (accSelect) {
+      // берём именно значение, а не плейсхолдер («Номер аварии…») — иначе CEP искал бы мусор
+      const valEl = accSelect.querySelector('.mat-select-value-text, .mat-mdc-select-value-text');
+      acc = valEl ? valEl.textContent.trim() : '';
+      if (!acc && !accSelect.querySelector('.mat-select-placeholder')) acc = (accSelect.textContent || '').trim();
+    }
     const accInput = document.querySelector(`[data-qa-id^="${cardQa}-result-group-"] input[type="text"]`);
     if (!acc && accInput) acc = (accInput.value || '').trim();
   }
+  if (acc && !/\d/.test(acc)) acc = ''; // подпись/номер всегда содержит цифры
 
   // 4) Передаём связку в СЕР: фон найдёт открытую карточку СЕР и впишет комментарий
   //    («Клиентский инцидент» + номер ТТ). «ВЫПОЛНИТЬ» в ТТМ НЕ нажимаем.
+  //    Данные комментария (организация, ЭП, VIP, SLA) берём из карточки ТТМ, а не хардкодим
+  const cd = ttmCollectSerCommentData();
+  const serType = cd.type || 'РВБ';
+  const serEp = cd.ep === null ? true : cd.ep;
+  const serVip = cd.vip === null ? true : cd.vip;
+  const serSla = cd.sla || '';
+  console.log('[TTM Macro] 🔗 данные для СЕР из ТТМ:', { type: serType, ep: serEp, vip: serVip, sla: serSla });
   ttmMacroToast('🔄 Привязка ГП/СИ: «Связать СИ» + «+» готовы, отправляю в СЕР ТТ ' + tt + (acc ? ' / авария ' + acc : '') + '…', false, 6000);
-  chrome.runtime.sendMessage({ action: 'serLinkFromTtm', tt, acc, type: 'РВБ', sla: '', ep: true, vip: true, needSi: true }, (res) => {
+  chrome.runtime.sendMessage({ action: 'serLinkFromTtm', tt, acc, type: serType, sla: serSla, ep: serEp, vip: serVip, needSi: true }, (res) => {
     if (chrome.runtime.lastError) { ttmMacroToast('⚠️ Фон недоступен: ' + chrome.runtime.lastError.message, true); return; }
     if (res && res.ok) ttmMacroToast('✅ СЕР заполнен: комментарий + «Клиентский инцидент» + ТТ ' + tt + '. «ВЫПОЛНИТЬ» в ТТМ нажми сам', false, 7000);
     else ttmMacroToast('⚠️ ' + ((res && res.message) || 'Не нашёл открытую карточку СЕР — открой её и повтори'), true, 8000);
   });
+
+  // 5) CEP: открываем поиск аварии и ищем по номеру/подписи (префиксы и теги — в ⚙ → CEP)
+  if (FEATURE_FLAGS.cepAutoSearch) {
+    if (acc) {
+      chrome.runtime.sendMessage({ action: 'cepSearchFromTtm', acc, tt }, (res) => {
+        if (chrome.runtime.lastError) { ttmMacroToast('⚠️ CEP: фон недоступен: ' + chrome.runtime.lastError.message, true); return; }
+        if (res && res.ok) ttmMacroToast('🔎 CEP: открыт поиск аварии ' + acc, false, 6000);
+        else ttmMacroToast('⚠️ ' + ((res && res.message) || 'Не удалось открыть CEP'), true, 8000);
+      });
+    } else {
+      ttmMacroToast('⚠️ Номер аварии не определился — поиск CEP не открыт. Впиши номер в CEP вручную', true, 9000);
+    }
+  }
 }
 
 let ttmMacroMoOutageBusy = false;
@@ -7329,7 +7748,8 @@ async function ttmMacroConfirmClosure(opts = {}) {
     title,
     hint: 'Телефон и имя - по телефону. Или вставь текст из письма ниже - по почте',
     knownContacts: known,
-    emailField: true
+    emailField: true,
+    okLabel: 'Закрыть'
   });
   if (answer === null) return; // отмена - ничего на странице не трогаем
   if (answer.email) return ttmMacroEmailClosure(answer.email, answer.files, answer.autoSubmit); // закрытие по почте
@@ -7741,9 +8161,9 @@ function ttmAutoSelectFileContacts(expectLetter = false) {
   const started = Date.now();
   let lastProgress = Date.now();
   let checked = 0, skippedRt = 0, rowsSeen = 0;
-  // v2.35.2: ускорено — простой после последней новой строки 4 с (было 20), общий лимит 20 с
-  const idleLimit = expectLetter ? 4000 : 3000;
-  const hardLimit = expectLetter ? 20000 : 15000;
+  // v2.36.0: ещё быстрее — простой после последней новой строки 1.5 с (было 4), общий лимит 12 с
+  const idleLimit = expectLetter ? 1500 : 1200;
+  const hardLimit = expectLetter ? 12000 : 10000;
 
   const scan = () => {
     document.querySelectorAll(TTM_FILE_CONTACT_CELL_SEL).forEach(cell => {
@@ -7797,7 +8217,7 @@ function ttmAutoSelectFileContacts(expectLetter = false) {
     scan();
     // новых строк нет idleLimit (письмо разобрано) или общий лимит — сворачиваемся
     if (Date.now() - lastProgress > idleLimit || Date.now() - started > hardLimit) finish();
-  }, 700);
+  }, 400);
 }
 
 // Таблица «Выбрать из письма» могла появиться от РУЧНОГО прикрепления письма (скрепка,
@@ -7905,20 +8325,46 @@ async function ttmRegFinishLetterFlow() {
     const b = document.querySelector('[data-qa-id="save-and-next-btn"]');
     return b && !b.disabled && b.getAttribute('aria-disabled') !== 'true' ? b : null;
   }, 8000);
+  if (nextBtn) nextBtn.dataset.ttmRegFlow = '1'; // ручной наблюдатель не должен запускаться повторно
   if (nextBtn && ttmClickNotPickup(nextBtn)) {
     console.log('[TTM Content] 🔔 нажал «Сохранить и продолжить»');
     ttmMacroToast('💾 «Сохранить и продолжить» нажата — жду следующий шаг и заполняю как почту', false, 6000);
-    // v2.35.2: вместо фиксированной паузы ждём реального появления полей следующего шага
-    // (куратор/подразделение/канал) — иначе заполнение стартовало до отрисовки и молча не находило поля
-    await ttmMacroWaitFor(() => document.querySelector(
-      '[data-qa-id="ticket-curator-curator-unit-id-select-search"], [data-qa-id="ticket-curator-curator-id-select-search"], [data-qa-id="petition-reason-delivery-type-select-select-search"]'
-    ), 8000);
-    await ttmMacroSleep(250); // короткий шанс форме дорисоваться
-    callsFillCuratorAndComment('E-mail');
+    await ttmRegFillAsEmailAfterNext();
   } else {
     ttmMacroToast('⚠️ «Сохранить и продолжить» не найдена или не активна — нажми сам, потом «Заполнить почта»', true, 9000);
   }
 }
+
+// Заполнение «как почту» на шаге после «Сохранить и продолжить»: ждём реального появления
+// полей (куратор/подразделение/канал/комментарий), заполняем и ПРОВЕРЯЕМ канал — если E-mail
+// не встал с первого раза (форма ещё дорисовывалась), повторяем один раз (v2.36.0)
+async function ttmRegFillAsEmailAfterNext() {
+  await ttmMacroWaitFor(() => document.querySelector(
+    '[data-qa-id="ticket-curator-curator-unit-id-select-search"], [data-qa-id="ticket-curator-curator-id-select-search"], [data-qa-id="petition-reason-delivery-type-select-select-search"], quill-editor[data-qa-id="petition-reason-close-comment-input"]'
+  ), 8000);
+  await ttmMacroSleep(400); // короткий шанс форме дорисоваться
+  await callsFillCuratorAndComment('E-mail');
+  await ttmMacroSleep(1200);
+  const chEl = ttmSelectTrigger(TTM_SEL_CHANNEL);
+  const chVal = chEl ? ttmNorm(ttmTextNoIcons(chEl.querySelector('.mat-select-value, .mat-mdc-select-value') || chEl)) : '';
+  if (!/e-?mail/i.test(chVal)) {
+    console.log('[TTM Content] 🔔 канал не встал с первого раза — повторяю заполнение как почту');
+    await ttmMacroSleep(800);
+    await callsFillCuratorAndComment('E-mail');
+  }
+}
+
+// Оператор САМ нажал «Сохранить и продолжить» на регистрации после письма — тоже заполняем
+// как почту (раньше заполнение запускалось только от авто-нажатия и при ручном клике молчало)
+document.addEventListener('click', (e) => {
+  if (!e.isTrusted || !FEATURE_FLAGS.regLetterAutoFinish || !isTtmSite()) return;
+  const btn = e.target.closest && e.target.closest('[data-qa-id="save-and-next-btn"]');
+  if (!btn || btn.dataset.ttmRegFlow) return;
+  if (!/createticket/i.test(location.hash || location.href)) return;
+  if (!ttmRegLetterText && !ttmFileContactCheckedEmails.size) return;
+  btn.dataset.ttmRegFlow = '1';
+  ttmRegFillAsEmailAfterNext().catch(err => console.warn('[TTM Content] 🔔 заполнение как почту:', err));
+}, true);
 
 // Положить файлы в input[type=file] / имитировать бросок файлов на зону — общие для
 // прикрепления к заданию и для формы «Добавить комментарий» у непринятого задания
@@ -8268,7 +8714,7 @@ async function ttmMacroWaitFor(getter, timeoutMs) {
 // контакты (панель звонков, сам тикет) - показываем их списком снизу: клик по такому пункту
 // просто подставляет его номер и имя в поля, сам ничего не отправляет - можно поправить перед
 // подтверждением. Возвращает { phone, name } или null при отмене
-function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailField }) {
+function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailField, okLabel }) {
   ttmMacroEnsureStyle();
   return new Promise((resolve) => {
     const backdrop = document.createElement('div');
@@ -8305,18 +8751,17 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
               <button type="button" class="ttm-macro-preset-chip" data-text="Согласовано закрытие заявки по почте">Согласовано по почте</button>
               <button type="button" class="ttm-macro-preset-chip" data-text="Клиент подтвердил закрытие инцидента по электронной почте">Клиент подтвердил</button>
             </div>
-            <div class="ttm-macro-sub" style="margin-top:10px;">Письмо клиента — прикреплю сам:</div>
+            <div class="ttm-macro-sub" style="margin-top:10px;">Письмо клиента — прикреплю сам и закрою:</div>
             <label class="ttm-macro-drop" id="ttm-macro-drop" tabindex="0">
               <input type="file" id="ttm-macro-file" multiple style="display:none;">
-              <span id="ttm-macro-drop-text">Перетащи файл письма сюда, вставь Ctrl+V или нажми, чтобы выбрать</span>
+              <span id="ttm-macro-drop-text">Перетащи файл письма сюда (режим «По почте» включится сам), вставь Ctrl+V или нажми, чтобы выбрать</span>
             </label>
             <div class="ttm-macro-files" id="ttm-macro-files"></div>
-            <label class="ttm-macro-check"><input type="checkbox" id="ttm-macro-autosubmit" checked> Когда файл прикрепится — нажать «ВЫПОЛНИТЬ» и «ДА»</label>
           </div>
         ` : ''}
         <div class="ttm-macro-actions">
           <button type="button" class="ttm-macro-btn cancel">Отмена</button>
-          <button type="button" class="ttm-macro-btn primary ok">Продолжить</button>
+          <button type="button" class="ttm-macro-btn primary ok">${okLabel || 'Продолжить'}</button>
         </div>
       </div>`;
     document.body.appendChild(backdrop);
@@ -8334,15 +8779,16 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
     const finish = (result) => { backdrop.remove(); resolve(result); };
     const emailInput = backdrop.querySelector('#ttm-macro-email');
 
+    const setMode = (mode) => {
+      activeMode = mode;
+      backdrop.querySelectorAll('.ttm-macro-mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+      if (phonePane) phonePane.style.display = mode === 'phone' ? '' : 'none';
+      if (emailPane) emailPane.style.display = mode === 'email' ? '' : 'none';
+      if (mode === 'email' && emailInput) emailInput.focus();
+      else if (phoneInput) phoneInput.focus();
+    };
     backdrop.querySelectorAll('.ttm-macro-mode-tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        activeMode = tab.dataset.mode;
-        backdrop.querySelectorAll('.ttm-macro-mode-tab').forEach(t => t.classList.toggle('active', t === tab));
-        if (phonePane) phonePane.style.display = activeMode === 'phone' ? '' : 'none';
-        if (emailPane) emailPane.style.display = activeMode === 'email' ? '' : 'none';
-        if (activeMode === 'email' && emailInput) emailInput.focus();
-        else if (phoneInput) phoneInput.focus();
-      });
+      tab.addEventListener('click', () => setMode(tab.dataset.mode));
     });
 
     backdrop.querySelectorAll('.ttm-macro-preset-chip').forEach(chip => {
@@ -8359,9 +8805,8 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
     const fileInput = backdrop.querySelector('#ttm-macro-file');
     const dropZone = backdrop.querySelector('#ttm-macro-drop');
     const filesBox = backdrop.querySelector('#ttm-macro-files');
-    const autoSubmitBox = backdrop.querySelector('#ttm-macro-autosubmit');
     // Текст письма (.msg/.eml) → в поле комментария: последний ответ, без форматирования.
-    // Комментарий сверяет и подтверждает оператор — авто-«ВЫПОЛНИТЬ» для письма из файла выключаем
+    // v2.36.0: закрытие сразу — текст вставлен, письмо прикрепится и «ВЫПОЛНИТЬ»+«ДА» нажмутся сами
     const fillFromLetter = async (list) => {
       if (!FEATURE_FLAGS.letterTextAutoFill || !emailInput) return;
       const letter = Array.from(list || []).find(f => /\.(msg|eml)$/i.test(f.name || ''));
@@ -8373,9 +8818,8 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
       }
       if (emailInput.value.trim()) return; // оператор уже написал сам — не перетираем
       emailInput.value = parsed.body;
-      if (autoSubmitBox) autoSubmitBox.checked = false;
       emailInput.focus();
-      ttmMacroToast(`📧 Текст письма вставлен (последний ответ, ${parsed.body.length} симв.). Проверь и подтверди сам`, false, 8000);
+      ttmMacroToast(`📧 Текст письма вставлен (последний ответ, ${parsed.body.length} симв.) — прикреплю и закрою сам`, false, 8000);
     };
     const renderFiles = () => {
       if (!filesBox) return;
@@ -8413,24 +8857,23 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
         if (e.dataTransfer) addFiles(e.dataTransfer.files);
       });
     }
-    // Перетащили файл мимо зоны — всё равно берём, раз открыт режим почты (и не даём странице
-    // ТТМ под окном открыть «Добавить контакт» по своей автоматике перетаскивания)
-    backdrop.addEventListener('dragover', (e) => { if (activeMode === 'email') e.preventDefault(); });
+    // Перетащили файл в любое место окна (даже в режиме «По телефону») — сразу включаем
+    // «По почте» и берём файл. И не даём странице ТТМ под окном открыть «Добавить контакт»
+    // по своей автоматике перетаскивания
+    backdrop.addEventListener('dragover', (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
+    });
     backdrop.addEventListener('drop', (e) => {
-      if (activeMode !== 'email') return;
+      if (!e.dataTransfer || !e.dataTransfer.files.length) return;
       e.preventDefault();
-      if (e.dataTransfer) addFiles(e.dataTransfer.files);
+      if (activeMode !== 'email') setMode('email');
+      addFiles(e.dataTransfer.files);
     });
     backdrop.addEventListener('paste', (e) => {
-      if (activeMode !== 'email' || !e.clipboardData || !e.clipboardData.files.length) return;
+      if (!e.clipboardData || !e.clipboardData.files.length) return;
       e.preventDefault();
+      if (activeMode !== 'email') setMode('email');
       addFiles(e.clipboardData.files);
-    });
-    chrome.storage.local.get({ emailCloseAutoSubmit: true }, (d) => {
-      if (autoSubmitBox) autoSubmitBox.checked = d.emailCloseAutoSubmit !== false;
-    });
-    if (autoSubmitBox) autoSubmitBox.addEventListener('change', () => {
-      chrome.storage.local.set({ emailCloseAutoSubmit: autoSubmitBox.checked });
     });
 
     const submit = () => {
@@ -8440,7 +8883,7 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
         finish({
           email: emailText || 'Согласовано закрытие заявки по почте',
           files: emailFiles.slice(),
-          autoSubmit: !!(autoSubmitBox && autoSubmitBox.checked)
+          autoSubmit: true // v2.36.0: галочки нет — закрытие сразу, «ВЫПОЛНИТЬ»+«ДА» сами
         });
         return;
       }

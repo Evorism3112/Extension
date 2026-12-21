@@ -140,6 +140,126 @@
     });
   }
 
+  // ---- CEP: поиск аварии после привязки из ТТМ ----
+  // Страница поиска (NOC Management, #/alarm/search): поле номера/подписи с плейсхолдером
+  // «например ПРМОН-586372, TG:534585» + «Внешняя система». Формат запроса: «номер, теги» —
+  // теги и префиксы подписи настраиваются в ТТМ (⚙ → «CEP — поиск аварии»).
+  // Подпись бывает и просто номером, поэтому перебираем: номер → префикс+номер (+ теги).
+
+  function isCepSearchPage() {
+    return /\/alarm\/search/.test(location.hash)
+      || !!document.querySelector('input[placeholder*="ПРМОН"], input[placeholder*="TG:"]');
+  }
+
+  function findCepSearchInput() {
+    const byPh = document.querySelector('input[placeholder*="ПРМОН"], input[placeholder*="TG:"]');
+    if (byPh) return byPh;
+    // запасной вариант: первое видимое MUI-поле ввода на странице поиска
+    const inputs = document.querySelectorAll('input.MuiInput-input[type="text"], input.MuiInputBase-input[type="text"]');
+    for (const el of inputs) {
+      if (el.getAttribute('aria-hidden') === 'true' || el.readOnly) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) return el;
+    }
+    return null;
+  }
+
+  function cepEnter(el) {
+    for (const type of ['keydown', 'keyup']) {
+      el.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
+    }
+  }
+
+  function cepFoundItems() {
+    // боевой CEP: пункты MuiList под «Вот что удалось найти»; стенд: .found .res
+    const items = document.querySelectorAll('.MuiList-root .MuiListItem-root, .MuiList-root .MuiListItemButton-root, .found .res');
+    return Array.from(items).filter(el => el.getBoundingClientRect().height > 0);
+  }
+
+  async function cepTryQuery(input, query) {
+    // «Ничего не найдено» могло остаться от прошлого варианта — не считаем его отказом,
+    // пока оно не исчезло (новый поиск ещё не отрисовался)
+    let sawEmpty = /Ничего не найдено|Нет результатов/i.test(document.body.innerText || '');
+    setReactValue(input, query);
+    input.focus();
+    cepEnter(input);
+    const goBtn = document.querySelector('button[title="Искать"], button[aria-label="Искать"], button[title="Найти"]');
+    if (goBtn) goBtn.click();
+    const deadline = Date.now() + 6000;
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 300));
+      const text = document.body.innerText || '';
+      const empty = /Ничего не найдено|Нет результатов/i.test(text);
+      if (empty && !sawEmpty) return false;
+      if (!empty) sawEmpty = false;
+      if (cepFoundItems().length) return true;
+      if (/Загружаю информацию по событию/i.test(text)) return true;
+    }
+    return false;
+  }
+
+  function cepQueries(acc, tags, prefixes) {
+    const base = String(acc || '').trim();
+    if (!base) return [];
+    const prefs = [''].concat(String(prefixes || '').split(',').map(s => s.trim()).filter(Boolean));
+    const tagStr = String(tags || '').trim();
+    const out = [];
+    for (const p of prefs) {
+      const v = p + base;
+      const q = tagStr ? v + ', ' + tagStr : v;
+      if (!out.includes(q)) out.push(q);
+    }
+    return out;
+  }
+
+  async function runCepAutoSearch(p) {
+    const input = findCepSearchInput();
+    if (!input) { toast('CEP: не нашёл поле поиска'); return; }
+    const queries = cepQueries(p.acc, p.tags, p.prefixes);
+    for (let i = 0; i < queries.length; i++) {
+      toast('CEP: ищу ' + queries[i] + (queries.length > 1 ? ' (вариант ' + (i + 1) + '/' + queries.length + ')' : ''));
+      const ok = await cepTryQuery(input, queries[i]);
+      if (ok) { toast('CEP: нашёл по «' + queries[i] + '»'); return; }
+    }
+    toast('CEP: не нашёл аварию ' + p.acc + ' — попробуй вручную');
+  }
+
+  let cepPendingBusy = false;
+  function checkPendingCepSearch() {
+    if (cepPendingBusy || !isCepSearchPage()) return;
+    cepPendingBusy = true;
+    chrome.storage.local.get({ pendingCepSearch: null }, async (d) => {
+      const p = d.pendingCepSearch;
+      if (!p || !p.acc || Date.now() - (p.at || 0) > 3 * 60 * 1000) { cepPendingBusy = false; return; }
+      chrome.storage.local.remove('pendingCepSearch');
+      // React дорисовывает поле не мгновенно — ждём до 10 с
+      let input = null;
+      for (let i = 0; i < 40 && !input; i++) {
+        input = findCepSearchInput();
+        if (!input) await new Promise(r => setTimeout(r, 250));
+      }
+      if (!input) { toast('CEP: поле поиска не появилось'); cepPendingBusy = false; return; }
+      await runCepAutoSearch(p);
+      cepPendingBusy = false;
+    });
+  }
+
+  function buildCepSearchFab() {
+    if (document.getElementById('ttm-cep-fab')) return;
+    const fab = document.createElement('button');
+    fab.id = 'ttm-cep-fab';
+    fab.textContent = '🔎 Найти аварию (ТТМ)';
+    fab.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483000;background:#24344d;color:#fff;border:none;border-radius:20px;padding:9px 16px;font:600 13px Roboto,Arial,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);';
+    fab.addEventListener('click', () => {
+      const acc = prompt('CEP: номер аварии или подпись (теги и префиксы — из ⚙ → CEP в ТТМ)');
+      if (!acc || !acc.trim()) return;
+      chrome.storage.local.get({ cepTags: '', cepPrefixes: 'ПРМОН-' }, (cfg) => {
+        runCepAutoSearch({ acc: acc.trim(), tags: cfg.cepTags, prefixes: cfg.cepPrefixes });
+      });
+    });
+    document.body.appendChild(fab);
+  }
+
   // Триггер из ТТМ/фона: { action:'serLinkSi', tt, type, sla, ep, vip, needSi }
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg && msg.action === 'serLinkSi') {
@@ -152,11 +272,20 @@
     }
   });
 
-  // Ждём отрисовку React-карточки, затем показываем панель
+  // Ждём отрисовку React-страницы: карточка СЕР → панель связки, поиск CEP → автопоиск
   let tries = 0;
   const tick = () => {
+    if (isCepSearchPage()) {
+      const fab = document.getElementById('ttm-ser-fab'); if (fab) fab.remove();
+      const panel = document.getElementById('ttm-ser-panel'); if (panel) panel.remove();
+      buildCepSearchFab();
+      checkPendingCepSearch();
+      return;
+    }
+    const cepFab = document.getElementById('ttm-cep-fab'); if (cepFab) cepFab.remove();
     if (findCli()) { buildPanel(); return; }
     if (++tries < 40) setTimeout(tick, 500);
   };
   tick();
+  window.addEventListener('hashchange', () => { tries = 0; tick(); });
 })();

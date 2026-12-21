@@ -721,12 +721,22 @@ function renderTicket(id) {
       options: ['Связать СИ', 'Требуется ожидание', 'Требуется проверка ОП', 'Клиент не отвечает'],
       onSelect: v => { const s = document.getElementById('stand-acc-slot'); if (s) s.style.display = v === 'Связать СИ' ? '' : 'none'; }
     });
-    openSlot.querySelector('#stand-result-slot').appendChild(resSel.el);
+    // как в боевом ТТМ: data-qa-id на обёртке app-rt-mat-select-search, mat-select внутри —
+    // иначе селектор макроса «Привязать ГП/СИ» ([data-qa-id...] mat-select) не находит поле
+    const resWrap = document.createElement('app-rt-mat-select-search');
+    resWrap.className = 'rt-mat-select-search';
+    resWrap.setAttribute('data-qa-id', `ticket-${id}-tasks-0-0-result-group-0-rule-id-select-search`);
+    resWrap.appendChild(resSel.el);
+    openSlot.querySelector('#stand-result-slot').appendChild(resWrap);
     const accSel = createMatSelect({
       qa: `ticket-${id}-tasks-0-0-result-group-acc-id-select-search`, placeholder: 'Номер аварии (ГП/СИ)',
       options: LG_AVARIAS.map(a => a.num)
     });
-    openSlot.querySelector('#stand-acc-slot-inner').appendChild(accSel.el);
+    const accWrap = document.createElement('app-rt-mat-select-search');
+    accWrap.className = 'rt-mat-select-search';
+    accWrap.setAttribute('data-qa-id', `ticket-${id}-tasks-0-0-result-group-0-acc-id-select-search`);
+    accWrap.appendChild(accSel.el);
+    openSlot.querySelector('#stand-acc-slot-inner').appendChild(accWrap);
     window.standOpenTask = { id, resSel, accSel };
   } else {
     window.standOpenTask = null;
@@ -756,11 +766,15 @@ function createMatSelect({ qa, placeholder, options, value, disabled, onSelect }
   let isDisabled = !!disabled;
 
   function paint() {
+    // режим «как после обновления сайта»: MDC-классы значения (mat-mdc-select-value)
+    const mdc = !!window.standMdcOptions;
+    const valCls = mdc ? 'mat-mdc-select-value' : 'mat-select-value';
+    const valTextCls = mdc ? 'mat-mdc-select-value-text' : 'mat-select-value-text';
     el.innerHTML = `
       <div class="mat-select-trigger">
-        <div class="mat-select-value">
+        <div class="${valCls}">
           ${current
-            ? `<span class="mat-select-value-text"><mat-select-trigger><span>${esc(current)}</span></mat-select-trigger></span>`
+            ? `<span class="${valTextCls}"><mat-select-trigger><span>${esc(current)}</span></mat-select-trigger></span>`
             : `<span class="mat-select-placeholder">${esc(placeholder)}</span>`}
         </div>
         <div class="mat-select-arrow-wrapper"><div class="mat-select-arrow"></div></div>
@@ -779,7 +793,7 @@ function createMatSelect({ qa, placeholder, options, value, disabled, onSelect }
     pane.style.top = (rect.bottom + 4) + 'px';
     pane.style.width = Math.max(rect.width, 260) + 'px';
     const panel = document.createElement('div');
-    panel.className = 'mat-select-panel';
+    panel.className = window.standMdcOptions ? 'mat-select-panel mat-mdc-select-panel' : 'mat-select-panel';
     panel.id = 'panel-' + qa;
     panel.setAttribute('role', 'listbox');
     panel.innerHTML = `
@@ -788,11 +802,17 @@ function createMatSelect({ qa, placeholder, options, value, disabled, onSelect }
     const optsWrap = panel.querySelector('.opts');
     function paintOptions(filter) {
       const f = (filter || '').toLowerCase();
+      // режим «как после обновления сайта»: пункты mat-mdc-option с MDC-классами
+      const mdc = !!window.standMdcOptions;
+      const tag = mdc ? 'mat-mdc-option' : 'mat-option';
+      const cls = mdc ? 'mat-mdc-option mdc-list-item' : 'mat-option mat-focus-indicator';
+      const txtCls = mdc ? 'mdc-list-item__primary-text' : 'mat-option-text';
+      const disCls = mdc ? 'mat-mdc-option mat-mdc-option-disabled' : 'mat-option mat-option-disabled';
       optsWrap.innerHTML = opts
         .filter(o => !f || o.toLowerCase().includes(f))
-        .map(o => `<mat-option role="option" class="mat-option mat-focus-indicator" data-value="${esc(o)}"><span class="mat-option-text">${esc(o)}</span></mat-option>`)
-        .join('') || '<mat-option class="mat-option mat-option-disabled"><span class="mat-option-text">Нет результатов</span></mat-option>';
-      optsWrap.querySelectorAll('mat-option[data-value]').forEach(op => {
+        .map(o => `<${tag} role="option" class="${cls}" data-value="${esc(o)}"><span class="${txtCls}">${esc(o)}</span></${tag}>`)
+        .join('') || `<${tag} class="${disCls}"><span class="${txtCls}">Нет результатов</span></${tag}>`;
+      optsWrap.querySelectorAll(`${tag}[data-value]`).forEach(op => {
         op.addEventListener('click', () => {
           current = op.getAttribute('data-value');
           paint();
@@ -1038,7 +1058,9 @@ function renderStand() {
     html += standSection('Связка с СЕР', `
       <div class="stand-btns"><button class="stand-btn" id="stand-linkgp">🔗 Привязать ГП/СИ → СЕР</button></div>
       <div class="stand-btns"><button class="stand-btn" id="stand-autolinkgp">🤖 Авто: Связать СИ → + → авария → СЕР</button></div>
-      <div class="stand-note">Авто: выбирает «Связать СИ», ставит «+» в комментарий, привязывает номер аварии, открывает СЕР по номеру и вписывает комментарий. «ВЫПОЛНИТЬ» НЕ нажимает.</div>`);
+      <div class="stand-note">Авто: выбирает «Связать СИ», ставит «+» в комментарий, привязывает номер аварии, открывает СЕР по номеру и вписывает комментарий. «ВЫПОЛНИТЬ» НЕ нажимает.</div>
+      <label class="check" style="display:block;margin-top:6px;"><input type="checkbox" id="stand-mdc"${window.standMdcOptions ? ' checked' : ''}> селекты «как после обновления» (mat-mdc-option)</label>
+      <div class="stand-note">Галочка меняет разметку списков на MDC-вариант — проверка, что «Связать СИ» выбирается в обоих вариантах. Макрос F2 → «🔗 Привязать ГП/СИ → СЕР» теперь работает и на стенде (обёртки как в боевом ТТМ).</div>`);
   }
 
   if (r.view === 'create') {
@@ -1127,6 +1149,8 @@ function wireStand(body) {
   if (lg) lg.addEventListener('click', () => openLinkGpModal());
   const al = body.querySelector('#stand-autolinkgp');
   if (al) al.addEventListener('click', () => standAutoLinkGp());
+  const mdc = body.querySelector('#stand-mdc');
+  if (mdc) mdc.addEventListener('change', () => { window.standMdcOptions = mdc.checked; renderView(); renderStand(); });
 
   body.querySelectorAll('[data-act]').forEach(inp => {
     const ev = inp.type === 'checkbox' || inp.tagName === 'SELECT' ? 'change' : 'input';

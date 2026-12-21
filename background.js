@@ -1740,6 +1740,25 @@ function handleRuntimeMessage(request, sender, sendResponse) {
     });
     return true;
   }
+  if (request.action === 'cepSearchFromTtm') {
+    // После привязки аварии в ТТМ: открываем поиск CEP и кладём задание в storage —
+    // ser.js на странице поиска подхватит его и сам впишет номер/подпись (+ теги из настроек)
+    chrome.storage.local.get({ cepSearchUrl: '', cepTags: '', cepPrefixes: 'ПРМОН-' }, (cfg) => {
+      const stand = sender.tab && /localhost|127\.0\.0\.1/.test(sender.tab.url || '');
+      const url = (cfg.cepSearchUrl || '').trim()
+        || (stand ? 'http://localhost:8765/ser-test.html#/alarm/search' : 'https://10.144.198.132/cep/prod/#/alarm/search');
+      chrome.storage.local.set({
+        pendingCepSearch: {
+          acc: String(request.acc || ''), tt: String(request.tt || ''),
+          tags: cfg.cepTags || '', prefixes: cfg.cepPrefixes || '', at: Date.now()
+        }
+      }, () => {
+        chrome.tabs.create({ url });
+        sendResponse({ ok: true, url });
+      });
+    });
+    return true;
+  }
   if (request.action === 'termDone') {
     // term.js разобрал фоновую вкладку (или сдался) — закрываем её, чтобы не копились;
     // освобождаем очередь вкладок: следующая пара может открываться

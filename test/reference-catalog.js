@@ -67,6 +67,8 @@ window.REFNAV = {
     // Интерактивные стенды
     { f: 'nttm-test.html',        t: 'НТТМ — интерактивный стенд', g: 'stand' },
     { f: 'ser-test.html',         t: 'СЕР (NOC) — интерактивный',  g: 'stand' },
+    { f: 'closure-test.html',     t: 'Закрытие / письмо — стенд',  g: 'stand' },
+    { f: 'linksi-test.html',      t: 'Связать СИ → СЕР + CEP — стенд', g: 'stand' },
     { f: 'mrtg-test.html',        t: 'MRTG — мок',                 g: 'stand' },
     { f: 'grafana-test.html',     t: 'Grafana — мок',              g: 'stand' },
     { f: 'calls-ui-variants.html',t: 'Звонки — варианты UI',       g: 'stand' }
