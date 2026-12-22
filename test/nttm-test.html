@@ -718,8 +718,8 @@ function renderTicket(id) {
   if (openSlot) {
     const resSel = createMatSelect({
       qa: `ticket-${id}-tasks-0-0-result-group-rule-id-select-search`, placeholder: 'Результат',
-      options: ['Связать СИ', 'Требуется ожидание', 'Требуется проверка ОП', 'Клиент не отвечает'],
-      onSelect: v => { const s = document.getElementById('stand-acc-slot'); if (s) s.style.display = v === 'Связать СИ' ? '' : 'none'; }
+      options: ['Связать с СИ', 'Требуется ожидание', 'Требуется проверка ОП', 'Клиент не отвечает'],
+      onSelect: v => { const s = document.getElementById('stand-acc-slot'); if (s) s.style.display = v === 'Связать с СИ' ? '' : 'none'; }
     });
     // как в боевом ТТМ: data-qa-id на обёртке app-rt-mat-select-search, mat-select внутри —
     // иначе селектор макроса «Привязать ГП/СИ» ([data-qa-id...] mat-select) не находит поле
@@ -1058,9 +1058,9 @@ function renderStand() {
     html += standSection('Связка с СЕР', `
       <div class="stand-btns"><button class="stand-btn" id="stand-linkgp">🔗 Привязать ГП/СИ → СЕР</button></div>
       <div class="stand-btns"><button class="stand-btn" id="stand-autolinkgp">🤖 Авто: Связать СИ → + → авария → СЕР</button></div>
-      <div class="stand-note">Авто: выбирает «Связать СИ», ставит «+» в комментарий, привязывает номер аварии, открывает СЕР по номеру и вписывает комментарий. «ВЫПОЛНИТЬ» НЕ нажимает.</div>
+      <div class="stand-note">Авто: выбирает «Связать с СИ», ставит «+» в комментарий, привязывает номер аварии, открывает СЕР по номеру и вписывает комментарий. «ВЫПОЛНИТЬ» НЕ нажимает.</div>
       <label class="check" style="display:block;margin-top:6px;"><input type="checkbox" id="stand-mdc"${window.standMdcOptions ? ' checked' : ''}> селекты «как после обновления» (mat-mdc-option)</label>
-      <div class="stand-note">Галочка меняет разметку списков на MDC-вариант — проверка, что «Связать СИ» выбирается в обоих вариантах. Макрос F2 → «🔗 Привязать ГП/СИ → СЕР» теперь работает и на стенде (обёртки как в боевом ТТМ).</div>`);
+      <div class="stand-note">Галочка меняет разметку списков на MDC-вариант — проверка, что «Связать с СИ» выбирается в обоих вариантах. Макрос F2 → «🔗 Привязать ГП/СИ → СЕР» теперь работает и на стенде (обёртки как в боевом ТТМ).</div>`);
   }
 
   if (r.view === 'create') {
@@ -1100,12 +1100,12 @@ const LG_AVARIAS = [
   { id: '33bd8399-e454-4d0f-849f-a9367d6a820b', num: '62436486', label: 'ГП 62436486 · Сеть доступа (П6, родитель)' },
   { id: '1dcbae76-40e9-4773-a2b0-d13cfbe37019', num: 'ПРМОН-67924920', label: 'СИ РСПД ПРМОН-67924920 · Сеть доступа (П8, дочернее)' }
 ];
-// Авто-последовательность из ТТМ: выбрать «Связать СИ» → «+» в комментарий → номер аварии →
+// Авто-последовательность из ТТМ: выбрать «Связать с СИ» → «+» в комментарий → номер аварии →
 // открыть СЕР по номеру аварии и вписать комментарий. «ВЫПОЛНИТЬ» НЕ нажимается.
 function standAutoLinkGp() {
   const ot = window.standOpenTask;
   if (!ot) { alert('Открой карточку тикета на стенде'); return; }
-  ot.resSel.setValue('Связать СИ');
+  ot.resSel.setValue('Связать с СИ');
   const accSlot = document.getElementById('stand-acc-slot');
   if (accSlot) accSlot.style.display = '';
   const comment = document.getElementById('stand-comment');

@@ -60,8 +60,8 @@ check('утащить за середину экрана — другой кра
 check('двойной клик — сброс в центр правого края', ensureBody.includes("tab.addEventListener('dblclick'") && ensureBody.includes("chrome.storage.local.remove('edgeLauncherPos')"));
 check('во время перетаскивания язычок не сворачивается', ensureBody.includes('if (edgeDragging) return'));
 
-// Версия и «Что нового»
-check('версия манифеста 2.37.0', manifest.version === '2.37.0');
+// Версия и «Что нового» (язычок вышел в 2.37.0 — версия не должна быть ниже релиза)
+check('версия манифеста не ниже 2.37.0', manifest.version.localeCompare('2.37.0', undefined, { numeric: true }) >= 0);
 check('записи 2.36.0 и 2.37.0 в TTM_CHANGELOG', shared.includes("{ v: '2.36.0'") && shared.includes("{ v: '2.37.0'"));
 
 console.log(`\n${passed} passed, ${failed} failed`);

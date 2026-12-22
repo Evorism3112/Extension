@@ -30,7 +30,7 @@ check('между попытками ждём реальное применен�
 check('диагностика в консоль [TTM Select]', body.includes('[TTM Select] Пункт найден') && body.includes('[TTM Select] Значение не встало'));
 
 // Макрос привязки ГП/СИ
-check('«Связать СИ» ждёт список дольше (maxAttempts 50)', src.includes("['Связать СИ'], null, 'Связать СИ', resolve, { maxAttempts: 50 })"));
+check('«Связать с СИ» ждёт список дольше (maxAttempts 50), старое написание — запас', src.includes("['Связать с СИ', 'Связать СИ'], null, 'Связать с СИ', resolve, { maxAttempts: 50 })"));
 
 // Стенд: обёртки как в боевом ТТМ + MDC-режим
 check('стенд: data-qa-id на обёртке app-rt-mat-select-search (как в боевом)', stand.includes("resWrap.setAttribute('data-qa-id'") && stand.includes('result-group-0-rule-id-select-search'));

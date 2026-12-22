@@ -91,7 +91,7 @@ const FEATURE_ITEMS_META = [
       { key: 'callsVipBadge', title: 'VIP-бейдж в звонках', desc: 'Если введённый ТТ помечен VIP в журнале мониторинга — золотой бейдж в шапке панели «Звонки»' },
       { key: 'regIssueAuto', title: 'Причина обращения из звонка', desc: 'На регистрации ТТ сама ставит Тип услуги, Вид услуги и Тип обращения по категории и «Сути проблемы» — только в пустые поля' },
       { key: 'addrAutoFill', title: 'Автозаполнение после адреса', desc: 'Как только на создании ТТ (Интернет) появился адрес — сама заполняет технологию «Оптика», интерфейс «GigabitEthernet», единицы «Кб/с», тип канала «Основной», скорость / CE / PE — прочерк (тот же макрос, что F2 → «Форма тикета»)' },
-      { key: 'cepAutoSearch', title: 'CEP после привязки аварии', desc: 'После «Связать СИ» открывает поиск CEP и ищет аварию по номеру и подписи (префиксы подписи и теги, дописываемые к номеру, — в ⚙ → «CEP — поиск аварии»)' }
+      { key: 'cepAutoSearch', title: 'CEP после привязки аварии', desc: 'После «Связать с СИ» открывает поиск CEP и ищет аварию по номеру и подписи (префиксы подписи и теги, дописываемые к номеру, — в ⚙ → «CEP — поиск аварии»)' }
     ]
   },
   {
@@ -4347,7 +4347,7 @@ function ttmRenderCepSettings(container) {
           <span style="font-size:10px;color:#94a3b8;">Префиксы подписи через запятую (подпись бывает и просто номером)</span>
           <input type="text" id="ttm-cep-prefixes" value="${escAttr(cfg.cepPrefixes)}" placeholder="ПРМОН-" style="${inpStyle}">
         </div>
-        <div style="font-size:10.5px;color:#94a3b8;line-height:1.45;">После «Связать СИ» расширение открывает CEP и ищет аварию: сначала просто номер, затем номер с префиксами подписи; к каждому варианту дописываются теги («номер, теги»). Поиск перебирает варианты, пока не найдёт.</div>
+        <div style="font-size:10.5px;color:#94a3b8;line-height:1.45;">После «Связать с СИ» расширение открывает CEP и ищет аварию: сначала просто номер, затем номер с префиксами подписи; к каждому варианту дописываются теги («номер, теги»). Поиск перебирает варианты, пока не найдёт.</div>
         <div id="ttm-cep-status" style="font-size:10.5px;color:#7cbf95;min-height:13px;"></div>
       </div>
     `;
@@ -7492,7 +7492,7 @@ function ttmMacroInsertDepartureBlank() {
 // оператор дописывает СЕР/СОВА и отправляет сам.
 // «Привязать ГП/СИ → СЕР»: запуск ИЗ ТТМ — передаём в открытую карточку СЕР номер ТТ
 // и параметры; СЕР (ser.js) пишет комментарий в своём формате, отмечает «Клиентский
-// инцидент» и вписывает номер ТТ. Выбор самой аварии ГП/СИ остаётся нативным «связать СИ».
+// инцидент» и вписывает номер ТТ. Выбор самой аварии ГП/СИ остаётся нативным «связать с СИ».
 // Данные для комментария СЕР — из самой карточки ТТМ («Об инциденте»):
 // организация и ЭП — из текста данных регистрации (div.comment__text, строки «N. Поле: значение»),
 // VIP — из «Категория клиента» в сайдбаре («Стандарт» → не VIP), SLA — «Осталось SLA» (запас — «Срок SLA»).
@@ -7544,13 +7544,14 @@ async function ttmMacroLinkGpSi() {
   const card = editor.closest('.task-card');
   const cardQa = card && card.getAttribute('data-qa-id');
 
-  // 1) Результат = «Связать СИ» (отправку задачи НЕ делаем)
+  // 1) Результат = «Связать с СИ» (отправку задачи НЕ делаем).
+  //    На сайте пункт называется именно «Связать с СИ»; написание без «с» — запасной вариант
   if (cardQa) {
     const resultSelector = `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`;
     const ok = await new Promise((resolve) => {
-      callsSelectMatOption(resultSelector, ['Связать СИ'], null, 'Связать СИ', resolve, { maxAttempts: 50 });
+      callsSelectMatOption(resultSelector, ['Связать с СИ', 'Связать СИ'], null, 'Связать с СИ', resolve, { maxAttempts: 50 });
     });
-    if (!ok) { ttmMacroToast('⚠️ Не нашёл «Связать СИ» в поле «Результат» — выбери вручную и повтори', true, 9000); return; }
+    if (!ok) { ttmMacroToast('⚠️ Не нашёл «Связать с СИ» в поле «Результат» — выбери вручную и повтори', true, 9000); return; }
   }
   // 2) «+» в пустой комментарий
   ttmMacroFillControl(editor, '+');
@@ -7582,7 +7583,7 @@ async function ttmMacroLinkGpSi() {
   const serVip = cd.vip === null ? true : cd.vip;
   const serSla = cd.sla || '';
   console.log('[TTM Macro] 🔗 данные для СЕР из ТТМ:', { type: serType, ep: serEp, vip: serVip, sla: serSla });
-  ttmMacroToast('🔄 Привязка ГП/СИ: «Связать СИ» + «+» готовы, отправляю в СЕР ТТ ' + tt + (acc ? ' / авария ' + acc : '') + '…', false, 6000);
+  ttmMacroToast('🔄 Привязка ГП/СИ: «Связать с СИ» + «+» готовы, отправляю в СЕР ТТ ' + tt + (acc ? ' / авария ' + acc : '') + '…', false, 6000);
   chrome.runtime.sendMessage({ action: 'serLinkFromTtm', tt, acc, type: serType, sla: serSla, ep: serEp, vip: serVip, needSi: true }, (res) => {
     if (chrome.runtime.lastError) { ttmMacroToast('⚠️ Фон недоступен: ' + chrome.runtime.lastError.message, true); return; }
     if (res && res.ok) ttmMacroToast('✅ СЕР заполнен: комментарий + «Клиентский инцидент» + ТТ ' + tt + '. «ВЫПОЛНИТЬ» в ТТМ нажми сам', false, 7000);

@@ -56,7 +56,7 @@
     1. Открой карточку СЕР (кнопка ниже) — она нужна макросу для комментария.<br>
     2. В карточке выбери «Номер аварии» (или оставь — макрос прочитает выбранное).<br>
     3. F2 → «🔗 Привязать ГП/СИ → СЕР».<br>
-    4. Макрос сам: «Результат» = «Связать СИ», «+» в комментарий, номер аварии → СЕР
+    4. Макрос сам: «Результат» = «Связать с СИ», «+» в комментарий, номер аварии → СЕР
     (комментарий + «Клиентский инцидент» + ТТ) и откроет поиск CEP с номером аварии.<br>
     5. «ВЫПОЛНИТЬ» макрос НЕ нажимает — проверь ниже.
   </div>
@@ -178,10 +178,10 @@ function render(){
     </div>
   </div>`;
   resSel=createMatSelect({qa:CQ+'-result-group-0-rule-id-select-search',placeholder:'Результат',
-    options:['Связать СИ','Требуется ожидание','Требуется проверка ОП','Клиент не отвечает'],
+    options:['Связать с СИ','Требуется ожидание','Требуется проверка ОП','Клиент не отвечает'],
     onSelect:val=>{
       const w=document.getElementById('acc-wrap');
-      if(w)w.style.display=val==='Связать СИ'?'':'none';
+      if(w)w.style.display=val==='Связать с СИ'?'':'none';
     }});
   document.getElementById('res-slot').appendChild(resSel.wrap);
   accSel=createMatSelect({qa:CQ+'-result-group-0-acc-id-select-search',placeholder:'Номер аварии (ГП/СИ)',options:AVARIAS});
@@ -206,7 +206,7 @@ function renderCheck(){
   const ed=document.querySelector('[data-qa-id="'+CQ+'-comment-input"] .ql-editor');
   const comment=(ed?ed.textContent:'').trim();
   const rows=[
-    ['Результат = «Связать СИ»', res==='Связать СИ', res||'пусто'],
+    ['Результат = «Связать с СИ»', res==='Связать с СИ', res||'пусто'],
     ['Комментарий «+»', comment==='+', comment||'пусто'],
     ['Номер аварии выбран', !!acc, acc||'пусто'],
     ['«ВЫПОЛНИТЬ» НЕ нажато', !submitPressed, submitPressed?'НАЖАТА!':'не нажата']

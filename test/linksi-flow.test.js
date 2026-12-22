@@ -1,5 +1,5 @@
 // Регрессия v2.36.0: макрос «Связать СИ» (F2 → «🔗 Привязать ГП/СИ → СЕР»):
-// выбирает «Результат» = «Связать СИ», ставит «+» в комментарий, читает номер аварии
+// выбирает «Результат» = «Связать с СИ», ставит «+» в комментарий, читает номер аварии
 // из ЗНАЧЕНИЯ селекта (не плейсхолдера), шлёт связку в СЕР и открывает поиск CEP.
 // «ВЫПОЛНИТЬ» НЕ нажимает. Проверка по исходнику + стенд linksi-test.html.
 // Запуск: node test/linksi-flow.test.js
@@ -20,7 +20,7 @@ check('макрос существует', start !== -1 && end > start);
 // Шаги макроса
 check('номер ТТ берётся из URL карточки', body.includes('location.href.match(/;id=(\\d+)/)'));
 check('нужно открытое поле комментария (иначе предупреждение)', body.includes('ttmMacroFindCommentEditor()') && body.includes('прими задачу и повтори'));
-check('Результат = «Связать СИ» через общий надёжный выбор', body.includes("callsSelectMatOption(resultSelector, ['Связать СИ']"));
+check('Результат = «Связать с СИ» через общий надёжный выбор', body.includes("callsSelectMatOption(resultSelector, ['Связать с СИ', 'Связать СИ']"));
 check('селект результата ищется по обёртке result-group…rule-id-select-search', body.includes('[data-qa-id$="-rule-id-select-search"] mat-select'));
 check('«+» в пустой комментарий', body.includes("ttmMacroFillControl(editor, '+')"));
 check('номер аварии читается из значения (не плейсхолдер)', body.includes('.mat-select-value-text, .mat-mdc-select-value-text') && body.includes("if (acc && !/\\d/.test(acc)) acc = ''"));
@@ -44,9 +44,9 @@ check('ненайденные поля — прежние значения по 
 check('стенд: карточка с обёртками результата и аварии (как в боевом)', stand.includes('result-group-0-rule-id-select-search') && stand.includes('result-group-0-acc-id-select-search'));
 check('стенд: блок данных comment__text (Организация/ЭП) и сайдбар (Категория клиента/Осталось SLA)', stand.includes('comment__text') && stand.includes('Организация:') && stand.includes('Категория клиента') && stand.includes('Осталось SLA'));
 check('стенд: управление данными (организация/ЭП/категория/SLA) и ожидаемый комментарий', stand.includes('id="d-org"') && stand.includes('id="d-ep"') && stand.includes('id="d-cat"') && stand.includes('id="d-sla"') && stand.includes('Ожидаемый комментарий СЕР'));
-check('стенд: опции «Связать СИ» и демо-аварии', stand.includes("'Связать СИ'") && stand.includes('62436486') && stand.includes('ПРМОН-67924920'));
-check('стенд: поле аварии появляется после выбора «Связать СИ»', stand.includes("val==='Связать СИ'?'':'none'"));
-check('стенд: панель проверки (результат, +, авария, ВЫПОЛНИТЬ не нажато)', stand.includes('Результат = «Связать СИ»') && stand.includes('«ВЫПОЛНИТЬ» НЕ нажато'));
+check('стенд: опции «Связать с СИ» и демо-аварии', stand.includes("'Связать с СИ'") && stand.includes('62436486') && stand.includes('ПРМОН-67924920'));
+check('стенд: поле аварии появляется после выбора «Связать с СИ»', stand.includes("val==='Связать с СИ'?'':'none'"));
+check('стенд: панель проверки (результат, +, авария, ВЫПОЛНИТЬ не нажато)', stand.includes('Результат = «Связать с СИ»') && stand.includes('«ВЫПОЛНИТЬ» НЕ нажато'));
 check('стенд: кнопки открытия карточки СЕР и поиска CEP', stand.includes('/ser-test.html#/event/') && stand.includes('/ser-test.html#/alarm/search'));
 check('стенд добавлен в хаб экранов', catalog.includes('linksi-test.html'));
 
