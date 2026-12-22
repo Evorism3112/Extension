@@ -32,6 +32,7 @@ function setFormValues(values) {
     el.value = val;
   });
   ttmSyncIdTags(document.getElementById('f-identifier'));
+  ttmSyncIdTags(document.getElementById('f-phoneproblem'));
   // Раскрываем дополнительные адреса, если в загруженной записи они есть
   if (values.address2) document.getElementById('f-address-2').style.display = 'flex';
   if (values.address3) document.getElementById('f-address-3').style.display = 'flex';
@@ -557,6 +558,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let orgLookupOn = true;
   chrome.storage.local.get({ featureFlags: {} }, (d) => { orgLookupOn = !(d.featureFlags && d.featureFlags.orgLookup === false); });
   ttmMountIdTags(document.getElementById('f-identifier'));
+  // «Проблемный номер» — тегами, как ИНН/ЛС: несколько номеров, ПКМ — правка,
+  // при наведении — оператор и регион (kody.su через фон, с кэшем)
+  ttmMountIdTags(document.getElementById('f-phoneproblem'), TTM_PHONE_TAG_OPTS);
   ttmWireOrgLookup({
     idEl: document.getElementById('f-identifier'),
     orgEl: document.getElementById('f-org'),

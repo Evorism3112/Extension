@@ -1467,6 +1467,147 @@ async function lookupOrganization(query) {
   }
 }
 
+// ============ Производитель по MAC (OUI) и оператор по номеру телефона ============
+// Content script не может сходить на metroethernet.ru / kody.su со страницы ТТМ (CORS),
+// поэтому ходим из фона. Кэш долгий: OUI-база и операторы меняются редко.
+
+const OUI_CACHE_TTL = 30 * 24 * 60 * 60 * 1000; // 30 дней
+const PHONE_OP_CACHE_TTL = 30 * 24 * 60 * 60 * 1000; // 30 дней
+
+// MAC → производитель. metroethernet.ru/tools/oui/find отдаёт HTML-таблицу с классами
+// tools-oui-vendor / tools-oui-mac / tools-oui-address. Разбираем регуляркой (как MRTG),
+// чтобы не зависеть от DOMParser в service worker
+async function lookupOui(mac) {
+  const raw = String(mac || '').trim();
+  const hex = raw.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
+  if (hex.length < 6) return { status: 'invalid', message: 'Нужно минимум 6 hex-символов MAC' };
+  const oui = hex.slice(0, 6);
+
+  const { ouiCache = {} } = await chrome.storage.local.get({ ouiCache: {} });
+  const cached = ouiCache[oui];
+  if (cached && Date.now() - cached.at < OUI_CACHE_TTL) return { status: 'ok', ...cached, cached: true };
+
+  try {
+    const res = await fetch('https://metroethernet.ru/tools/oui/find', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'address=' + encodeURIComponent(raw)
+    });
+    if (!res.ok) return { status: 'error', message: 'HTTP ' + res.status };
+    const html = await res.text();
+    const cell = (cls) => {
+      const m = html.match(new RegExp('class="' + cls + '"[^>]*>([\\s\\S]*?)</td>'));
+      return m ? m[1] : '';
+    };
+    const decode = (s) => String(s || '')
+      .replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+      .replace(/[ \t]+/g, ' ').replace(/\n\s*\n/g, '\n').trim();
+    const vendor = decode(cell('tools-oui-vendor'));
+    if (!vendor) return { status: 'notfound' };
+    const result = {
+      vendor,
+      oui: decode(cell('tools-oui-mac')) || oui,
+      address: decode(cell('tools-oui-address')),
+      at: Date.now()
+    };
+    const entries = Object.entries({ ...ouiCache, [oui]: result })
+      .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 300);
+    chrome.storage.local.set({ ouiCache: Object.fromEntries(entries) });
+    return { status: 'ok', ...result };
+  } catch (e) {
+    return { status: 'error', message: e.message };
+  }
+}
+
+// Номер телефона → оператор + регион. Сначала JSON API kody.su (ключ 'test' — 100 запросов/сутки,
+// свой ключ можно положить в storage.kodyApiKey), при отказе/лимитах — запасной разбор HTML-страницы
+// check-tel (без ключа). Кэш по последним 10 цифрам — оператор у номера меняется редко
+async function lookupPhoneOperator(phone) {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length === 11 && (digits[0] === '8' || digits[0] === '7')) digits = '7' + digits.slice(1);
+  if (digits.length < 10) return { status: 'invalid' };
+  const key = digits.slice(-10);
+
+  const { phoneOperatorCache = {}, kodyApiKey = 'test' } = await chrome.storage.local.get({ phoneOperatorCache: {}, kodyApiKey: 'test' });
+  const cached = phoneOperatorCache[key];
+  if (cached && Date.now() - cached.at < PHONE_OP_CACHE_TTL) return { status: 'ok', ...cached, cached: true };
+
+  let result = null;
+  try {
+    const res = await fetch('https://www.kody.su/api/v2.1/search.json?q=' + digits + '&key=' + encodeURIComponent(kodyApiKey || 'test'));
+    if (res.ok) {
+      const j = await res.json();
+      const n = j && j.success && Array.isArray(j.numbers) ? j.numbers[0] : null;
+      if (n && n.success && n.operator) {
+        result = {
+          operator: n.operator,
+          operatorFull: n.operator_full || '',
+          region: n.region || '',
+          mnp: !!n.bdpn,
+          mnpOperator: n.bdpn_operator || ''
+        };
+      }
+    }
+  } catch (e) { /* API недоступен/лимита — пробуем HTML ниже */ }
+
+  if (!result) {
+    try {
+      const res = await fetch('https://www.kody.su/check-tel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'number=' + encodeURIComponent('+' + digits)
+      });
+      if (res.ok) result = parseKodyTelHtml(await res.text());
+    } catch (e) { /* оба пути недоступны */ }
+  }
+
+  if (!result || !result.operator) return { status: 'notfound' };
+  const stored = { ...result, at: Date.now() };
+  const entries = Object.entries({ ...phoneOperatorCache, [key]: stored })
+    .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 300);
+  chrome.storage.local.set({ phoneOperatorCache: Object.fromEntries(entries) });
+  return { status: 'ok', ...stored };
+}
+
+// Разбор HTML-выдачи kody.su/check-tel (запасной путь без API-ключа). Формат фиксированный:
+// мобильный — «Код сотового оператора: <strong>МТС [Москва]</strong>» + «Номер (не) перенесен»,
+// городской — «Код города <strong>Москва</strong>» + «Оператор: <b>Ростелеком</b>»
+function parseKodyTelHtml(html) {
+  const src = String(html || '');
+  const start = src.indexOf('Результат распознавания');
+  if (start < 0) return null;
+  const block = src.slice(start, start + 4000);
+  const text = block
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&mdash;/g, '—').replace(/&nbsp;/g, ' ').replace(/&laquo;/g, '«').replace(/&raquo;/g, '»')
+    .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+
+  const operatorMobile = (block.match(/Код сотового оператора:\s*(?:<br>)?\s*<strong>([\s\S]*?)<\/strong>/) || [])[1];
+  const operatorFixed = (block.match(/Оператор:\s*<b>([\s\S]*?)<\/b>/) || [])[1];
+  const city = (block.match(/Код города\s*<strong>([\s\S]*?)<\/strong>/) || [])[1];
+  const country = (block.match(/Страна:\s*<strong>([\s\S]*?)<\/strong>/) || [])[1];
+  const clean = (s) => String(s || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').replace(/[,،]\s*$/, '').trim();
+
+  let operator = '', region = '';
+  if (operatorMobile) {
+    const m = clean(operatorMobile).match(/^(.*?)\s*\[([^\]]+)\]/);
+    if (m) { operator = m[1].trim(); region = m[2].trim(); }
+    else operator = clean(operatorMobile);
+  } else if (operatorFixed) {
+    operator = clean(operatorFixed);
+    region = clean(city);
+  }
+  if (!operator) {
+    // заголовок «+7 (…) … — МТС» / «— Москва, Россия»: берём то, что после тире
+    const head = (text.match(/—\s*([^—]+?)(?:\s*Страна:|$)/) || [])[1];
+    if (head) operator = head.trim();
+  }
+  if (!operator) return null;
+  const mnp = /Номер перенесен/i.test(text) ? true : (/Номер не перенесен/i.test(text) ? false : null);
+  return { operator, operatorFull: '', region: region || clean(city), country: clean(country), mnp, mnpOperator: '' };
+}
+
 // ============ Строки MRTG (роутеры + порты) для блоков MRTG-хелпера ============
 // Content script не может сходить на mrtg.ip.rt.ru со страницы ТТМ (CORS), поэтому ходим из фона
 // с cookies корпоративной сессии. Кэш на 10 минут — терминация меняется редко
@@ -1702,6 +1843,18 @@ function handleRuntimeMessage(request, sender, sendResponse) {
   }
   if (request.action === 'lookupOrg') {
     lookupOrganization(request.query || '')
+      .then(sendResponse)
+      .catch((err) => sendResponse({ status: 'error', message: err.message }));
+    return true;
+  }
+  if (request.action === 'lookupOui') {
+    lookupOui(request.mac || '')
+      .then(sendResponse)
+      .catch((err) => sendResponse({ status: 'error', message: err.message }));
+    return true;
+  }
+  if (request.action === 'lookupPhoneOperator') {
+    lookupPhoneOperator(request.phone || '')
       .then(sendResponse)
       .catch((err) => sendResponse({ status: 'error', message: err.message }));
     return true;

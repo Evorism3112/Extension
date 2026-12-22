@@ -1486,6 +1486,7 @@ function createCallsPanel() {
       <button type="button" class="ttm-calls-tab" id="cf-tab-btn-history">📜 История</button>
       <button type="button" class="ttm-calls-tab" id="cf-tab-btn-stats">📊 Статистика</button>
       <button type="button" class="ttm-calls-tab" id="cf-tab-btn-favs">⭐ Избранное</button>
+      <button type="button" class="ttm-calls-tab" id="cf-tab-btn-mac">🔌 MAC</button>
     </div>
     <div class="ttm-calls-body">
       <div id="cf-tab-form">
@@ -1762,6 +1763,18 @@ function createCallsPanel() {
         </div>
       </div>
 
+      <div id="cf-tab-mac" style="display:none;">
+        <div class="ttm-calls-hist">
+          <div class="ttm-calls-hist-title"><span>🔌 Производитель по MAC-адресу (OUI)</span></div>
+          <div style="display:flex;gap:6px;margin-bottom:10px;">
+            <input type="text" id="cf-mac-input" placeholder="00:1A:2B:3C:4D:5E" spellcheck="false" style="flex:1;min-width:0;background:rgba(24,27,32,0.78);border:1px solid rgba(255,255,255,0.12);border-radius:9px;padding:7px 10px;color:#f8fafc;font-size:12.5px;font-family:Consolas,'JetBrains Mono',monospace;">
+            <button type="button" id="cf-mac-find" class="ttm-calls-btn ttm-calls-btn-primary">Определить</button>
+          </div>
+          <div id="cf-mac-result" style="font-size:12.5px;line-height:1.55;color:#cbd5e1;"></div>
+          <div style="font-size:10.5px;color:#94a3b8;margin-top:8px;">Источник: metroethernet.ru/tools/oui · достаточно первых 6 hex-символов · результат кэшируется</div>
+        </div>
+      </div>
+
       <div id="cf-tab-settings" style="display:none;"></div>
     </div>
   `;
@@ -1799,10 +1812,10 @@ function createCallsPanel() {
 
   // Общая функция переключения - проще расширять, чем дублировать show/hide для каждой вкладки
   const callsSwitchTab = (activeId) => {
-    ['cf-tab-form', 'cf-tab-history', 'cf-tab-stats', 'cf-tab-favs', 'cf-tab-settings'].forEach(id => {
+    ['cf-tab-form', 'cf-tab-history', 'cf-tab-stats', 'cf-tab-favs', 'cf-tab-mac', 'cf-tab-settings'].forEach(id => {
       document.getElementById(id).style.display = (id === activeId) ? '' : 'none';
     });
-    ['cf-tab-btn-form', 'cf-tab-btn-history', 'cf-tab-btn-stats', 'cf-tab-btn-favs'].forEach(id => {
+    ['cf-tab-btn-form', 'cf-tab-btn-history', 'cf-tab-btn-stats', 'cf-tab-btn-favs', 'cf-tab-btn-mac'].forEach(id => {
       document.getElementById(id).classList.toggle('active', id === 'cf-tab-btn-' + activeId.replace('cf-tab-', ''));
     });
     const setBtn = document.getElementById('cf-settings-toggle');
@@ -1828,6 +1841,15 @@ function createCallsPanel() {
   document.getElementById('cf-tab-btn-favs').addEventListener('click', () => {
     callsSwitchTab('cf-tab-favs');
     callsRenderFavorites();
+  });
+  document.getElementById('cf-tab-btn-mac').addEventListener('click', () => {
+    callsSwitchTab('cf-tab-mac');
+    document.getElementById('cf-mac-input').focus();
+  });
+  document.getElementById('cf-mac-find').addEventListener('click', callsMacLookup);
+  document.getElementById('cf-mac-input').addEventListener('keydown', (e) => {
+    e.stopPropagation(); // горячие клавиши страницы не нужны, пока печатаем MAC
+    if (e.key === 'Enter') callsMacLookup();
   });
   document.getElementById('cf-favs-open-all').addEventListener('click', () => {
     chrome.storage.local.get({ favoriteTickets: [] }, (d) => {
@@ -1932,6 +1954,9 @@ function createCallsPanel() {
   });
   ttmWireCallerMirror('cf-', () => { callsUpdatePreview(); callsScheduleDraftSave(); });
   ttmMountIdTags(document.getElementById('cf-identifier'));
+  // «Проблемный номер» — тегами, как ИНН/ЛС: несколько номеров, ПКМ — правка,
+  // при наведении — оператор и регион (kody.su через фон, с кэшем)
+  ttmMountIdTags(document.getElementById('cf-phoneproblem'), TTM_PHONE_TAG_OPTS);
   ttmWireOrgLookup({
     idEl: document.getElementById('cf-identifier'),
     orgEl: document.getElementById('cf-org'),
@@ -2040,6 +2065,7 @@ function callsSetValues(values) {
     el.value = val;
   });
   ttmSyncIdTags(document.getElementById('cf-identifier'));
+  ttmSyncIdTags(document.getElementById('cf-phoneproblem'));
   // Раскрываем дополнительные адреса, если в загруженной записи они есть
   if (values.address2) document.getElementById('cf-address-2').style.display = 'flex';
   if (values.address3) document.getElementById('cf-address-3').style.display = 'flex';
@@ -2202,6 +2228,7 @@ function callsSetField(id, value) {
   const el = document.getElementById('cf-' + id);
   if (!el) return;
   el.value = value;
+  ttmSyncIdTags(el); // поле-теги (ИНН/ЛС, проблемный номер): программная вставка тоже видна как теги
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
@@ -3542,6 +3569,43 @@ function callsRenderStats() {
   });
 }
 
+// ============ Вкладка «MAC»: производитель по OUI (metroethernet.ru через фон) ============
+let callsMacBusy = false;
+function callsMacLookup() {
+  if (callsMacBusy) return;
+  const inp = document.getElementById('cf-mac-input');
+  const out = document.getElementById('cf-mac-result');
+  const raw = (inp.value || '').trim();
+  const hex = raw.replace(/[^0-9a-fA-F]/g, '');
+  if (hex.length < 6) {
+    out.innerHTML = '<span style="color:#d46b6b;">⚠️ Введи MAC-адрес — нужно минимум 6 hex-символов (например 00:1A:2B или 00-1A-2B-3C-4D-5E)</span>';
+    inp.focus();
+    return;
+  }
+  callsMacBusy = true;
+  out.innerHTML = '<span style="color:#94a3b8;">⏳ Определяем производителя…</span>';
+  chrome.runtime.sendMessage({ action: 'lookupOui', mac: raw }).then(r => {
+    callsMacBusy = false;
+    if (!r) { out.innerHTML = '<span style="color:#d46b6b;">⚠️ Нет ответа от фона</span>'; return; }
+    if (r.status === 'ok') {
+      out.innerHTML = `
+        <div style="font-size:15px;font-weight:700;color:#f8fafc;">${ttmEsc(r.vendor)}</div>
+        <div style="margin-top:4px;color:#94a3b8;">OUI: <span style="color:#cbd5e1;font-family:Consolas,'JetBrains Mono',monospace;">${ttmEsc(r.oui)}</span>${r.cached ? ' · из кэша' : ''}</div>
+        ${r.address ? `<div style="margin-top:4px;white-space:pre-line;color:#94a3b8;">${ttmEsc(r.address)}</div>` : ''}
+        <div style="margin-top:8px;"><a href="https://metroethernet.ru/tools/oui" target="_blank" rel="noopener" style="color:#5b8def;font-size:11.5px;">↗ Открыть проверку на metroethernet.ru</a></div>`;
+    } else if (r.status === 'notfound') {
+      out.innerHTML = '<span style="color:#e6d3a3;">Производитель не найден в базе OUI — проверь первые 6 символов MAC</span>';
+    } else if (r.status === 'invalid') {
+      out.innerHTML = '<span style="color:#d46b6b;">⚠️ ' + ttmEsc(r.message || 'Некорректный MAC') + '</span>';
+    } else {
+      out.innerHTML = '<span style="color:#d46b6b;">⚠️ Не удалось: ' + ttmEsc(r.message || 'ошибка запроса') + '</span>';
+    }
+  }).catch(() => {
+    callsMacBusy = false;
+    out.innerHTML = '<span style="color:#d46b6b;">⚠️ Фон недоступен — перезагрузи расширение</span>';
+  });
+}
+
 function callsExportHistoryCsv() {
   chrome.storage.local.get({ callLog: [] }, (data) => {
     const log = data.callLog || [];
@@ -4396,19 +4460,34 @@ function edgeSetPanelActive(panel, kind, active) {
   }
 }
 
+// Наблюдатели за панелями (класс active) по виду панели. Если панель удалили и пересоздали,
+// старый observer отключаем — иначе его замыкание держит отсоединённый DOM-узел в памяти
+const edgePanelWatchers = new Map();
 // Панель могла закрыться любым способом (✕, клик мимо, Esc, другая вкладка забрала
 // владение) — снимаем отметку «открыта наведением», чтобы она потом не свернулась сама
 function edgeWatchPanel(panel, kind) {
+  const prev = edgePanelWatchers.get(kind);
+  if (prev && prev.panel !== panel) {
+    prev.mo.disconnect();
+    edgePanelWatchers.delete(kind);
+  }
   if (panel.dataset.edgeWatched) return;
   panel.dataset.edgeWatched = '1';
   panel.addEventListener('mouseenter', () => clearTimeout(edgeCloseTimer));
   panel.addEventListener('mouseleave', () => edgeScheduleClose());
-  new MutationObserver(() => {
+  const mo = new MutationObserver(() => {
+    if (!panel.isConnected) {
+      mo.disconnect();
+      if (edgePanelWatchers.get(kind) && edgePanelWatchers.get(kind).mo === mo) edgePanelWatchers.delete(kind);
+      return;
+    }
     if (!panel.classList.contains('active')) {
       delete panel.dataset.edgeHover;
       if (edgeHoverKind === kind) edgeHoverKind = null;
     }
-  }).observe(panel, { attributes: true, attributeFilter: ['class'] });
+  });
+  mo.observe(panel, { attributes: true, attributeFilter: ['class'] });
+  edgePanelWatchers.set(kind, { panel, mo });
 }
 
 function edgeScheduleClose() {
@@ -5185,6 +5264,7 @@ let selectedTickets = new Set(); // номера тикетов, выбранн�
 // Закрыта — помечаем «устарело» и рисуем один раз при открытии
 let feedDirty = false;
 let feedPanelWatcher = null;
+let feedWatchedPanel = null;
 
 function renderChangeFeed(events) {
   lastRenderedEvents = events; // полный список — нужен, чтобы переключать фильтр без нового скана
@@ -5192,11 +5272,25 @@ function renderChangeFeed(events) {
   const content = document.getElementById('ttm-panel-content');
   if (!content) return;
   const panel = document.getElementById('ttm-float-panel');
+  // Панель могли удалить и пересоздать: старый observer иначе держал бы отсоединённый узел
+  // в памяти навсегда (замыкание), а новый так и не завёлся бы — проверяем при каждой перерисовке
+  if (feedPanelWatcher && feedWatchedPanel !== panel) {
+    feedPanelWatcher.disconnect();
+    feedPanelWatcher = null;
+    feedWatchedPanel = null;
+  }
   if (panel && !feedPanelWatcher) {
     feedPanelWatcher = new MutationObserver(() => {
+      if (!panel.isConnected) { // самостраховка: узел ушёл из документа — больше не наблюдаем
+        feedPanelWatcher.disconnect();
+        feedPanelWatcher = null;
+        feedWatchedPanel = null;
+        return;
+      }
       if (feedDirty && panel.classList.contains('active')) renderChangeFeed(lastRenderedEvents);
     });
     feedPanelWatcher.observe(panel, { attributes: true, attributeFilter: ['class'] });
+    feedWatchedPanel = panel;
   }
   if (panel && !panel.classList.contains('active')) {
     feedDirty = true;
@@ -6385,6 +6479,9 @@ if (isTtmSite()) {
 if (isTtmSite()) {
   document.addEventListener('click', (e) => {
     if (!FEATURE_FLAGS.closeOnOutsideClick) return;
+    // Программные клики макросов автозаполнения (el.click(), dispatchEvent) — не «клик мимо»:
+    // иначе панель звонков сворачивалась каждый раз, когда макрос нажимает кнопку на странице
+    if (!e.isTrusted) return;
     // Не закрывать при клике по пультам или кнопкам открытия
     if (e.target.closest('#ttm-mock-switcher, #ttm-edge-launcher, .ttm-toolbar-bell-btn, .ttm-toolbar-call-btn, .ttm-toolbar-settings-btn, .ttm-open-trigger')) return;
 

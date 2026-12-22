@@ -836,23 +836,96 @@ function ttmClientIdCandidates(text) {
   return out;
 }
 
+// Всплывашка над тегом (оператор телефона и т.п.): одна на страницу, fixed-позиция у чипа.
+// pointer-events:none — не перехватывает мышь, скрывается по mouseleave
+let ttmTagTipEl = null;
+let ttmTagTipTimer = null;
+let ttmTagTipToken = 0;
+
+function ttmTagTipShow(anchor, html) {
+  if (!anchor || !anchor.isConnected) return;
+  if (!ttmTagTipEl) {
+    ttmTagTipEl = document.createElement('div');
+    ttmTagTipEl.className = 'ttm-tag-tip';
+    document.body.appendChild(ttmTagTipEl);
+  }
+  ttmTagTipEl.innerHTML = html;
+  ttmTagTipEl.style.display = 'block';
+  const r = anchor.getBoundingClientRect();
+  const tw = ttmTagTipEl.offsetWidth, th = ttmTagTipEl.offsetHeight;
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - tw / 2), Math.max(8, window.innerWidth - tw - 8));
+  let top = r.top - th - 8;
+  if (top < 8) top = r.bottom + 8;
+  ttmTagTipEl.style.left = left + 'px';
+  ttmTagTipEl.style.top = top + 'px';
+}
+
+function ttmTagTipHide() {
+  ttmTagTipToken++;
+  clearTimeout(ttmTagTipTimer);
+  if (ttmTagTipEl) ttmTagTipEl.style.display = 'none';
+}
+
+// Подсказка при наведении на тег телефона: оператор + регион через фон (kody.su, с кэшем)
+function ttmPhoneOperatorHover(tag) {
+  return chrome.runtime.sendMessage({ action: 'lookupPhoneOperator', phone: tag.value }).then(r => {
+    if (!r) return '<span class="ttm-tip-dim">Нет ответа от фона</span>';
+    if (r.status === 'invalid') return '<span class="ttm-tip-dim">Похоже, это не номер телефона</span>';
+    if (r.status !== 'ok') return '<span class="ttm-tip-dim">Оператор не определён' + (r.message ? ': ' + ttmEsc(r.message) : '') + '</span>';
+    const lines = ['<b>' + ttmEsc(r.operator || '—') + '</b>' + (r.region ? ' · ' + ttmEsc(r.region) : '')];
+    if (r.operatorFull && r.operatorFull !== r.operator) lines.push('<span class="ttm-tip-dim">' + ttmEsc(r.operatorFull) + '</span>');
+    if (r.mnp === true) lines.push('<span class="ttm-tip-dim">Номер перенесён' + (r.mnpOperator ? ' → ' + ttmEsc(r.mnpOperator) : '') + '</span>');
+    else if (r.mnp === false) lines.push('<span class="ttm-tip-dim">Номер не перенесён</span>');
+    lines.push('<span class="ttm-tip-dim">kody.su' + (r.cached ? ' · из кэша' : '') + '</span>');
+    return lines.join('<br>');
+  }).catch(() => '<span class="ttm-tip-dim">kody.su недоступен</span>');
+}
+
+// Теги телефонов («Проблемный номер»): несколько номеров через «; », у каждого при наведении —
+// оператор. В отличие от ИНН-тегов пробел внутри значения легален («+7 916 123-45-67»),
+// поэтому пробел не завершает ввод, а тип один и кнопки типов нет
+function ttmParsePhoneTags(text) {
+  return String(text || '').split(/[;,\n]+/).map(x => x.trim()).filter(Boolean)
+    .map(v => ({ type: 'Тел', value: v }));
+}
+
+function ttmFormatPhoneTags(tags) {
+  return tags.map(t => t.value).join('; ');
+}
+
+const TTM_PHONE_TAG_OPTS = {
+  types: ['Тел'],
+  parse: ttmParsePhoneTags,
+  format: ttmFormatPhoneTags,
+  placeholder: 'Номер… Enter — добавить',
+  hover: ttmPhoneOperatorHover
+};
+
 // Поле-теги поверх обычного input (сам input прячется, но остаётся источником значения —
 // черновик, история, шаблон комментария работают как раньше). Ввод: значение → Enter, запятая,
 // точка с запятой или пробел. Можно сначала сказать тип: «лс 123…», «логин ivanov», или нажать
-// кнопку типа. Клик по типу на теге — сменить тип; ✕ — убрать; Backspace в пустом вводе — убрать последний
-function ttmMountIdTags(inputEl) {
+// кнопку типа. Клик по типу на теге — сменить тип; ✕ — убрать; Backspace в пустом вводе — убрать
+// последний; ПКМ по тегу — редактировать значение на месте (не переписывать заново).
+// opts (необязательно): { types, parse, format, placeholder, hover(tag)→Promise<html> } —
+// так поле телефонов переиспользует этот же механизм со своим парсером и подсказкой оператора
+function ttmMountIdTags(inputEl, opts) {
   if (!inputEl || inputEl.dataset.ttmTags) return;
   inputEl.dataset.ttmTags = '1';
   ttmEnsureIdTagsStyle();
+  opts = opts || {};
+  const types = opts.types || TTM_ID_TYPES;
+  const parse = opts.parse || ttmParseIdTags;
+  const format = opts.format || ttmFormatIdTags;
+  const isId = !opts.types; // штатное поле ИНН/ЛС: слова-типы и завершение ввода пробелом
 
   const box = document.createElement('div');
   box.className = 'ttm-tags';
   box.innerHTML = `
-    <div class="ttm-tags-types">${TTM_ID_TYPES.map(t => `<button type="button" class="ttm-tags-typebtn" data-type="${t}">${t}</button>`).join('')}</div>
+    ${types.length > 1 ? `<div class="ttm-tags-types">${types.map(t => `<button type="button" class="ttm-tags-typebtn" data-type="${t}">${t}</button>`).join('')}</div>` : ''}
     <div class="ttm-tags-field">
       <span class="ttm-tags-list"></span>
       <span class="ttm-tags-pending"></span>
-      <input type="text" class="ttm-tags-input" placeholder="ИНН, ЛС, логин… Enter — добавить">
+      <input type="text" class="ttm-tags-input" placeholder="${opts.placeholder || 'ИНН, ЛС, логин… Enter — добавить'}">
     </div>`;
   inputEl.style.display = 'none';
   inputEl.parentNode.insertBefore(box, inputEl.nextSibling);
@@ -860,7 +933,7 @@ function ttmMountIdTags(inputEl) {
   const listEl = box.querySelector('.ttm-tags-list');
   const typed = box.querySelector('.ttm-tags-input');
   const pendingEl = box.querySelector('.ttm-tags-pending');
-  let tags = ttmParseIdTags(inputEl.value);
+  let tags = parse(inputEl.value);
   let pendingType = null;
 
   const setPending = (t) => {
@@ -871,16 +944,50 @@ function ttmMountIdTags(inputEl) {
   };
 
   const write = () => {
-    inputEl.value = ttmFormatIdTags(tags);
+    inputEl.value = format(tags);
     inputEl.dispatchEvent(new Event('input', { bubbles: true })); // черновик, предпросмотр, поиск организации
   };
 
+  // ПКМ по тегу — правка значения на месте: Enter/клик мимо — сохранить, Esc — отменить
+  const startEdit = (i) => {
+    const t = tags[i];
+    const chip = listEl.children[i];
+    if (!t || !chip || chip.querySelector('.ttm-tag-edit')) return;
+    ttmTagTipHide();
+    const valEl = chip.querySelector('.ttm-tag-val');
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.className = 'ttm-tag-edit';
+    inp.value = t.value;
+    inp.size = Math.max(8, Math.min(30, t.value.length + 2));
+    valEl.replaceWith(inp);
+    inp.focus(); inp.select();
+    let done = false;
+    const finish = (save) => {
+      if (done) return;
+      done = true;
+      const v = inp.value.trim();
+      if (save && v) t.value = v;
+      render(); write();
+    };
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    inp.addEventListener('blur', () => finish(true));
+    inp.addEventListener('click', (e) => e.stopPropagation());
+    inp.addEventListener('contextmenu', (e) => e.preventDefault());
+  };
+
   const render = () => {
+    ttmTagTipHide(); // чипы пересоздаются — старая подсказка могла бы остаться висеть
     listEl.innerHTML = '';
     tags.forEach((t, i) => {
       const chip = document.createElement('span');
-      chip.className = 'ttm-tag ttm-tag-' + TTM_ID_TYPES.indexOf(t.type);
-      chip.innerHTML = `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(t.type)}</button><span class="ttm-tag-val" title="Клик — скопировать значение">${ttmEsc(t.value)}</span><button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
+      const ti = types.indexOf(t.type);
+      chip.className = 'ttm-tag ttm-tag-' + (ti >= 0 ? ti : 0);
+      chip.innerHTML = `${types.length > 1 ? `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(t.type)}</button>` : ''}<span class="ttm-tag-val" title="Клик — скопировать · ПКМ — редактировать">${ttmEsc(t.value)}</span><button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
       const valEl = chip.querySelector('.ttm-tag-val');
       valEl.addEventListener('click', () => {
         navigator.clipboard.writeText(t.value).then(() => {
@@ -889,14 +996,36 @@ function ttmMountIdTags(inputEl) {
           setTimeout(() => { valEl.textContent = t.value; chip.classList.remove('ttm-tag-copied'); }, 900);
         }).catch(() => {});
       });
-      chip.querySelector('.ttm-tag-type').addEventListener('click', () => {
-        t.type = TTM_ID_TYPES[(TTM_ID_TYPES.indexOf(t.type) + 1) % TTM_ID_TYPES.length];
+      const typeBtn = chip.querySelector('.ttm-tag-type');
+      if (typeBtn) typeBtn.addEventListener('click', () => {
+        t.type = types[(types.indexOf(t.type) + 1) % types.length];
         render(); write();
       });
       chip.querySelector('.ttm-tag-x').addEventListener('click', () => {
         tags.splice(i, 1);
         render(); write(); typed.focus();
       });
+      chip.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        startEdit(i);
+      });
+      if (opts.hover) {
+        chip.addEventListener('mouseenter', () => {
+          clearTimeout(ttmTagTipTimer);
+          const token = ++ttmTagTipToken;
+          // задержка — не дёргать запрос, когда мышь просто проезжает мимо тега
+          ttmTagTipTimer = setTimeout(() => {
+            ttmTagTipShow(chip, '<span class="ttm-tip-dim">Определяем…</span>');
+            Promise.resolve(opts.hover(t)).then(html => {
+              if (token === ttmTagTipToken) ttmTagTipShow(chip, html);
+            }).catch(() => {
+              if (token === ttmTagTipToken) ttmTagTipShow(chip, '<span class="ttm-tip-dim">Не удалось получить данные</span>');
+            });
+          }, 250);
+        });
+        chip.addEventListener('mouseleave', () => ttmTagTipHide());
+      }
       listEl.appendChild(chip);
     });
   };
@@ -905,7 +1034,7 @@ function ttmMountIdTags(inputEl) {
   const commit = () => {
     const raw = typed.value.trim();
     if (!raw) return false;
-    let added = ttmParseIdTags(raw);
+    let added = parse(raw);
     if (pendingType && added.length) added[0] = { ...added[0], type: pendingType };
     if (!added.length) return false;
     added = added.filter(a => !tags.some(t => t.value === a.value && t.type === a.type));
@@ -921,7 +1050,7 @@ function ttmMountIdTags(inputEl) {
     if (e.key === 'Enter' || e.key === ',' || e.key === ';') {
       if (typed.value.trim()) { e.preventDefault(); commit(); }
       else if (e.key !== 'Enter') e.preventDefault();
-    } else if (e.key === ' ') {
+    } else if (e.key === ' ' && isId) {
       const word = typed.value.trim();
       const t = ttmIdTypeFromWord(word);
       if (t) { e.preventDefault(); typed.value = ''; setPending(t); }        // «лс» + пробел → тип
@@ -945,7 +1074,7 @@ function ttmMountIdTags(inputEl) {
   // Значение поменяли программно (загрузка из истории, черновик из другой вкладки, «Сброс») —
   // перечитываем теги. Вызывается из callsSetValues / setFormValues
   inputEl._ttmTagsSync = () => {
-    tags = ttmParseIdTags(inputEl.value);
+    tags = parse(inputEl.value);
     typed.value = '';
     setPending(null);
     render();
@@ -986,6 +1115,10 @@ function ttmEnsureIdTagsStyle() {
     .ttm-tag-x:hover{color:#d46b6b}
     .ttm-tags-pending{font-size:11.5px;font-weight:600;color:#9db8f5}
     .ttm-tags-input{flex:1;min-width:120px;border:none !important;outline:none;background:transparent !important;color:#e6e8eb;font-size:13px;padding:3px 2px !important;box-shadow:none !important}
+    .ttm-tag-edit{border:none;outline:none;background:rgba(91,141,239,0.18);color:#fff;font-family:Consolas,'JetBrains Mono',monospace;font-size:12px;padding:3px 6px;border-radius:4px;max-width:220px}
+    .ttm-tag-tip{position:fixed;z-index:2147483000;display:none;max-width:320px;background:#1f2329;border:1px solid rgba(255,255,255,0.16);border-radius:8px;padding:7px 10px;font-size:12px;line-height:1.5;color:#e6e8eb;box-shadow:0 8px 24px rgba(0,0,0,0.5);pointer-events:none;text-align:left}
+    .ttm-tag-tip b{color:#fff}
+    .ttm-tip-dim{color:#98a1ac;font-size:11px}
   `;
   (document.head || document.documentElement).appendChild(st);
 }
@@ -1142,6 +1275,13 @@ function ttmToggleQuickSearchOverlay(handlers) {
 // Список изменений по версиям — показывается после обновления (уведомление + окно на ТТМ)
 // и на странице whatsnew.html. Новые версии — СВЕРХУ
 const TTM_CHANGELOG = [
+  { v: '2.38.0', date: '22.12.2026', items: [
+    'Новая вкладка «🔌 MAC» в панели звонков: вводишь MAC-адрес (достаточно первых 6 hex-символов) — показывает производителя по OUI (metroethernet.ru), результат кэшируется на 30 дней',
+    '«Проблемный номер» теперь тегами, как ИНН/ЛС: можно сохранить несколько номеров, при наведении на тег — оператор и регион (kody.su, с учётом переноса номера, кэш 30 дней). Работает и в отдельном окне звонков',
+    'ПКМ по любому тегу (ИНН/ЛС и телефоны) — редактирование значения на месте: Enter — сохранить, Esc — отменить. Больше не нужно убирать тег и переписывать заново из-за опечатки',
+    'Панель звонков больше не сворачивается во время автозаполнения: программные клики макросов по странице не считаются «кликом мимо»',
+    'Страховка от утечки памяти: наблюдатели за панелями (лента уведомлений, выезжающий язычок) отключаются, если панель удалили и пересоздали — старые отсоединённые DOM-узлы больше не удерживаются в памяти'
+  ] },
   { v: '2.37.0', date: '21.12.2026', items: [
     'Комментарий для СЕР теперь собирается из данных ТТМ («Об инциденте»): организация — из строки «Организация:» блока данных (запас — блок «Клиент» в сайдбаре), ЭП — из «ЭП: Да/Нет», VIP — из «Категория клиента» (Стандарт → без VIP), SLA — из «Осталось SLA» (запас — «Срок SLA»). Раньше организация/ЭП/VIP были захардкожены (РВБ/есть/VIP), SLA пустой. Что собрано — пишется в консоль ([TTM Macro] данные для СЕР)',
     'Новый тестовый стенд linksi-test.html: проверка макроса «Связать СИ» — карточка ТТМ с селектами результата/аварии, блок данных и сайдбар с управлением (организация/ЭП/категория/SLA), кнопки открытия карточки СЕР и поиска CEP, живая панель проверки (результат, «+», авария, «ВЫПОЛНИТЬ» не нажато, ожидаемый комментарий СЕР) и лог'
