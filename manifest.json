@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Мониторинг ТТМ (Панченко Е.И.)",
-  "version": "2.41.0",
-  "version_name": "v 2.41.0",
+  "version": "2.46.0",
+  "version_name": "v 2.46.0",
   "description": "Автосбор и звуковое оповещение о задачах ТТМ с автофильтром.",
   "permissions": [
     "storage",
@@ -22,6 +22,7 @@
     "https://dataport.rt.ru/*",
     "https://mrtg.ip.rt.ru/*",
     "https://nominatim.openstreetmap.org/*",
+    "https://suggest-maps.yandex.ru/*",
     "https://metroethernet.ru/*",
     "https://www.kody.su/*",
     "http://localhost/*",

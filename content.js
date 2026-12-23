@@ -27,7 +27,7 @@ const DEFAULT_FEATURE_FLAGS = {
   hotkeyCtrlQ: true,          // Горячая клавиша Ctrl+Q для панели звонков
   regionLookup: true,         // Подсказка МРФ / региона по адресу в форме звонка
   orgLookup: true,            // Название организации по ИНН/ЛС из Dataport
-  callsWizard: false,         // Форма звонка по шагам (1 Кто звонит → 2 Проблема → 3 Контакты)
+  callsWizard: false,         // Форма звонка по шагам (1 Кто звонит → 2 Проблема → 3 Контакты → 4 Подтверждение)
   callsCompact: true,         // Компактная панель звонков: меньше кнопки, поля и отступы
   callsSmartPaste: true,      // Умная вставка: строка «ФИО +7… доб.…, ООО…, г.…» разбирается по полям
   callsPhoneMask: true,       // Маска +7 (XXX) XXX-XX-XX при вводе номеров, ✓ при 11 цифрах
@@ -84,7 +84,7 @@ const FEATURE_ITEMS_META = [
       { key: 'hotkeyCtrlQ', title: 'Горячая клавиша панели «Звонки»', desc: 'Сочетание меняется в разделе «Горячие клавиши» (по умолчанию Ctrl+Q)' },
       { key: 'regionLookup', title: 'Подсказка МРФ по адресу', desc: 'Определяет регион и МРФ при вводе адреса в форме звонка' },
       { key: 'orgLookup', title: 'Организация по ИНН / ЛС', desc: 'Подставляет название организации из Dataport (нужен вход на dataport.rt.ru)' },
-      { key: 'callsWizard', title: 'Пошаговая форма звонка', desc: 'Три коротких шага вместо одной длинной формы: проверка заполнения на каждом шаге, сводка-чипы для возврата. Переключается и кнопкой «Шаги / Форма» в шапке панели' },
+      { key: 'callsWizard', title: 'Пошаговая форма звонка', desc: 'Четыре коротких шага вместо одной длинной формы: проверка заполнения на каждом шаге, сводка-чипы для возврата. Заполнение заявки — только на шаге 4 «Подтверждение» (защита от случайного клика во время звонка). Переключается и кнопкой «Шаги / Форма» в шапке панели' },
       { key: 'callsCompact', title: 'Компактная панель звонков', desc: 'Меньше кнопки, поля и отступы — панель уже и ниже. Выключи, чтобы вернуть крупный вид' },
       { key: 'callsSmartPaste', title: 'Умная вставка в звонок', desc: 'Кнопка 📋 у номера ТТ: вставь строку «ФИО +7… доб.…, ООО…, г.…» — имя, номер, добавочный, организация и адрес разложатся по пустым полям' },
       { key: 'callsPhoneMask', title: 'Маска телефонного номера', desc: 'Номера форматируются в +7 (XXX) XXX-XX-XX прямо при вводе, зелёная рамка и ✓ когда все 11 цифр на месте' },
@@ -929,7 +929,7 @@ const CALLS_FIELD_IDS = [
 const CITY_TO_REGION = {
   'майкоп': 'Республика Адыгея', 'горно-алтайск': 'Республика Алтай',
   'уфа': 'Республика Башкортостан', 'стерлитамак': 'Республика Башкортостан',
-  'улан-удэ': 'Республика Бурятия', 'махачкала': 'Республика Дагестан',
+  'улан-удэ': 'Республика Бурятия', 'заиграево': 'Республика Бурятия', 'махачкала': 'Республика Дагестан',
   'магас': 'Республика Ингушетия', 'назрань': 'Республика Ингушетия',
   'нальчик': 'Кабардино-Балкарская Республика', 'элиста': 'Республика Калмыкия',
   'черкесск': 'Карачаево-Черкесская Республика', 'петрозаводск': 'Республика Карелия',
@@ -1202,6 +1202,13 @@ function createCallsPanel() {
     .ttm-calls-entry-auto{display:flex;align-items:center;gap:7px;font-size:11.5px;color:#aab3bd;margin:-2px 2px 8px;cursor:pointer}
     .ttm-calls-entry-auto input{accent-color:#5b8def;margin:0}
     #cf-region-hint{font-size:11px;color:#7cbf95;min-height:14px;font-weight:600;margin-top:2px}
+    .cf-region-hint{font-size:11px;color:#7cbf95;min-height:14px;font-weight:600;margin-top:2px}
+    .ttm-calls-addr-row{display:flex;gap:6px;align-items:center}
+    .ttm-calls-addr-row input{flex:1;min-width:0}
+    .cf-addr-map{flex:0 0 auto;padding:6px 9px;font-size:13px;line-height:1}
+    .cf-addr-suggest{display:none;flex-wrap:wrap;gap:4px;margin-top:3px}
+    .cf-addr-suggest-item{background:rgba(90,169,119,0.12);color:#9fd4b0;border:1px solid rgba(90,169,119,0.3);border-radius:7px;padding:3px 8px;font-size:11.5px;cursor:pointer;font-family:inherit;text-align:left;line-height:1.3}
+    .cf-addr-suggest-item:hover{background:rgba(90,169,119,0.24)}
 
     /* Поля в строке выравниваются по низу: даже если подпись перенеслась, поля ввода стоят на одной линии */
     .ttm-calls-row{display:flex;gap:8px;align-items:flex-end}
@@ -1369,13 +1376,14 @@ function createCallsPanel() {
     #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"]) .ttm-wz-nav{display:flex;align-items:center;gap:8px;margin:4px 0 10px}
     .ttm-wz-nav-hint{flex:1;text-align:right;font-size:11px;color:#6f7782}
     #ttm-calls-panel[data-step="1"] #cf-wz-back{visibility:hidden}
-    #ttm-calls-panel[data-step="3"] #cf-wz-next{display:none}
-    #ttm-calls-panel[data-step="3"] .ttm-wz-nav-hint{visibility:hidden}
+    #ttm-calls-panel[data-step="4"] #cf-wz-next{display:none}
+    #ttm-calls-panel[data-step="4"] .ttm-wz-nav-hint{visibility:hidden}
     #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"]) .ttm-wz-hide{display:none !important}
     #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"])[data-step="3"] .ttm-wz-client{display:none !important}
     #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"])[data-step="1"] [data-wz]:not([data-wz="1"]),
     #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"])[data-step="2"] [data-wz]:not([data-wz="2"]),
-    #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"])[data-step="3"] [data-wz]:not([data-wz="3"]){display:none !important}
+    #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"])[data-step="3"] [data-wz]:not([data-wz="3"]),
+    #ttm-calls-panel[data-layout="wizard"]:not([data-template="entry"])[data-step="4"] [data-wz]:not([data-wz="4"]){display:none !important}
 
     /* ---- Компактный вид (по умолчанию): просторнее, текст вмещается ---- */
     #ttm-calls-panel[data-density="compact"]{width:470px;font-size:12.5px}
@@ -1432,6 +1440,7 @@ function createCallsPanel() {
     #ttm-calls-panel[data-density="compact"] .ttm-tags-field{min-height:30px !important}
     #ttm-calls-panel[data-density="compact"] .ttm-org-hint:empty,
     #ttm-calls-panel[data-density="compact"] #cf-region-hint:empty{min-height:0;margin:0}
+    #ttm-calls-panel[data-density="compact"] .cf-region-hint:empty{min-height:0;margin:0}
     #ttm-calls-panel[data-density="compact"] .ttm-calls-hist-item{padding:5px 8px;margin-bottom:4px;font-size:11.5px}
     /* --- Быстрый ввод: умная вставка, маска номера, подсказка категории, VIP --- */
     .ttm-paste-box{display:none;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);border-radius:9px;padding:8px;margin:0 0 9px}
@@ -1497,6 +1506,7 @@ function createCallsPanel() {
           <button type="button" class="ttm-wz-stepbtn" data-go="1"><i></i><span>1 · Кто звонит</span></button>
           <button type="button" class="ttm-wz-stepbtn" data-go="2"><i></i><span>2 · Проблема</span></button>
           <button type="button" class="ttm-wz-stepbtn" data-go="3"><i></i><span>3 · Контакты</span></button>
+          <button type="button" class="ttm-wz-stepbtn" data-go="4"><i></i><span>4 · Подтверждение</span></button>
         </div>
         <div class="ttm-wz-summary" id="cf-wz-summary">
           <span id="cf-wz-summary-text"></span>
@@ -1614,15 +1624,32 @@ function createCallsPanel() {
           </div>
           <div class="ttm-calls-field ttm-calls-hide-entry" data-wz="2">
             <label><span id="cf-address-label">Адрес предоставления услуги</span> <span style="opacity:0.55;font-weight:400;text-transform:none;">(город → МРФ)</span><span id="cf-add-address" title="Добавить ещё адрес" style="cursor:pointer;color:var(--c-accent);font-weight:bold;margin-left:6px;">＋</span></label>
-            <input type="text" id="cf-address" placeholder="г. ..., ул. ...">
-            <div id="cf-region-hint"></div>
+            <div class="ttm-calls-addr-row">
+              <input type="text" id="cf-address" placeholder="г. ..., ул. ...">
+              <button type="button" class="ttm-calls-btn cf-addr-map" data-addr="cf-address" title="Открыть адрес в Яндекс.Картах — проверить и исправить">🗺</button>
+              <button type="button" class="ttm-calls-btn cf-addr-service" data-addr="cf-address" title="Открыть создание ТТ и найти услугу по адресу (город улица дом)">🔍</button>
+            </div>
+            <div id="cf-region-hint" class="cf-region-hint"></div>
+            <div id="cf-addr-suggest1" class="cf-addr-suggest"></div>
             <div id="cf-address-2" class="ttm-calls-subaddr" style="display:none;">
               <label id="cf-address2-label">Второй адрес</label>
-              <input type="text" id="cf-address2" placeholder="г. ..., ул. ...">
+              <div class="ttm-calls-addr-row">
+                <input type="text" id="cf-address2" placeholder="г. ..., ул. ...">
+                <button type="button" class="ttm-calls-btn cf-addr-map" data-addr="cf-address2" title="Открыть адрес в Яндекс.Картах — проверить и исправить">🗺</button>
+                <button type="button" class="ttm-calls-btn cf-addr-service" data-addr="cf-address2" title="Открыть создание ТТ и найти услугу по адресу (город улица дом)">🔍</button>
+              </div>
+              <div id="cf-region-hint2" class="cf-region-hint"></div>
+              <div id="cf-addr-suggest2" class="cf-addr-suggest"></div>
             </div>
             <div id="cf-address-3" class="ttm-calls-subaddr" style="display:none;">
               <label>Третий адрес</label>
-              <input type="text" id="cf-address3" placeholder="г. ..., ул. ...">
+              <div class="ttm-calls-addr-row">
+                <input type="text" id="cf-address3" placeholder="г. ..., ул. ...">
+                <button type="button" class="ttm-calls-btn cf-addr-map" data-addr="cf-address3" title="Открыть адрес в Яндекс.Картах — проверить и исправить">🗺</button>
+                <button type="button" class="ttm-calls-btn cf-addr-service" data-addr="cf-address3" title="Открыть создание ТТ и найти услугу по адресу (город улица дом)">🔍</button>
+              </div>
+              <div id="cf-region-hint3" class="cf-region-hint"></div>
+              <div id="cf-addr-suggest3" class="cf-addr-suggest"></div>
             </div>
           </div>
         </div>
@@ -1700,7 +1727,7 @@ function createCallsPanel() {
           </div>
         </div>
 
-        <div class="ttm-preview-card" id="cf-preview-card" data-wz="3">
+        <div class="ttm-preview-card" id="cf-preview-card" data-wz="4">
           <div class="ttm-preview-head" id="cf-preview-toggle">
             <span><span id="cf-preview-arrow">▾</span> 👁️ Предпросмотр комментария</span>
             <span class="ttm-preview-meta" id="cf-preview-meta"></span>
@@ -1713,7 +1740,7 @@ function createCallsPanel() {
           </div>
         </div>
 
-        <div class="ttm-ready ttm-calls-hide-entry" id="cf-ready" data-wz="3"></div>
+        <div class="ttm-ready ttm-calls-hide-entry" id="cf-ready" data-wz="4"></div>
         <div class="ttm-calls-btnrow ttm-calls-cat-entry" style="display:none;">
           <button class="ttm-calls-btn ttm-calls-btn-call" id="cf-entry-to-request" title="Открыть «Запрос клиента» на этом тикете, вписать «ВХ имя номер - комментарий» и сохранить звонок в историю">📥 Записать в «Запрос клиента»</button>
         </div>
@@ -1723,7 +1750,7 @@ function createCallsPanel() {
           <span class="ttm-wz-nav-hint" id="cf-wz-hint">Enter — дальше</span>
           <button type="button" class="ttm-calls-btn ttm-calls-btn-primary" id="cf-wz-next">Далее →</button>
         </div>
-        <div class="ttm-calls-btnrow ttm-calls-hide-entry" data-wz="3">
+        <div class="ttm-calls-btnrow ttm-calls-hide-entry" data-wz="4">
           <button class="ttm-calls-btn ttm-calls-btn-call" id="cf-fill-call" title="Поставить куратором Панченко Евгений, канал обращения «Телефон» и вставить текст звонка в комментарий на странице ТТМ">📞 Заполнить Звонок</button>
           <button class="ttm-calls-btn ttm-calls-btn-email" id="cf-fill-email" title="Поставить куратором Панченко Евгений, канал обращения «E-mail» и вставить текст звонка в комментарий на странице ТТМ">📧 Заполнить почта</button>
         </div>
@@ -1980,28 +2007,158 @@ function createCallsPanel() {
   });
   callsApplyVisibility();
 
-  // Подсказка "город → регион" — чисто справочная, для самого оператора (клиент часто
+  // Подсказка "город → регион/МРФ" — чисто справочная, для самого оператора (клиент часто
   // не называет регион сам). НЕ часть данных формы: никуда не сохраняется и не копируется.
   // Сразу — быстрая локальная подсказка по словарю, через паузу в наборе — уточнение через
-  // геокодер (Nominatim/OpenStreetMap), он точнее для городов, которых нет в локальном списке
-  document.getElementById('cf-address').addEventListener('input', (e) => {
-    const hint = document.getElementById('cf-region-hint');
-    if (!hint) return;
+  // геокодер (Nominatim/OpenStreetMap). Работает на всех полях адреса, включая точки L2 VPN
+  callsWireAddressRegion('cf-address', 'cf-region-hint');
+  callsWireAddressRegion('cf-address2', 'cf-region-hint2');
+  callsWireAddressRegion('cf-address3', 'cf-region-hint3');
+
+  // Подсказки-исправления адреса (Яндекс suggest-geo, без ключа): узнаёт улицу даже с
+  // опечаткой. Клик по варианту подставляет исправленный адрес — оператор подтверждает глазами
+  callsWireAddressSuggest('cf-address', 'cf-addr-suggest1');
+  callsWireAddressSuggest('cf-address2', 'cf-addr-suggest2');
+  callsWireAddressSuggest('cf-address3', 'cf-addr-suggest3');
+
+  // Кнопка 🗺 у адреса — открыть в Яндекс.Картах: проверить адрес глазами и при
+  // необходимости скопировать исправленный вариант (умный поиск Яндекса с подсказками)
+  panel.querySelectorAll('.cf-addr-map').forEach(btn => btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.getAttribute('data-addr'));
+    const addr = input ? input.value.trim() : '';
+    if (!addr) { callsShowStatus('Сначала впиши адрес', 'warn'); return; }
+    window.open('https://yandex.ru/maps/?text=' + encodeURIComponent(addr + ', Россия'), '_blank');
+  }));
+
+  // Кнопка 🔍 — открыть создание ТТ и найти услугу по адресу. Адрес нормализуется в
+  // «город улица дом» (без запятых/типа улицы/корпуса), кладётся в pendingAddressSearch;
+  // на странице создания ТТ watcher впишет его в поле «Адрес», когда оно появится
+  panel.querySelectorAll('.cf-addr-service').forEach(btn => btn.addEventListener('click', () => {
+    const input = document.getElementById(btn.getAttribute('data-addr'));
+    const raw = input ? input.value.trim() : '';
+    if (!raw) { callsShowStatus('Сначала впиши адрес', 'warn'); return; }
+    const addr = callsNormalizeAddressForSearch(raw);
+    if (!addr) { callsShowStatus('Не удалось разобрать адрес', 'warn'); return; }
+    const origin = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? location.origin : 'https://www.ttm.rt.ru';
+    chrome.storage.local.set({ pendingAddressSearch: { address: addr, at: Date.now() } }, () => {
+      openTicketTab(origin + '/#/tickets/createticket');
+      callsShowStatus('🔍 Открываю создание ТТ — впишу «' + addr + '», когда появится поле «Адрес»', '');
+    });
+  }));
+}
+
+// Нормализация адреса для поиска услуги в ТТМ: «город улица дом» через пробел, без
+// запятых, без типа улицы (шоссе/ул./пр-т…), без корпуса/строения (87к1 → 87) и квартиры,
+// ё → е. Пример: «Москва, Щёлковское шоссе, 87к1» → «Москва Щелковское 87»
+function callsNormalizeAddressForSearch(addr) {
+  let s = String(addr || '').replace(/ё/g, 'е').replace(/Ё/g, 'Е').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+  // корпус/строение при доме: «87к1», «87 к1», «87 стр1», «87к1с2» → «87»
+  s = s.replace(/(\d+)\s*(?:к|корп|корпус|стр|строение|с)\.?\s*\d+(?:\s*(?:к|корп|корпус|стр|строение|с)\.?\s*\d+)*/gi, '$1');
+  // квартира: «12 кв 5» / «12 квартира 5» → «12» (\b не работает с кириллицей — без него)
+  s = s.replace(/(?:кв|квартира)\.?\s*\d+/gi, '');
+  const types = new Set(['шоссе', 'шосе', 'шос', 'улица', 'ул', 'проспект', 'пр-т', 'просп', 'пр', 'переулок', 'пер', 'бульвар', 'б-р', 'площадь', 'пл', 'тупик', 'тракт', 'проезд', 'пр-д', 'набережная', 'наб', 'аллея', 'линия', 'км', 'километр', 'микрорайон', 'мкр', 'квартал', 'кв-л', 'деревня', 'дер', 'село', 'поселок', 'пос', 'станица', 'ст-ца', 'хутор', 'аул', 'разъезд', 'рзд', 'станция', 'ст', 'слобода', 'городок', 'г', 'гор', 'д', 'дом']);
+  s = s.split(' ').filter(tok => !types.has(tok.toLowerCase().replace(/\.$/, ''))).join(' ').replace(/\s+/g, ' ').trim();
+  // оставляем только «город улица дом»: region/район и прочее до города убираем
+  return callsTrimToCityStreetHouse(s);
+}
+
+// Обрезает адрес до «город улица дом»: находит первый известный город (словарь CITY_TO_REGION)
+// и оставляет всё начиная с него — так уходят регион («Бурятия …») и район перед городом.
+// Если город не из словаря — запас: срезаем ведущий регион («Республика Бурятия», «Бурятия»,
+// «Московская область»…). Москву/Санкт-Петербург не трогаем — это города, а не регионы
+function callsTrimToCityStreetHouse(s) {
+  if (!s) return s;
+  const lower = s.toLowerCase();
+  const cities = Object.keys(CITY_TO_REGION).sort((a, b) => b.length - a.length);
+  let best = -1;
+  for (const city of cities) {
+    const esc = city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+');
+    const m = lower.match(new RegExp('(^|[^а-яёa-z])' + esc + '([^а-яёa-z]|$)', 'i'));
+    if (m) {
+      const idx = m.index + (m[1] ? m[1].length : 0);
+      if (best < 0 || idx < best) best = idx;
+    }
+  }
+  if (best >= 0) return s.slice(best).trim();
+  return callsStripRegionPrefix(s);
+}
+
+// Запасная обрезка ведущего региона, когда город не опознан по словарю
+function callsStripRegionPrefix(s) {
+  const regions = Object.keys(REGION_TO_MRF_CODE).concat(['Московская область', 'Ленинградская область']);
+  const shorts = [];
+  for (const r of regions) if (r.indexOf('Республика ') === 0) shorts.push(r.slice('Республика '.length));
+  const all = regions.concat(shorts).sort((a, b) => b.length - a.length);
+  const lower = s.toLowerCase();
+  for (const r of all) {
+    const rl = r.toLowerCase();
+    if (lower.indexOf(rl) === 0 && (s.length === r.length || /[^а-яёa-z]/i.test(s[r.length]))) {
+      return s.slice(r.length).trim();
+    }
+  }
+  return s;
+}
+
+// Навешивает подсказку региона/МРФ на поле адреса (локальный словарь + геокодер после паузы)
+function callsWireAddressRegion(inputId, hintId) {
+  const input = document.getElementById(inputId);
+  const hint = document.getElementById(hintId);
+  if (!input || !hint) return;
+  input.addEventListener('input', (e) => {
     if (!FEATURE_FLAGS.regionLookup) {
       hint.textContent = '';
       clearTimeout(callsRegionLookupTimer);
       return;
     }
-
     const localRegion = callsFindRegionByCity(e.target.value);
     hint.textContent = callsRegionToMrf(localRegion) || '';
-
     clearTimeout(callsRegionLookupTimer);
     const query = e.target.value.trim();
     if (query.length < 5) return; // короткий текст — рано ещё дёргать сеть
-
     callsRegionLookupTimer = setTimeout(() => callsLookupRegionOnline(query, hint), 800);
   });
+}
+
+// Подсказки-исправления адреса: после паузы в наборе спрашиваем Яндекс suggest-geo и
+// показываем до 3 вариантов, отличающихся от введённого. Клик — подставить исправленный адрес
+function callsWireAddressSuggest(inputId, suggestId) {
+  const input = document.getElementById(inputId);
+  const box = document.getElementById(suggestId);
+  if (!input || !box) return;
+  let timer = null, seq = 0;
+  const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/gi, ' ').trim();
+  const hide = () => { box.innerHTML = ''; box.style.display = 'none'; };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 6) { hide(); return; }
+    timer = setTimeout(() => {
+      const mySeq = ++seq;
+      chrome.runtime.sendMessage({ action: 'suggestAddress', query: q }).then(r => {
+        if (mySeq !== seq) return; // ввод уже сменился — ответ устарел
+        const list = ((r && r.suggestions) || []).filter(s => norm(s) !== norm(q)).slice(0, 3);
+        if (!list.length) { hide(); return; }
+        box.innerHTML = '';
+        box.style.display = 'flex';
+        list.forEach(s => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'cf-addr-suggest-item';
+          b.textContent = '✏️ ' + s;
+          b.title = 'Исправить адрес на этот вариант';
+          b.addEventListener('click', () => {
+            input.value = s;
+            input.dispatchEvent(new Event('input', { bubbles: true })); // обновит регион, черновик и подсказки
+            hide();
+            input.focus();
+          });
+          box.appendChild(b);
+        });
+      }).catch(hide);
+    }, 700);
+  });
+  // задержка, чтобы клик по подсказке успел сработать до скрытия по потере фокуса
+  input.addEventListener('blur', () => setTimeout(hide, 250));
 }
 
 let callsRegionLookupTimer = null;
@@ -2460,7 +2617,7 @@ function callsApplyLayout() {
   const b = document.getElementById('cf-layout-toggle');
   if (b) {
     b.textContent = wiz ? 'Форма' : 'Шаги';
-    b.title = wiz ? 'Показать всё одной формой' : 'Показать по шагам: 1 Кто звонит → 2 Проблема → 3 Контакты';
+    b.title = wiz ? 'Показать всё одной формой' : 'Показать по шагам: 1 Кто звонит → 2 Проблема → 3 Контакты → 4 Подтверждение';
   }
   callsWizardRender();
 }
@@ -2501,7 +2658,7 @@ function callsWizardGo(step, opts) {
   const panel = document.getElementById('ttm-calls-panel');
   if (!panel) return;
   const focus = !opts || opts.focus !== false;
-  const n = Math.max(1, Math.min(3, Number(step) || 1));
+  const n = Math.max(1, Math.min(4, Number(step) || 1));
   panel.dataset.step = String(n);
   callsWizardRender();
   if (!callsIsWizard() || panel.dataset.template === 'entry') return;
@@ -2766,7 +2923,7 @@ function callsWireSmartForm(panel) {
     if (!callsIsWizard() || panel.dataset.template === 'entry') return;
     const t = e.target;
     if (!(t instanceof HTMLInputElement) || t.type === 'checkbox') return;
-    if (Number(panel.dataset.step || 1) >= 3) return;
+    if (Number(panel.dataset.step || 1) >= 4) return;
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); callsWizardNext(); return; }
     if (e.shiftKey || e.altKey) return;
     if (t.id === 'cf-ticket' || t.id === 'cf-issue') return;
@@ -3375,6 +3532,13 @@ async function ttmFillCuratorAndUnit() {
 let callsFillBusy = false;
 async function callsFillCuratorAndComment(channel) {
   if (callsFillBusy) return;
+  // Защита от случайного клика во время звонка: заполнение заявки доступно только на
+  // шаге 4 «Подтверждение» мастера (кнопки, Ctrl+Enter и F2 идут через эту функцию)
+  const fillPanel = document.getElementById('ttm-calls-panel');
+  if (callsIsWizard() && fillPanel && fillPanel.dataset.template !== 'entry' && Number(fillPanel.dataset.step || 1) < 4) {
+    callsShowStatus('⚠️ Заполнение заявки — на шаге 4 «Подтверждение». Дойди до конца мастера', 'err');
+    return;
+  }
   callsFillBusy = true;
   try {
     // Номер ТТ мог остаться пустым в форме — берём из адреса страницы
@@ -7573,10 +7737,12 @@ async function ttmMacroLinkSiViaDialog(cardQa) {
     return { status: 'cancelled', acc: '' };
   }
   const parseEnd = (txt) => {
-    const m = String(txt || '').match(/(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2})/);
+    // разделитель даты и времени бывает разным («23.12.2026 12:04», «23.12.2026, 12:04»,
+    // «23.12.2026 г. 12:04», склеенные span без пробела) — допускаем любой нецифровой зазор
+    const m = String(txt || '').match(/(\d{2})\.(\d{2})\.(\d{4})\D*(\d{1,2}):(\d{2})/);
     return m ? new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).getTime() : 0;
   };
-  const cand = rows.map(r => {
+  const readCand = () => rows.map(r => {
     const endEl = r.querySelector('.cdk-column-dateEnd');
     const endTxt = endEl ? endEl.textContent.replace(/\s+/g, ' ').trim() : '';
     return {
@@ -7586,6 +7752,14 @@ async function ttmMacroLinkSiViaDialog(cardQa) {
       endTxt
     };
   });
+  // дата рисуется через ngIf и может появиться позже самой строки — ждём до 3 с
+  // (разово после клика, не постоянный опрос), иначе все строки окажутся «без дат»
+  let cand = readCand();
+  const dateDeadline = Date.now() + 3000;
+  while (!cand.some(c => c.end) && Date.now() < dateDeadline) {
+    await ttmMacroSleep(200);
+    cand = readCand();
+  }
   console.log('[TTM Macro] 🔗 ГП/ПР кандидаты:', cand.map(c => ({ num: c.num, end: c.endTxt })));
   let best = null;
   const dated = cand.filter(c => c.end);
@@ -9781,6 +9955,41 @@ setInterval(() => {
     if (ce && !ce.value.trim() && ttmAddressFormValue() === addr) ttmAddrAutoLast = '';
   }, 9000);
 }, 1000);
+
+// ============ Отложенное заполнение адреса из звонка («🔍 Услуга по адресу») ============
+// Кнопка в панели кладёт pendingAddressSearch и открывает создание ТТ. Оператор выбирает
+// тип услуги — поле «Адрес» появляется не сразу; ждём его (до 3 мин) и вписываем адрес сами
+let ttmPendingAddrBusy = false;
+function checkPendingAddressSearch() {
+  if (ttmPendingAddrBusy || !IS_TOP_FRAME || !isTtmSite()) return;
+  if (!/createticket/i.test(location.hash || location.href)) return;
+  ttmPendingAddrBusy = true;
+  chrome.storage.local.get({ pendingAddressSearch: null }, async (d) => {
+    const p = d.pendingAddressSearch;
+    if (!p || !p.address || Date.now() - (p.at || 0) > 3 * 60 * 1000) { ttmPendingAddrBusy = false; return; }
+    const deadline = Date.now() + 3 * 60 * 1000;
+    let filled = false;
+    while (Date.now() < deadline) {
+      const inp = document.querySelector('[data-qa-id="order-address-input"]');
+      if (inp && !inp.disabled && !inp.readOnly && ttmMacroVisible(inp)) {
+        chrome.storage.local.remove('pendingAddressSearch');
+        const ok = await ttmFillFormInputVerified('order-address-input', p.address);
+        ttmMacroToast(ok ? '✅ Адрес вписан: ' + p.address : '⚠️ Не удалось вписать адрес — впиши вручную: ' + p.address, !ok, 8000);
+        filled = true;
+        break;
+      }
+      await ttmMacroSleep(400);
+    }
+    if (!filled) {
+      chrome.storage.local.remove('pendingAddressSearch');
+      ttmMacroToast('⚠️ Поле «Адрес» не появилось — впиши адрес вручную: ' + p.address, true, 8000);
+    }
+    ttmPendingAddrBusy = false;
+  });
+}
+window.addEventListener('hashchange', () => checkPendingAddressSearch());
+setInterval(() => checkPendingAddressSearch(), 2000);
+checkPendingAddressSearch();
 
 if (IS_TOP_FRAME && isTtmSite()) {
   document.addEventListener('keydown', (e) => {

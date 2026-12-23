@@ -1520,9 +1520,11 @@ async function lookupOui(mac) {
   }
 }
 
-// Номер телефона → оператор + регион. Сначала JSON API kody.su (ключ 'test' — 100 запросов/сутки,
-// свой ключ можно положить в storage.kodyApiKey), при отказе/лимитах — запасной разбор HTML-страницы
-// check-tel (без ключа). Кэш по последним 10 цифрам — оператор у номера меняется редко
+// Номер телефона → оператор + регион. Цепочка источников (каждый следующий — если предыдущий
+// недоступен/исчерпал лимит): htmlweb.ru (рабочий JSON-API, оператор+регион+перенос) →
+// kody.su API (ключ 'test' — 100 запросов/сутки, свой ключ в storage.kodyApiKey) →
+// kody.su HTML check-tel (без ключа) → офлайн-таблица DEF-кодов (всегда доступна, но без
+// учёта переноса номера). Кэш по последним 10 цифрам — оператор у номера меняется редко
 async function lookupPhoneOperator(phone) {
   let digits = String(phone || '').replace(/\D/g, '');
   if (digits.length === 11 && (digits[0] === '8' || digits[0] === '7')) digits = '7' + digits.slice(1);
@@ -1533,41 +1535,195 @@ async function lookupPhoneOperator(phone) {
   const cached = phoneOperatorCache[key];
   if (cached && Date.now() - cached.at < PHONE_OP_CACHE_TTL) return { status: 'ok', ...cached, cached: true };
 
-  let result = null;
-  try {
-    const res = await fetch('https://www.kody.su/api/v2.1/search.json?q=' + digits + '&key=' + encodeURIComponent(kodyApiKey || 'test'));
-    if (res.ok) {
-      const j = await res.json();
-      const n = j && j.success && Array.isArray(j.numbers) ? j.numbers[0] : null;
-      if (n && n.success && n.operator) {
-        result = {
-          operator: n.operator,
-          operatorFull: n.operator_full || '',
-          region: n.region || '',
-          mnp: !!n.bdpn,
-          mnpOperator: n.bdpn_operator || ''
-        };
-      }
-    }
-  } catch (e) { /* API недоступен/лимита — пробуем HTML ниже */ }
+  let result = await lookupPhoneHtmlweb(digits);
+  if (!result) result = await lookupPhoneKodyApi(digits, kodyApiKey);
+  if (!result) result = await lookupPhoneKodyHtml(digits);
 
-  if (!result) {
-    try {
-      const res = await fetch('https://www.kody.su/check-tel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'number=' + encodeURIComponent('+' + digits)
-      });
-      if (res.ok) result = parseKodyTelHtml(await res.text());
-    } catch (e) { /* оба пути недоступны */ }
+  if (result && result.operator) {
+    const stored = { ...result, at: Date.now() };
+    const entries = Object.entries({ ...phoneOperatorCache, [key]: stored })
+      .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 300);
+    chrome.storage.local.set({ phoneOperatorCache: Object.fromEntries(entries) });
+    return { status: 'ok', ...stored };
   }
 
-  if (!result || !result.operator) return { status: 'notfound' };
-  const stored = { ...result, at: Date.now() };
-  const entries = Object.entries({ ...phoneOperatorCache, [key]: stored })
-    .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 300);
-  chrome.storage.local.set({ phoneOperatorCache: Object.fromEntries(entries) });
-  return { status: 'ok', ...stored };
+  // все онлайн-источники молчат — офлайн-запас по коду (мобильный DEF или городской ABC;
+  // не кэшируем: при появлении сети онлайн-источник должен уточнить оператора с учётом переноса)
+  const def = lookupPhoneDefOffline(digits) || lookupPhoneAbcOffline(digits);
+  if (def) return { status: 'ok', ...def, offline: true };
+  return { status: 'notfound' };
+}
+
+// fetch с таймаутом — зависший запрос не должен вешать подсказку оператора
+function fetchPhoneTimeout(url, opts, ms) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms || 8000);
+  return fetch(url, { ...(opts || {}), signal: ctrl.signal }).finally(() => clearTimeout(t));
+}
+
+// htmlweb.ru — рабочий бесплатный JSON-API (лимит запросов на IP). oper.brand даёт привычное
+// имя оператора, region.name — регион; поле mnp учитываем, если сервис его вернул
+async function lookupPhoneHtmlweb(digits) {
+  try {
+    const res = await fetchPhoneTimeout('https://htmlweb.ru/json/mnp/phone/' + digits);
+    if (!res.ok) return null;
+    const j = await res.json();
+    if (!j || j.status !== 200 || !j.oper) return null;
+    const name = j.oper.name || '';
+    const operator = phoneBrandName(j.oper.brand) || name;
+    if (!operator) return null;
+    return {
+      operator,
+      operatorFull: name,
+      region: (j.region && j.region.name) || '',
+      mnp: typeof j.mnp === 'boolean' ? j.mnp : null,
+      mnpOperator: '',
+      source: 'htmlweb'
+    };
+  } catch (e) { return null; }
+}
+
+// Привычные имена операторов из brand htmlweb (MTC/Tele2/…); кириллический бренд
+// (например «Ростелеком» у городских) отдаём как есть, неизвестный латинский — тоже как есть
+function phoneBrandName(brand) {
+  const b = String(brand || '').trim();
+  const low = b.toLowerCase();
+  if (low === 'mtc' || low === 'mts') return 'МТС';
+  if (low === 'megafon') return 'МегаФон';
+  if (low === 'beeline') return 'Билайн';
+  if (low === 'tele2' || low === 't2') return 'Tele2';
+  if (low === 'rostelecom' || low === 'rt') return 'Ростелеком';
+  return b;
+}
+
+async function lookupPhoneKodyApi(digits, kodyApiKey) {
+  try {
+    const res = await fetchPhoneTimeout('https://www.kody.su/api/v2.1/search.json?q=' + digits + '&key=' + encodeURIComponent(kodyApiKey || 'test'));
+    if (!res.ok) return null;
+    const j = await res.json();
+    const n = j && j.success && Array.isArray(j.numbers) ? j.numbers[0] : null;
+    if (n && n.success && n.operator) {
+      return {
+        operator: n.operator,
+        operatorFull: n.operator_full || '',
+        region: n.region || '',
+        mnp: !!n.bdpn,
+        mnpOperator: n.bdpn_operator || '',
+        source: 'kody'
+      };
+    }
+  } catch (e) { /* API недоступен/лимит — пробуем другие источники */ }
+  return null;
+}
+
+async function lookupPhoneKodyHtml(digits) {
+  try {
+    const res = await fetchPhoneTimeout('https://www.kody.su/check-tel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'number=' + encodeURIComponent('+' + digits)
+    });
+    if (res.ok) {
+      const r = parseKodyTelHtml(await res.text());
+      if (r && r.operator) return { ...r, source: 'kody' };
+    }
+  } catch (e) { /* HTML-путь недоступен */ }
+  return null;
+}
+
+// Офлайн-запас: распространённые DEF-коды «большой четвёрки». Только когда все онлайн-источники
+// недоступны. Точность — по коду DEF, БЕЗ учёта переноса номера (MNP), поэтому результат
+// помечается источником 'def' и оговоркой в подсказке. Городские номера офлайн не определяем
+const PHONE_DEF_OPERATORS = [
+  [[910, 919], 'МТС'], [[980, 989], 'МТС'],
+  [[920, 929], 'МегаФон'], [[930, 939], 'МегаФон'],
+  [[960, 969], 'Билайн'], [[903, 903], 'Билайн'], [[905, 906], 'Билайн'], [[909, 909], 'Билайн'],
+  [[900, 901], 'Tele2'], [[904, 904], 'Tele2'], [[908, 908], 'Tele2'],
+  [[950, 953], 'Tele2'], [[991, 996], 'Tele2']
+];
+function lookupPhoneDefOffline(digits) {
+  let code = 0;
+  if (digits.length === 11 && digits[0] === '7' && digits[1] === '9') code = +digits.slice(1, 4);
+  else if (digits.length === 10 && digits[0] === '9') code = +digits.slice(0, 3);
+  else return null;
+  for (const [[a, b], op] of PHONE_DEF_OPERATORS) {
+    if (code >= a && code <= b) {
+      return { operator: op, operatorFull: '', region: '', mnp: null, mnpOperator: '', source: 'def' };
+    }
+  }
+  return null;
+}
+
+// Офлайн-запас для городских номеров: ABC-код → город/регион. Коды географические и
+// стабильные, поэтому город определяется надёжно; оператора по коду не угадываем
+// (в городе их несколько) — показываем город как основную информацию. Только когда
+// все онлайн-источники недоступны. Коды разной длины (3 и 4 цифры) — совпадение по префиксу,
+// длинные коды проверяем раньше коротких
+const PHONE_ABC_CODES = [
+  ['495', 'Москва', 'Москва'], ['499', 'Москва', 'Москва'],
+  ['496', 'Московская область', 'Московская область'], ['498', 'Московская область', 'Московская область'],
+  ['812', 'Санкт-Петербург', 'Санкт-Петербург'],
+  ['343', 'Екатеринбург', 'Свердловская область'],
+  ['383', 'Новосибирск', 'Новосибирская область'],
+  ['3812', 'Омск', 'Омская область'],
+  ['846', 'Самара', 'Самарская область'], ['848', 'Тольятти', 'Самарская область'],
+  ['863', 'Ростов-на-Дону', 'Ростовская область'],
+  ['831', 'Нижний Новгород', 'Нижегородская область'],
+  ['843', 'Казань', 'Татарстан'],
+  ['351', 'Челябинск', 'Челябинская область'],
+  ['342', 'Пермь', 'Пермский край'],
+  ['347', 'Уфа', 'Башкортостан'],
+  ['861', 'Краснодар', 'Краснодарский край'], ['862', 'Сочи', 'Краснодарский край'],
+  ['391', 'Красноярск', 'Красноярский край'],
+  ['3952', 'Иркутск', 'Иркутская область'],
+  ['3022', 'Чита', 'Забайкальский край'],
+  ['3012', 'Улан-Удэ', 'Бурятия'],
+  ['423', 'Владивосток', 'Приморский край'],
+  ['4212', 'Хабаровск', 'Хабаровский край'],
+  ['3852', 'Барнаул', 'Алтайский край'],
+  ['3452', 'Тюмень', 'Тюменская область'],
+  ['3412', 'Ижевск', 'Удмуртия'],
+  ['8452', 'Саратов', 'Саратовская область'],
+  ['8412', 'Пенза', 'Пензенская область'],
+  ['8332', 'Киров', 'Кировская область'],
+  ['3652', 'Симферополь', 'Крым'],
+  ['8672', 'Владикавказ', 'Северная Осетия'],
+  ['8722', 'Махачкала', 'Дагестан']
+];
+function lookupPhoneAbcOffline(digits) {
+  let rest = '';
+  if (digits.length === 11 && digits[0] === '7') rest = digits.slice(1);
+  else if (digits.length === 10) rest = digits;
+  else return null;
+  if (rest[0] === '9') return null; // мобильные — через DEF-таблицу
+  const codes = PHONE_ABC_CODES.slice().sort((a, b) => b[0].length - a[0].length);
+  for (const [code, city, region] of codes) {
+    if (rest.startsWith(code)) {
+      return { operator: city, operatorFull: '', region, mnp: null, mnpOperator: '', source: 'abc', fixed: true };
+    }
+  }
+  return null;
+}
+
+// Разбор JSONP-ответа Яндекс suggest-geo: suggest.apply([запрос, [варианты], …]).
+// Вариант — ["maps", [куски…]]; кусок — строка или ["hl", текст] (подсвеченное совпадение).
+// Склеиваем куски в полную строку адреса («Щёлковское шоссе, Москва»)
+function parseYandexSuggest(text) {
+  const m = String(text || '').match(/suggest\.apply\(([\s\S]*)\)\s*;?\s*$/);
+  if (!m) return [];
+  let data;
+  try { data = JSON.parse(m[1]); } catch (e) { return []; }
+  const items = Array.isArray(data) && Array.isArray(data[1]) ? data[1] : [];
+  const out = [];
+  for (const it of items) {
+    const parts = Array.isArray(it) && Array.isArray(it[1]) ? it[1] : [];
+    let s = '';
+    for (const p of parts) s += Array.isArray(p) ? (p[1] || '') : (p || '');
+    s = s.replace(/\s+/g, ' ').trim();
+    if (s && !out.includes(s)) out.push(s);
+    if (out.length >= 5) break;
+  }
+  return out;
 }
 
 // Разбор HTML-выдачи kody.su/check-tel (запасной путь без API-ключа). Формат фиксированный:
@@ -1987,6 +2143,20 @@ function handleRuntimeMessage(request, sender, sendResponse) {
         sendResponse({ region: null, error: err.message });
       });
     return true; // ответ асинхронный
+  }
+
+  // Подсказки-исправления адреса через Яндекс suggest-geo (без API-ключа): узнаёт улицу
+  // даже с опечаткой («Щилковское» → «Щёлковское»). Ответ — JSONP suggest.apply([...])
+  if (request.action === 'suggestAddress') {
+    const q = String(request.query || '').trim();
+    if (q.length < 5) { sendResponse({ suggestions: [] }); return true; }
+    const url = 'https://suggest-maps.yandex.ru/suggest-geo?part=' + encodeURIComponent(q)
+      + '&lang=ru_RU&search_type=all&origin=maps';
+    fetchPhoneTimeout(url, { headers: { 'Accept-Language': 'ru' } }, 8000)
+      .then(res => res.text())
+      .then(text => sendResponse({ suggestions: parseYandexSuggest(text) }))
+      .catch(() => sendResponse({ suggestions: [] }));
+    return true;
   }
 
   if (request.action === "authToken" && request.token) {

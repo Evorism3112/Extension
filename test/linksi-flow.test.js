@@ -41,6 +41,7 @@ check('запас: диалог открывает кнопка поиска у 
 check('переход на вкладку «ГП/ПР»', hBody.includes("=== 'ГП/ПР'") && hBody.includes('mat-tab-label'));
 check('строки ГП/ПР ищутся по cdk-column-extGlobalCaseNumber', hBody.includes('cdk-column-extGlobalCaseNumber'));
 check('выбор строки по самой поздней «Дата окончания» (cdk-column-dateEnd)', hBody.includes('cdk-column-dateEnd') && hBody.includes('b.end > a.end'));
+check('даты могут дорисовываться позже строк — разовое ожидание до 3 с', hBody.includes('dateDeadline') && hBody.includes('!cand.some(c => c.end)'));
 check('отметка чекбокса строки с проверкой checked', hBody.includes('mat-checkbox-checked') && hBody.includes('input[type="checkbox"]'));
 check('номер берётся из «Зависим от СИ» после «Сохранить»', hBody.includes('-linked-tt-number-input'));
 check('закрытие без сохранения / таймаут прерывают привязку', hBody.includes('закрыт без сохранения') && hBody.includes("'cancelled'"));

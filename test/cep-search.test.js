@@ -40,7 +40,12 @@ check('задание протухает через 3 минуты', ser.include
 check('варианты: просто номер, затем префиксы подписи', ser.includes("const prefs = [''].concat"));
 check('теги дописываются через запятую («номер, теги»)', ser.includes("v + ', ' + tagStr"));
 check('поиск запускается Enter + кнопка «Искать»', ser.includes("key: 'Enter'") && ser.includes('button[title="Искать"]'));
-check('успех: пункты выдачи или «Загружаю информацию по событию»', ser.includes('cepFoundItems().length') && ser.includes('Загружаю информацию по событию'));
+check('переход на вторую вкладку («По номеру Trouble Ticket\'а»)', ser.includes('cepSwitchToNumberTab') && /по номеру trouble ticket/i.test(ser));
+check('запас: вкладка «по номеру» или просто вторая по порядку', ser.includes("tabs.find(t => /по номеру/i.test") && ser.includes('tabs[1]'));
+check('после переключения ждёт поле номера (плейсхолдер ПРМОН/TG:), не поле ID', ser.includes('/ПРМОН|TG:/.test(input.placeholder'));
+check('успех — только реальные пункты выдачи', ser.includes('cepFoundItems().length'));
+check('«Загружаю информацию по событию» — загрузка, а не успех', !/Загружаю информацию по событию\/i\.test\(text\)\) return true/.test(ser));
+check('выдача ищется под «Вот что удалось найти», не любые MuiList страницы', ser.includes('Вот что удалось найти') && ser.includes('childElementCount === 0'));
 check('отказ: «Ничего не найдено» (старое сообщение не считается)', ser.includes('sawEmpty'));
 check('ручная кнопка «🔎 Найти аварию (ТТМ)» на странице CEP', ser.includes('ttm-cep-fab') && ser.includes('🔎 Найти аварию (ТТМ)'));
 check('ser.js внедряется и на localhost (стенд)', (manifest.content_scripts.find(c => (c.js || []).includes('ser.js')).matches || []).includes('http://localhost/*'));
@@ -50,6 +55,8 @@ check('стенд: роут #/alarm/search', stand.includes("#\\/alarm\\/search"
 check('стенд: плейсхолдер как в боевом CEP (ПРМОН-586372, TG:534585)', stand.includes('например ПРМОН-586372, TG:534585'));
 check('стенд: «Вот что удалось найти» + «Ничего не найдено»', stand.includes('Вот что удалось найти') && stand.includes('Ничего не найдено'));
 check('стенд: «Загружаю информацию по событию» при поиске', stand.includes('Загружаю информацию по событию'));
+check('стенд: две вкладки поиска, открывается на первой (По ID в CEP)', stand.includes('data-atab="id"') && stand.includes('data-atab="tt"') && stand.includes("let alarmTab='id'"));
+check('стенд: поле ПРМОН и «Внешняя система» только на второй вкладке', stand.includes("if(alarmTab==='id')") && stand.includes('placeholder="например ПРМОН-586372, TG:534585"'));
 check('стенд: поиск матчит номер и подпись (ПРМОН- снимается)', stand.includes('alarmNorm') && stand.includes("replace(/^прмон-/,'')"));
 
 console.log(`\n${passed} passed, ${failed} failed`);

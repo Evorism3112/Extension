@@ -190,6 +190,7 @@ window.addEventListener('hashchange',render);
 // хвост «, теги» после запятой в демо-матчинге игнорируется (как и в боевом CEP — теги уточняют запрос)
 const ALARM_NUMS = {'33bd8399-e454-4d0f-849f-a9367d6a820b':'62436486','1dcbae76-40e9-4773-a2b0-d13cfbe37019':'ПРМОН-67924920'};
 let alarmQuery='',alarmResults=null,alarmLoading=false;
+let alarmTab='id'; // как в боевом CEP: страница открывается на первой вкладке («По ID в CEP»)
 function alarmNorm(s){return String(s||'').toLowerCase().replace(/\s+/g,'').replace(/^прмон-/,'');}
 function doAlarmSearch(){
   const core=alarmQuery.split(',')[0].trim();
@@ -198,6 +199,7 @@ function doAlarmSearch(){
   setTimeout(()=>{
     const q=alarmNorm(core);
     alarmResults=Object.keys(EVENTS).filter(id=>{
+      if(alarmTab==='id')return id.toLowerCase().includes(core.toLowerCase());
       const e=EVENTS[id];const num=ALARM_NUMS[id]||'';
       return alarmNorm(e.tt).includes(q)||q.includes(alarmNorm(e.tt))||alarmNorm(num).includes(q)||q.includes(alarmNorm(num));
     });
@@ -209,11 +211,22 @@ function renderAlarmSearch(){
   document.getElementById('side').style.display='none';
   const m=document.getElementById('main');
   let html='<div class="searchwrap" style="margin-top:60px"><h2>Поиск аварии (CEP)</h2>'
-    +'<div class="srow">'
-    +'<div class="inp"><input type="text" id="aq" class="MuiInput-input MuiInputBase-input" placeholder="например ПРМОН-586372, TG:534585" value="'+esc(alarmQuery)+'"></div>'
-    +'<div class="ext"><div class="lab">Внешняя система</div><select id="aext"><option selected>TTM</option><option>СОВА</option></select></div>'
-    +'<button class="go" id="ago" title="Искать">'+I.search+'</button>'
+    +'<div class="stabs">'
+    +'<div class="stab'+(alarmTab==='id'?' on':'')+'" data-atab="id">По ID в CEP</div>'
+    +'<div class="stab'+(alarmTab==='tt'?' on':'')+'" data-atab="tt">По номеру Trouble Ticket\'а</div>'
     +'</div>';
+  if(alarmTab==='id'){
+    html+='<div class="srow">'
+      +'<div class="inp"><input type="text" id="aq" class="MuiInput-input MuiInputBase-input" placeholder="например 9049c1e6-3be8-4bd6-8508-bcf93c8096fd" value="'+esc(alarmQuery)+'"></div>'
+      +'<button class="go" id="ago" title="Искать">'+I.search+'</button>'
+      +'</div>';
+  }else{
+    html+='<div class="srow">'
+      +'<div class="inp"><input type="text" id="aq" class="MuiInput-input MuiInputBase-input" placeholder="например ПРМОН-586372, TG:534585" value="'+esc(alarmQuery)+'"></div>'
+      +'<div class="ext"><div class="lab">Внешняя система</div><select id="aext"><option selected>TTM</option><option>СОВА</option></select></div>'
+      +'<button class="go" id="ago" title="Искать">'+I.search+'</button>'
+      +'</div>';
+  }
   if(alarmLoading){
     html+='<div class="found"><p style="color:#5a6478;font-size:13.5px">Загружаю информацию по событию '+esc(alarmQuery.split(',')[0].trim())+'...</p></div>';
   }else if(alarmResults!==null){
@@ -229,6 +242,7 @@ function renderAlarmSearch(){
   q.addEventListener('input',()=>{alarmQuery=q.value;});
   q.addEventListener('keydown',e=>{if(e.key==='Enter')doAlarmSearch();});
   m.querySelector('#ago').addEventListener('click',doAlarmSearch);
+  m.querySelectorAll('[data-atab]').forEach(t=>t.addEventListener('click',()=>{alarmTab=t.dataset.atab;alarmResults=null;alarmLoading=false;render();}));
   m.querySelectorAll('[data-open]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();go('#/event/'+b.dataset.open);}));
   if(alarmResults===null&&!alarmLoading)q.focus();
 }

@@ -164,6 +164,23 @@
     return null;
   }
 
+  // Боевой CEP открывает поиск на первой вкладке («По ID в CEP»), а номер/подпись
+  // ищутся на второй («По номеру Trouble Ticket'а») — переходим туда перед вводом.
+  // Запасные варианты: вкладка со словами «по номеру» / просто вторая по порядку
+  function cepSwitchToNumberTab() {
+    const tabs = Array.from(document.querySelectorAll('[role="tab"], .MuiTab-root, .stab'));
+    if (!tabs.length) return false;
+    const tab = tabs.find(t => /по номеру trouble ticket/i.test(t.textContent || ''))
+      || tabs.find(t => /trouble ticket/i.test(t.textContent || ''))
+      || tabs.find(t => /по номеру/i.test(t.textContent || ''))
+      || tabs[1];
+    if (!tab) return false;
+    const active = tab.getAttribute('aria-selected') === 'true'
+      || tab.classList.contains('Mui-selected') || tab.classList.contains('on');
+    if (!active) tab.click();
+    return true;
+  }
+
   function cepEnter(el) {
     for (const type of ['keydown', 'keyup']) {
       el.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
@@ -171,9 +188,23 @@
   }
 
   function cepFoundItems() {
-    // боевой CEP: пункты MuiList под «Вот что удалось найти»; стенд: .found .res
-    const items = document.querySelectorAll('.MuiList-root .MuiListItem-root, .MuiList-root .MuiListItemButton-root, .found .res');
-    return Array.from(items).filter(el => el.getBoundingClientRect().height > 0);
+    // стенд: .found .res
+    const stand = Array.from(document.querySelectorAll('.found .res')).filter(el => el.getBoundingClientRect().height > 0);
+    if (stand.length) return stand;
+    // боевой CEP: пункты списка под заголовком «Вот что удалось найти». Не любые
+    // MuiList на странице — меню/вкладки тоже MuiList и давали ложное «нашёл аварию»
+    const leaves = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,p,span,div'))
+      .filter(el => el.childElementCount === 0 && /Вот что удалось найти/i.test(el.textContent || ''));
+    for (const h of leaves) {
+      let box = h.parentElement;
+      for (let i = 0; i < 5 && box; i++) {
+        const items = Array.from(box.querySelectorAll('.MuiList-root .MuiListItem-root, .MuiList-root .MuiListItemButton-root, .MuiList-root li'))
+          .filter(el => el.getBoundingClientRect().height > 0);
+        if (items.length) return items;
+        box = box.parentElement;
+      }
+    }
+    return [];
   }
 
   async function cepTryQuery(input, query) {
@@ -185,15 +216,16 @@
     cepEnter(input);
     const goBtn = document.querySelector('button[title="Искать"], button[aria-label="Искать"], button[title="Найти"]');
     if (goBtn) goBtn.click();
-    const deadline = Date.now() + 6000;
+    const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 300));
       const text = document.body.innerText || '';
       const empty = /Ничего не найдено|Нет результатов/i.test(text);
       if (empty && !sawEmpty) return false;
       if (!empty) sawEmpty = false;
+      // успех — только реальные пункты выдачи. «Загружаю информацию по событию» —
+      // индикатор загрузки, а не результат: ждём, пока не выпадет список
       if (cepFoundItems().length) return true;
-      if (/Загружаю информацию по событию/i.test(text)) return true;
     }
     return false;
   }
@@ -213,7 +245,17 @@
   }
 
   async function runCepAutoSearch(p) {
-    const input = findCepSearchInput();
+    const hasTabs = cepSwitchToNumberTab();
+    let input = findCepSearchInput();
+    if (hasTabs) {
+      // после переключения вкладки React дорисовывает поле номера/подписи — ждём до 8 с
+      // именно его (плейсхолдер ПРМОН/TG:), а не поле ID первой вкладки
+      const deadline = Date.now() + 8000;
+      while (Date.now() < deadline && !(input && /ПРМОН|TG:/.test(input.placeholder || ''))) {
+        await new Promise(r => setTimeout(r, 250));
+        input = findCepSearchInput();
+      }
+    }
     if (!input) { toast('CEP: не нашёл поле поиска'); return; }
     const queries = cepQueries(p.acc, p.tags, p.prefixes);
     for (let i = 0; i < queries.length; i++) {
