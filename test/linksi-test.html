@@ -54,11 +54,12 @@
   <h3>Порядок проверки</h3>
   <div class="note" style="margin-top:0">
     1. Открой карточку СЕР (кнопка ниже) — она нужна макросу для комментария.<br>
-    2. В карточке выбери «Номер аварии» (или оставь — макрос прочитает выбранное).<br>
-    3. F2 → «🔗 Привязать ГП/СИ → СЕР».<br>
-    4. Макрос сам: «Результат» = «Связать с СИ», «+» в комментарий, номер аварии → СЕР
-    (комментарий + «Клиентский инцидент» + ТТ) и откроет поиск CEP с номером аварии.<br>
-    5. «ВЫПОЛНИТЬ» макрос НЕ нажимает — проверь ниже.
+    2. F2 → «🔗 Привязать ГП/СИ → СЕР».<br>
+    3. Макрос сам: «Результат» = «Связать с СИ» → диалог «Связать с СИ» → вкладка «ГП/ПР» →
+    отмечает строку с самой поздней «Дата окончания» (9812246, 12:04 &gt; 12:00).<br>
+    4. Заполни «Настройку постобработки» и нажми «Сохранить» в диалоге — макрос подождёт,
+    прочитает «Зависим от СИ», поставит «+» в комментарий, заполнит СЕР и откроет поиск CEP.<br>
+    5. «ВЫПОЛНИТЬ» макрос НЕ нажимает — проверь ниже. «Отмена» в диалоге отменяет привязку.
   </div>
   <div class="btns" style="margin-top:8px">
     <button id="open-ser">🗂 Открыть карточку СЕР</button>
@@ -137,9 +138,16 @@ function createMatSelect({qa,options,value,placeholder,onSelect}){
 /* ---- Карточка ТТМ с открытой формой принятого задания ---- */
 const CQ='ticket-24208416-tasks-0-0';
 const AVARIAS=['62436486','ПРМОН-67924920'];
-let submitPressed=false,resSel=null,accSel=null;
+/* Демо-строки вкладки «ГП/ПР» диалога «Связать с СИ» (как в боевом ТТМ):
+   макрос должен отметить строку с самой поздней «Дата окончания» — 9812246 (12:04 > 12:00) */
+const GP_ROWS=[
+  {num:'9812568',type:'Групповое повреждение',stp:'Техноград Сибирь',begin:'22.12.2026 12:51 GMT+3',end:'23.12.2026 12:00 GMT+3',desc:'Ресурсы НЕ ДОБАВЛЯТЬ!!!! недоступно оборудование по бурятскому филиалу'},
+  {num:'9812246',type:'Групповое повреждение',stp:'Техноград Сибирь',begin:'22.12.2026 12:04 GMT+3',end:'23.12.2026 12:04 GMT+3',desc:'Зафиксирована авария NOC · РУС_36 ЗАИГРАЕВО-03-ZGR-PAR1 (10.181.3.89)'}
+];
+let submitPressed=false,resSel=null;
 function render(){
   closeSelectPanel();
+  closeLinkDialog();
   submitPressed=false;
   const v=document.getElementById('view');
   v.innerHTML=`
@@ -173,24 +181,129 @@ function render(){
       <div class="task-meta">Принято · Панченко Евгений Иванович · НТП KEY3К</div>
       <quill-editor data-qa-id="${CQ}-comment-input"><div class="ql-toolbar">Комментарий (мок quill)</div><div class="ql-editor ql-blank" contenteditable="true"></div></quill-editor>
       <label>Результат<span id="res-slot"></span></label>
-      <label id="acc-wrap" style="display:none">Номер аварии (ГП/СИ)<span id="acc-slot"></span></label>
+      <label id="linked-wrap" style="display:none">Зависим от СИ *
+        <span style="display:flex;gap:6px;align-items:center;margin-top:3px">
+          <input type="text" data-qa-id="${CQ}-linked-tt-number-input" id="linked-input" style="flex:1;border:1px solid #cfd5dd;border-radius:4px;padding:5px 8px;font:13px Roboto,Arial">
+          <button type="button" data-qa-id="${CQ}-linked-tt-number-search-btn" id="linked-search" title="Открыть диалог «Связать с СИ»">🔍</button>
+        </span>
+      </label>
       <div style="margin-top:12px"><button type="button" class="primary" data-qa-id="${CQ}-submit-btn" id="submit-btn">ВЫПОЛНИТЬ</button></div>
     </div>
   </div>`;
   resSel=createMatSelect({qa:CQ+'-result-group-0-rule-id-select-search',placeholder:'Результат',
     options:['Связать с СИ','Требуется ожидание','Требуется проверка ОП','Клиент не отвечает'],
     onSelect:val=>{
-      const w=document.getElementById('acc-wrap');
+      const w=document.getElementById('linked-wrap');
       if(w)w.style.display=val==='Связать с СИ'?'':'none';
+      if(val==='Связать с СИ')setTimeout(openLinkDialog,150); // как в боевом: диалог открывается после выбора результата
     }});
   document.getElementById('res-slot').appendChild(resSel.wrap);
-  accSel=createMatSelect({qa:CQ+'-result-group-0-acc-id-select-search',placeholder:'Номер аварии (ГП/СИ)',options:AVARIAS});
-  document.getElementById('acc-slot').appendChild(accSel.wrap);
+  document.getElementById('linked-search').addEventListener('click',openLinkDialog);
   document.getElementById('submit-btn').addEventListener('click',()=>{
     submitPressed=true;
     log('⚠️ «ВЫПОЛНИТЬ» нажата — макрос НЕ должен этого делать!');
   });
-  log('стенд готов: открой карточку СЕР, выбери аварию, F2 → «🔗 Привязать ГП/СИ → СЕР»');
+  log('стенд готов: открой карточку СЕР, F2 → «🔗 Привязать ГП/СИ → СЕР»');
+}
+
+/* ---- Мок диалога «Связать с СИ» (ttm-ticket-edit-link-network-ticket) ----
+   Вкладки СИ NTTM / ГП/ПР / СИ РСПД; на ГП/ПР — постобработка и таблица с чекбоксами.
+   «Сохранить» переносит номер отмеченной строки в «Зависим от СИ» и закрывает диалог. */
+let dlgPane=null;
+function closeLinkDialog(){if(dlgPane){dlgPane.remove();dlgPane=null;}}
+function openLinkDialog(){
+  closeLinkDialog();
+  dlgPane=document.createElement('div');
+  dlgPane.className='cdk-overlay-pane';
+  dlgPane.style.cssText='position:fixed;left:50%;top:8vh;transform:translateX(-50%);width:760px;max-width:92vw;z-index:1200';
+  dlgPane.innerHTML=`
+  <mat-dialog-container class="mat-dialog-container" role="dialog" aria-modal="true" style="display:block;background:#fff;border-radius:8px;box-shadow:0 18px 48px rgba(0,0,0,.35);padding:16px 18px">
+    <ttm-ticket-edit-link-network-ticket>
+      <div class="search-form">
+        <h1 class="mat-dialog-title" style="margin:0 0 10px;font-size:16px">Связать с СИ</h1>
+        <div class="mat-dialog-content search-form__content">
+          <mat-tab-group class="mat-tab-group">
+            <mat-tab-header class="mat-tab-header"><div class="mat-tab-labels" style="display:flex;gap:4px;border-bottom:1px solid #dfe4ea;margin-bottom:10px">
+              <div role="tab" class="mat-tab-label mat-tab-label-active" data-tab="nttm" style="padding:7px 14px;cursor:pointer;border-bottom:2px solid #24344d;font-weight:600">СИ NTTM</div>
+              <div role="tab" class="mat-tab-label" data-tab="gp" style="padding:7px 14px;cursor:pointer;border-bottom:2px solid transparent">ГП/ПР</div>
+              <div role="tab" class="mat-tab-label" data-tab="rspd" style="padding:7px 14px;cursor:pointer;border-bottom:2px solid transparent">СИ РСПД</div>
+            </div></mat-tab-header>
+          </mat-tab-group>
+          <div class="search-form__tab-content" id="dlg-tab-content"></div>
+        </div>
+        <div class="mat-dialog-actions" style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+          <button type="button" class="primary" id="dlg-save">Сохранить</button>
+          <button type="button" id="dlg-cancel">Отмена</button>
+        </div>
+      </div>
+    </ttm-ticket-edit-link-network-ticket>
+  </mat-dialog-container>`;
+  document.getElementById('overlay-container').appendChild(dlgPane);
+  const content=dlgPane.querySelector('#dlg-tab-content');
+  function paintTab(name){
+    dlgPane.querySelectorAll('.mat-tab-label').forEach(t=>{
+      const on=t.getAttribute('data-tab')===name;
+      t.classList.toggle('mat-tab-label-active',on);
+      t.style.borderBottomColor=on?'#24344d':'transparent';
+      t.style.fontWeight=on?'600':'400';
+    });
+    if(name==='gp'){
+      content.innerHTML=`
+      <div style="border:1px solid #e6e9ee;border-radius:6px;padding:8px 10px;margin-bottom:10px;background:#f7f8fa">
+        <div style="font-weight:600;font-size:12.5px;margin-bottom:6px">Настройка постобработки *</div>
+        <label style="margin:4px 0">Выберите маршрут КИ после решения ГП или ПР
+          <select id="pp-rule" style="width:100%;border:1px solid #cfd5dd;border-radius:4px;padding:4px 6px;font:12.5px Roboto,Arial">
+            <option value="">— выбери маршрут —</option><option>Требуется решение СИ</option><option>Ожидание решения ГП</option>
+          </select>
+        </label>
+        <label style="margin:4px 0">Подразделение постобработки
+          <select id="pp-unit" style="width:100%;border:1px solid #cfd5dd;border-radius:4px;padding:4px 6px;font:12.5px Roboto,Arial">
+            <option value="">— выбери подразделение —</option><option>NOC Мониторинг СПД Запад</option><option>NOC Мониторинг СПД Восток</option>
+          </select>
+        </label>
+        <div class="note" style="margin-top:4px">Постобработку заполняет оператор — макрос её не трогает и ждёт «Сохранить»</div>
+      </div>
+      <table class="mat-table" style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead><tr class="mat-header-row">
+          <th class="cdk-column-select" style="width:28px"></th><th style="text-align:left;padding:4px 6px">Тип ГП/ПР</th><th style="text-align:left;padding:4px 6px">МРФ</th><th style="text-align:left;padding:4px 6px">Номер ГП/ПР</th><th style="text-align:left;padding:4px 6px">Дата начала</th><th style="text-align:left;padding:4px 6px">Дата окончания</th><th style="text-align:left;padding:4px 6px">Описание ГС</th>
+        </tr></thead>
+        <tbody>${GP_ROWS.map(r=>`
+        <tr class="mat-row" style="border-top:1px solid #e6e9ee">
+          <td class="cdk-column-select" style="padding:4px 6px"><mat-checkbox class="mat-checkbox"><label class="mat-checkbox-layout" style="display:flex;gap:5px;align-items:center;cursor:pointer"><input type="checkbox" class="mat-checkbox-input" data-num="${r.num}"><span>✓</span></label></mat-checkbox></td>
+          <td class="cdk-column-issueClass" style="padding:4px 6px">${esc(r.type)}</td>
+          <td class="cdk-column-stp" style="padding:4px 6px">${esc(r.stp)}</td>
+          <td class="cdk-column-extGlobalCaseNumber" style="padding:4px 6px;font-weight:600">${r.num}</td>
+          <td class="cdk-column-dateBegin" style="padding:4px 6px;white-space:nowrap">${r.begin}</td>
+          <td class="cdk-column-dateEnd" style="padding:4px 6px;white-space:nowrap">${r.end}</td>
+          <td class="cdk-column-description" style="padding:4px 6px;font-size:11.5px">${esc(r.desc)}</td>
+        </tr>`).join('')}
+        </tbody>
+      </table>`;
+      content.querySelectorAll('input.mat-checkbox-input').forEach(inp=>inp.addEventListener('change',()=>{
+        const cb=inp.closest('mat-checkbox');
+        cb.classList.toggle('mat-checkbox-checked',inp.checked);
+        inp.setAttribute('aria-checked',inp.checked?'true':'false');
+        log('диалог: чекбокс ГП/ПР '+inp.getAttribute('data-num')+(inp.checked?' отмечен':' снят'));
+      }));
+    }else if(name==='nttm'){
+      content.innerHTML='<div class="note" style="margin:0 0 8px">Поиск по номеру (мок вкладки СИ NTTM). Демо-аварии: '+AVARIAS.join(', ')+'</div>';
+    }else{
+      content.innerHTML='<div class="note" style="margin:0">Вкладка СИ РСПД (мок) — аварии РСПД с номерами ПРМОН-…</div>';
+    }
+  }
+  dlgPane.querySelectorAll('.mat-tab-label').forEach(t=>t.addEventListener('click',()=>paintTab(t.getAttribute('data-tab'))));
+  paintTab('nttm');
+  dlgPane.querySelector('#dlg-cancel').addEventListener('click',()=>{log('диалог: «Отмена»');closeLinkDialog();});
+  dlgPane.querySelector('#dlg-save').addEventListener('click',()=>{
+    const checked=dlgPane.querySelector('input.mat-checkbox-input:checked');
+    if(!checked){alert('Отметь строку ГП/ПР перед сохранением');return;}
+    const num=checked.getAttribute('data-num');
+    const inp=document.getElementById('linked-input');
+    if(inp)inp.value=num;
+    log('диалог: «Сохранить» → «Зависим от СИ» = '+num);
+    closeLinkDialog();
+  });
+  log('диалог «Связать с СИ» открыт (вкладки СИ NTTM / ГП/ПР / СИ РСПД)');
 }
 
 /* ---- Панель проверки: живо показывает, что сделал макрос ---- */
@@ -202,13 +315,14 @@ function valOf(sel){
 }
 function renderCheck(){
   const res=valOf('[data-qa-id="'+CQ+'-result-group-0-rule-id-select-search"] mat-select');
-  const acc=valOf('[data-qa-id="'+CQ+'-result-group-0-acc-id-select-search"] mat-select');
+  const linked=document.getElementById('linked-input');
+  const acc=linked?(linked.value||'').trim():'';
   const ed=document.querySelector('[data-qa-id="'+CQ+'-comment-input"] .ql-editor');
   const comment=(ed?ed.textContent:'').trim();
   const rows=[
     ['Результат = «Связать с СИ»', res==='Связать с СИ', res||'пусто'],
     ['Комментарий «+»', comment==='+', comment||'пусто'],
-    ['Номер аварии выбран', !!acc, acc||'пусто'],
+    ['«Зависим от СИ» = 9812246 (позднее окончание)', acc==='9812246', acc||'пусто'],
     ['«ВЫПОЛНИТЬ» НЕ нажато', !submitPressed, submitPressed?'НАЖАТА!':'не нажата']
   ];
   // ожидаемый комментарий СЕР из текущих данных ТТМ (формат ser.js buildComment)

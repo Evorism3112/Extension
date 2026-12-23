@@ -561,6 +561,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // «Проблемный номер» — тегами, как ИНН/ЛС: несколько номеров, ПКМ — правка,
   // при наведении — оператор и регион (kody.su через фон, с кэшем)
   ttmMountIdTags(document.getElementById('f-phoneproblem'), TTM_PHONE_TAG_OPTS);
+  // Контактные номера: при наведении — оператор и регион, как на тегах «Проблемного номера»
+  ['f-phone1', 'f-phone2', 'f-phone3'].forEach(id => ttmWirePhoneOperatorHover(document.getElementById(id)));
   ttmWireOrgLookup({
     idEl: document.getElementById('f-identifier'),
     orgEl: document.getElementById('f-org'),

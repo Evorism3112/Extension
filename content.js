@@ -40,6 +40,7 @@ const DEFAULT_FEATURE_FLAGS = {
   toolbarButtons: true,       // Встроенные кнопки расширения в тулбаре ТТМ
   edgeLauncher: true,         // Выезжающий язычок 📞/🔔/⚙ у правого края экрана (не зависит от шапки ТТМ)
   cepAutoSearch: true,        // После привязки аварии открывать CEP и искать аварию по номеру/подписи
+  clientRequestAutoResult: true, // При открытии «Запроса клиента» сразу выбирать «Результат» = «Завершить задание» (по клику, без опроса)
   closeOnOutsideClick: true   // Сворачивать панели при клике вне окна
 };
 
@@ -91,7 +92,8 @@ const FEATURE_ITEMS_META = [
       { key: 'callsVipBadge', title: 'VIP-бейдж в звонках', desc: 'Если введённый ТТ помечен VIP в журнале мониторинга — золотой бейдж в шапке панели «Звонки»' },
       { key: 'regIssueAuto', title: 'Причина обращения из звонка', desc: 'На регистрации ТТ сама ставит Тип услуги, Вид услуги и Тип обращения по категории и «Сути проблемы» — только в пустые поля' },
       { key: 'addrAutoFill', title: 'Автозаполнение после адреса', desc: 'Как только на создании ТТ (Интернет) появился адрес — сама заполняет технологию «Оптика», интерфейс «GigabitEthernet», единицы «Кб/с», тип канала «Основной», скорость / CE / PE — прочерк (тот же макрос, что F2 → «Форма тикета»)' },
-      { key: 'cepAutoSearch', title: 'CEP после привязки аварии', desc: 'После «Связать с СИ» открывает поиск CEP и ищет аварию по номеру и подписи (префиксы подписи и теги, дописываемые к номеру, — в ⚙ → «CEP — поиск аварии»)' }
+      { key: 'cepAutoSearch', title: 'CEP после привязки аварии', desc: 'После «Связать с СИ» открывает поиск CEP и ищет аварию по номеру и подписи (префиксы подписи и теги, дописываемые к номеру, — в ⚙ → «CEP — поиск аварии»)' },
+      { key: 'clientRequestAutoResult', title: '«Запрос клиента» → «Завершить задание»', desc: 'При открытии задания «Запрос клиента» сам выбирает «Результат» = «Завершить задание». Срабатывает по клику, без постоянного опроса страницы; если результат уже выбран — не трогает' }
     ]
   },
   {
@@ -1957,6 +1959,8 @@ function createCallsPanel() {
   // «Проблемный номер» — тегами, как ИНН/ЛС: несколько номеров, ПКМ — правка,
   // при наведении — оператор и регион (kody.su через фон, с кэшем)
   ttmMountIdTags(document.getElementById('cf-phoneproblem'), TTM_PHONE_TAG_OPTS);
+  // Контактные номера: при наведении — оператор и регион, как на тегах «Проблемного номера»
+  ['cf-phone1', 'cf-phone2', 'cf-phone3'].forEach(id => ttmWirePhoneOperatorHover(document.getElementById(id)));
   ttmWireOrgLookup({
     idEl: document.getElementById('cf-identifier'),
     orgEl: document.getElementById('cf-org'),
@@ -2928,7 +2932,9 @@ async function callsEntryToClientRequest() {
       cardQa,
       text,
       successText: `✅ Вход записан в «Запрос клиента»: «${text}»`,
-      resultOption: null // «Результат» в «Запросе клиента» уже стоит по умолчанию
+      // сайт больше не подставляет результат сам — выбираем явно (как в макросе «Обращение клиента»)
+      resultOption: 'Завершить задание',
+      resultSearchText: 'Завершить задание'
     });
   } finally {
     ttmMacroClientRequestBusy = false;
@@ -7535,11 +7541,105 @@ function ttmCollectSerCommentData() {
   return out;
 }
 
+// Диалог «Связать с СИ» (ttm-ticket-edit-link-network-ticket): после выбора результата
+// сайт открывает его сам, либо по кнопке поиска у поля «Зависим от СИ». Путь макроса:
+// вкладка «ГП/ПР» → строка с самой поздней «Дата окончания» (правило пользователя:
+// из двух аварий берём ту, что действует дольше) → постобработку и «Сохранить» делает
+// оператор, макрос ждёт номер в «Зависим от СИ» и возвращает его для СЕР/CEP.
+// status: 'ok' — привязано (acc — номер), 'cancelled' — отмена/не дождались,
+// 'nodialog' — диалог не открылся (другая разметка сайта — запасной поиск в карточке)
+async function ttmMacroLinkSiViaDialog(cardQa) {
+  const findDlg = () => {
+    const el = document.querySelector('ttm-ticket-edit-link-network-ticket');
+    return el && el.getClientRects().length ? el : null;
+  };
+  let dlg = await ttmMacroWaitFor(findDlg, 2500);
+  if (!dlg) {
+    const searchBtn = document.querySelector(`[data-qa-id^="${cardQa}-"][data-qa-id$="-linked-tt-number-search-btn"]`);
+    if (searchBtn) searchBtn.click();
+    dlg = await ttmMacroWaitFor(findDlg, 5000);
+  }
+  if (!dlg) return { status: 'nodialog', acc: '' };
+
+  const tab = Array.from(dlg.querySelectorAll('.mat-tab-label')).find(t => (t.textContent || '').trim() === 'ГП/ПР');
+  if (tab && !tab.classList.contains('mat-tab-label-active')) tab.click();
+
+  const rows = await ttmMacroWaitFor(() => {
+    const list = Array.from(dlg.querySelectorAll('tr')).filter(r => r.querySelector('.cdk-column-extGlobalCaseNumber'));
+    return list.length ? list : null;
+  }, 10000);
+  if (!rows) {
+    ttmMacroToast('⚠️ Диалог «Связать с СИ»: список ГП/ПР не появился — выбери аварию вручную и повтори', true, 9000);
+    return { status: 'cancelled', acc: '' };
+  }
+  const parseEnd = (txt) => {
+    const m = String(txt || '').match(/(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2})/);
+    return m ? new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).getTime() : 0;
+  };
+  const cand = rows.map(r => {
+    const endEl = r.querySelector('.cdk-column-dateEnd');
+    const endTxt = endEl ? endEl.textContent.replace(/\s+/g, ' ').trim() : '';
+    return {
+      el: r,
+      num: (r.querySelector('.cdk-column-extGlobalCaseNumber').textContent || '').trim(),
+      end: parseEnd(endTxt),
+      endTxt
+    };
+  });
+  console.log('[TTM Macro] 🔗 ГП/ПР кандидаты:', cand.map(c => ({ num: c.num, end: c.endTxt })));
+  let best = null;
+  const dated = cand.filter(c => c.end);
+  if (dated.length) best = dated.reduce((a, b) => (b.end > a.end ? b : a));
+  else if (cand.length === 1) best = cand[0];
+  if (!best) {
+    ttmMacroToast('⚠️ В списке ГП/ПР несколько строк без дат окончания — выбери вручную и повтори', true, 9000);
+    return { status: 'cancelled', acc: '' };
+  }
+
+  const cb = best.el.querySelector('mat-checkbox');
+  const isChecked = () => {
+    if (!cb) return false;
+    if (cb.classList.contains('mat-checkbox-checked')) return true;
+    const inp = cb.querySelector('input[type="checkbox"]');
+    return !!(inp && (inp.checked || inp.getAttribute('aria-checked') === 'true'));
+  };
+  if (!isChecked()) {
+    const target = (cb && (cb.querySelector('input[type="checkbox"]') || cb.querySelector('label.mat-checkbox-layout') || cb)) || best.el;
+    target.click();
+    if (!(await ttmMacroWaitFor(isChecked, 2000))) {
+      ttmMacroToast('⚠️ Не удалось отметить ГП/ПР ' + best.num + ' — отметь вручную и повтори', true, 9000);
+      return { status: 'cancelled', acc: '' };
+    }
+  }
+  ttmMacroToast('✅ ГП/ПР ' + best.num + ' отмечен' + (best.endTxt ? ' (окончание ' + best.endTxt + ')' : '') + '. Заполни «Настройку постобработки» и нажми «Сохранить» — продолжу сам', false, 12000);
+
+  const linkedInput = () => document.querySelector(`[data-qa-id^="${cardQa}-"][data-qa-id$="-linked-tt-number-input"]`)
+    || document.querySelector('[data-qa-id$="-linked-tt-number-input"]');
+  const deadline = Date.now() + 5 * 60 * 1000;
+  let goneAt = 0;
+  while (Date.now() < deadline) {
+    const inp = linkedInput();
+    const val = inp ? (inp.value || '').trim() : '';
+    if (val && /\d/.test(val)) return { status: 'ok', acc: val };
+    if (!document.contains(dlg) || !dlg.getClientRects().length) {
+      if (!goneAt) goneAt = Date.now();
+      // после «Сохранить» номер встаёт не мгновенно — даём 2 с; пусто после этого = «Отмена»
+      if (Date.now() - goneAt > 2000) {
+        ttmMacroToast('⚠️ Диалог «Связать с СИ» закрыт без сохранения — привязка отменена', true, 8000);
+        return { status: 'cancelled', acc: '' };
+      }
+    } else goneAt = 0;
+    await ttmMacroSleep(400);
+  }
+  ttmMacroToast('⚠️ Не дождался «Сохранить» в диалоге «Связать с СИ» (5 мин) — привязка отменена', true, 9000);
+  return { status: 'cancelled', acc: '' };
+}
+
 async function ttmMacroLinkGpSi() {
   const m = location.href.match(/;id=(\d+)/);
   const tt = m ? m[1] : '';
   if (!tt) { ttmMacroToast('⚠️ Не определил номер ТТ из URL карточки', true); return; }
-  const editor = ttmMacroFindCommentEditor();
+  let editor = ttmMacroFindCommentEditor();
   if (!editor) { ttmMacroToast('⚠️ Привязка ГП/СИ: нет открытого поля комментария — прими задачу и повтори', true, 8000); return; }
   const card = editor.closest('.task-card');
   const cardQa = card && card.getAttribute('data-qa-id');
@@ -7553,26 +7653,35 @@ async function ttmMacroLinkGpSi() {
     });
     if (!ok) { ttmMacroToast('⚠️ Не нашёл «Связать с СИ» в поле «Результат» — выбери вручную и повтори', true, 9000); return; }
   }
-  // 2) «+» в пустой комментарий
-  ttmMacroFillControl(editor, '+');
-  await ttmMacroSleep(250);
 
-  // 3) Номер аварии: best-effort — поле/селект аварии, появившиеся после выбора результата.
-  //    Точный селектор боевого поля уточняется по разметке; здесь читаем/выбираем существующую аварию.
+  // 2) Путь через диалог «Связать с СИ»: вкладка «ГП/ПР», строка с самой поздней
+  //    «Дата окончания»; постобработку и «Сохранить» делает оператор. Номер аварии
+  //    берём из поля «Зависим от СИ», куда он встаёт после сохранения
   let acc = '';
   if (cardQa) {
-    const accSelect = document.querySelector(`[data-qa-id^="${cardQa}-result-group-"][data-qa-id*="acc"] mat-select`)
-      || document.querySelector(`[data-qa-id^="${cardQa}-result-group-"][data-qa-id*="global"] mat-select`);
-    if (accSelect) {
-      // берём именно значение, а не плейсхолдер («Номер аварии…») — иначе CEP искал бы мусор
-      const valEl = accSelect.querySelector('.mat-select-value-text, .mat-mdc-select-value-text');
-      acc = valEl ? valEl.textContent.trim() : '';
-      if (!acc && !accSelect.querySelector('.mat-select-placeholder')) acc = (accSelect.textContent || '').trim();
+    const link = await ttmMacroLinkSiViaDialog(cardQa);
+    if (link.status === 'cancelled') return;
+    acc = link.acc || '';
+    if (link.status === 'nodialog') {
+      // запасной вариант: селект/поле аварии прямо в карточке (другая разметка сайта)
+      const accSelect = document.querySelector(`[data-qa-id^="${cardQa}-result-group-"][data-qa-id*="acc"] mat-select`)
+        || document.querySelector(`[data-qa-id^="${cardQa}-result-group-"][data-qa-id*="global"] mat-select`);
+      if (accSelect) {
+        // берём именно значение, а не плейсхолдер («Номер аварии…») — иначе CEP искал бы мусор
+        const valEl = accSelect.querySelector('.mat-select-value-text, .mat-mdc-select-value-text');
+        acc = valEl ? valEl.textContent.trim() : '';
+        if (!acc && !accSelect.querySelector('.mat-select-placeholder')) acc = (accSelect.textContent || '').trim();
+      }
+      const accInput = document.querySelector(`[data-qa-id^="${cardQa}-result-group-"] input[type="text"]`);
+      if (!acc && accInput) acc = (accInput.value || '').trim();
     }
-    const accInput = document.querySelector(`[data-qa-id^="${cardQa}-result-group-"] input[type="text"]`);
-    if (!acc && accInput) acc = (accInput.value || '').trim();
   }
   if (acc && !/\d/.test(acc)) acc = ''; // подпись/номер всегда содержит цифры
+
+  // 3) «+» в пустой комментарий (после диалога карточка могла перерисоваться)
+  editor = ttmMacroFindCommentEditor() || editor;
+  ttmMacroFillControl(editor, '+');
+  await ttmMacroSleep(250);
 
   // 4) Передаём связку в СЕР: фон найдёт открытую карточку СЕР и впишет комментарий
   //    («Клиентский инцидент» + номер ТТ). «ВЫПОЛНИТЬ» в ТТМ НЕ нажимаем.
@@ -8463,6 +8572,61 @@ document.addEventListener('click', (e) => {
   btn.dataset.ttmRegFlow = '1';
   ttmRegFillAsEmailAfterNext().catch(err => console.warn('[TTM Content] 🔔 заполнение как почту:', err));
 }, true);
+
+// «Запрос клиента»: при открытии задания сразу выбираем «Результат» = «Завершить задание»
+// (сайт больше не подставляет его сам). Только по клику оператора, без постоянного
+// наблюдателя за DOM, чтобы не грузить ТТМ: после клика — один короткий проход по открытым
+// карточкам «Запрос клиента» с пустым «Результатом». Обработанную карточку помечаем и больше
+// не трогаем: если оператор выберет другой результат, перезаписывать его не будем.
+let ttmCrAutoResultTimer = null;
+let ttmCrAutoResultBusy = false;
+document.addEventListener('click', (e) => {
+  if (!e.isTrusted || !FEATURE_FLAGS.clientRequestAutoResult || !isTtmSite()) return;
+  const t = e.target;
+  // клики по нашим панелям и по оверлеям сайта (списки/диалоги) не запускают проверку
+  if (t && t.closest && (t.closest(TTM_OWN_UI_SEL) || t.closest('.cdk-overlay-container'))) return;
+  clearTimeout(ttmCrAutoResultTimer);
+  ttmCrAutoResultTimer = setTimeout(() => {
+    ttmClientRequestAutoResult().catch(err => console.warn('[TTM Content] 🔔 «Запрос клиента» результат:', err));
+  }, 700);
+}, true);
+
+async function ttmClientRequestAutoResult() {
+  if (ttmCrAutoResultBusy || ttmMacroClientRequestBusy) return; // макрос «Обращение клиента» сам ведёт свою карточку
+  const cards = Array.from(document.querySelectorAll('.task-card')).filter(c => {
+    if (c.dataset.ttmCrResultDone) return false;
+    const t = c.querySelector('[data-qa-id$="-header-type-name"]');
+    return !!t && /запрос клиента/i.test(t.textContent || '') && ttmMacroVisible(c);
+  });
+  if (!cards.length) return;
+  ttmCrAutoResultBusy = true;
+  try {
+    for (const card of cards) {
+      const cardQa = card.getAttribute('data-qa-id');
+      if (!cardQa) continue;
+      const sel = `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`;
+      // форма дорисовывается после клика — даём ей до 4 с (разово, не постоянный опрос)
+      const el = await ttmMacroWaitFor(() => {
+        const s = document.querySelector(sel);
+        return s && ttmMacroVisible(s) ? s : null;
+      }, 4000);
+      if (!el) { card.dataset.ttmCrResultDone = '1'; continue; } // формы с результатом нет (просмотр завершённого) — повторно не ждём
+      const valEl = el.querySelector('.mat-select-value-text, .mat-mdc-select-value-text');
+      const val = valEl ? valEl.textContent.trim() : '';
+      if (val) { card.dataset.ttmCrResultDone = '1'; continue; } // результат уже стоит — не трогаем
+      if (el.getAttribute('aria-expanded') === 'true') continue; // оператор сам открыл список — не вмешиваемся, попробуем после следующего клика
+      card.dataset.ttmCrResultDone = '1';
+      const res = await ttmSelectMatOption(sel, { match: ['Завершить задание'], search: 'Завершить задание', label: '', timeout: 8000 });
+      if (res.ok) {
+        ttmMacroToast('✅ «Запрос клиента»: Результат = «Завершить задание»', false, 5000);
+      } else {
+        ttmMacroToast(`⚠️ «Запрос клиента»: ${ttmSelectProblemText(res, '«Результат»', 'Завершить задание')} — выбери вручную`, true, 9000);
+      }
+    }
+  } finally {
+    ttmCrAutoResultBusy = false;
+  }
+}
 
 // Положить файлы в input[type=file] / имитировать бросок файлов на зону — общие для
 // прикрепления к заданию и для формы «Добавить комментарий» у непринятого задания

@@ -2,6 +2,8 @@
 // выбирает «Результат» = «Связать с СИ», ставит «+» в комментарий, читает номер аварии
 // из ЗНАЧЕНИЯ селекта (не плейсхолдера), шлёт связку в СЕР и открывает поиск CEP.
 // «ВЫПОЛНИТЬ» НЕ нажимает. Проверка по исходнику + стенд linksi-test.html.
+// v2.39.0: номер аварии берётся из диалога «Связать с СИ» (вкладка «ГП/ПР», строка
+// с самой поздней «Дата окончания»; постобработку и «Сохранить» делает оператор).
 // Запуск: node test/linksi-flow.test.js
 const fs = require('fs');
 const path = require('path');
@@ -23,11 +25,26 @@ check('нужно открытое поле комментария (иначе �
 check('Результат = «Связать с СИ» через общий надёжный выбор', body.includes("callsSelectMatOption(resultSelector, ['Связать с СИ', 'Связать СИ']"));
 check('селект результата ищется по обёртке result-group…rule-id-select-search', body.includes('[data-qa-id$="-rule-id-select-search"] mat-select'));
 check('«+» в пустой комментарий', body.includes("ttmMacroFillControl(editor, '+')"));
-check('номер аварии читается из значения (не плейсхолдер)', body.includes('.mat-select-value-text, .mat-mdc-select-value-text') && body.includes("if (acc && !/\\d/.test(acc)) acc = ''"));
+check('запасной поиск аварии в карточке (если диалог не открылся)', body.includes('.mat-select-value-text, .mat-mdc-select-value-text') && body.includes("if (acc && !/\\d/.test(acc)) acc = ''"));
 check('связка уходит в СЕР (serLinkFromTtm)', body.includes("action: 'serLinkFromTtm'"));
 check('после привязки открывается поиск CEP (cepSearchFromTtm)', body.includes("action: 'cepSearchFromTtm'"));
 check('без номера аварии CEP не открывается, есть предупреждение', body.includes('Номер аварии не определился'));
 check('«ВЫПОЛНИТЬ» макрос НЕ нажимает (нет кликов submit/complete)', !/submit-btn|complete-btn/.test(body.replace(/«ВЫПОЛНИТЬ»[^']*/g, '')) && !body.includes('.click()'));
+
+// Путь через диалог «Связать с СИ» (v2.39.0): вкладка «ГП/ПР» → строка с самой поздней
+// «Дата окончания» → постобработку и «Сохранить» делает оператор → номер из «Зависим от СИ»
+const hStart = src.indexOf('async function ttmMacroLinkSiViaDialog');
+const hBody = src.slice(hStart, start);
+check('хелпер диалога существует (до макроса)', hStart !== -1 && hStart < start);
+check('диалог ищется по компоненту ttm-ticket-edit-link-network-ticket', hBody.includes('ttm-ticket-edit-link-network-ticket'));
+check('запас: диалог открывает кнопка поиска у «Зависим от СИ»', hBody.includes('-linked-tt-number-search-btn'));
+check('переход на вкладку «ГП/ПР»', hBody.includes("=== 'ГП/ПР'") && hBody.includes('mat-tab-label'));
+check('строки ГП/ПР ищутся по cdk-column-extGlobalCaseNumber', hBody.includes('cdk-column-extGlobalCaseNumber'));
+check('выбор строки по самой поздней «Дата окончания» (cdk-column-dateEnd)', hBody.includes('cdk-column-dateEnd') && hBody.includes('b.end > a.end'));
+check('отметка чекбокса строки с проверкой checked', hBody.includes('mat-checkbox-checked') && hBody.includes('input[type="checkbox"]'));
+check('номер берётся из «Зависим от СИ» после «Сохранить»', hBody.includes('-linked-tt-number-input'));
+check('закрытие без сохранения / таймаут прерывают привязку', hBody.includes('закрыт без сохранения') && hBody.includes("'cancelled'"));
+check('макрос ждёт хелпер и прерывается при отмене', body.includes('await ttmMacroLinkSiViaDialog(cardQa)') && body.includes("link.status === 'cancelled'"));
 
 // Комментарий СЕР — из данных ТТМ (v2.36.0): организация/ЭП из блока данных, VIP/SLA из сайдбара
 check('сборщик данных ttmCollectSerCommentData существует', src.includes('function ttmCollectSerCommentData'));
@@ -41,7 +58,10 @@ check('макрос шлёт реальные данные, а не хардко
 check('ненайденные поля — прежние значения по умолчанию', body.includes("cd.type || 'РВБ'") && body.includes('cd.ep === null ? true : cd.ep') && body.includes('cd.vip === null ? true : cd.vip'));
 
 // Стенд
-check('стенд: карточка с обёртками результата и аварии (как в боевом)', stand.includes('result-group-0-rule-id-select-search') && stand.includes('result-group-0-acc-id-select-search'));
+check('стенд: карточка с результатом и полем «Зависим от СИ» (как в боевом)', stand.includes('result-group-0-rule-id-select-search') && stand.includes('-linked-tt-number-input') && stand.includes('-linked-tt-number-search-btn'));
+check('стенд: диалог «Связать с СИ» с вкладками и таблицей ГП/ПР', stand.includes('ttm-ticket-edit-link-network-ticket') && stand.includes('ГП/ПР') && stand.includes('cdk-column-dateEnd') && stand.includes('cdk-column-extGlobalCaseNumber'));
+check('стенд: две строки ГП/ПР, поздняя дата у 9812246 (12:04 > 12:00)', stand.includes('9812568') && stand.includes('9812246') && stand.includes('23.12.2026 12:00') && stand.includes('23.12.2026 12:04'));
+check('стенд: «Сохранить» переносит номер в «Зависим от СИ», «Отмена» закрывает', stand.includes('dlg-save') && stand.includes('inp.value=num') && stand.includes('dlg-cancel'));
 check('стенд: блок данных comment__text (Организация/ЭП) и сайдбар (Категория клиента/Осталось SLA)', stand.includes('comment__text') && stand.includes('Организация:') && stand.includes('Категория клиента') && stand.includes('Осталось SLA'));
 check('стенд: управление данными (организация/ЭП/категория/SLA) и ожидаемый комментарий', stand.includes('id="d-org"') && stand.includes('id="d-ep"') && stand.includes('id="d-cat"') && stand.includes('id="d-sla"') && stand.includes('Ожидаемый комментарий СЕР'));
 check('стенд: опции «Связать с СИ» и демо-аварии', stand.includes("'Связать с СИ'") && stand.includes('62436486') && stand.includes('ПРМОН-67924920'));
