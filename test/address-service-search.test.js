@@ -1,6 +1,7 @@
-// Регрессия v2.45.0: кнопка «🔍 Услуга по адресу» в звонке открывает создание ТТ и вписывает
-// адрес в поле «Адрес» (order-address-input) в формате «город улица дом» — без запятых,
-// без типа улицы (шоссе/ул.), без корпуса/строения и квартиры, ё→е.
+// Регрессия v2.45.0/v2.49.0: кнопка «🔍 Услуга по адресу» в звонке открывает создание ТТ
+// и ищет услугу как поиск по CMS: «Искать по: Адрес услуги/проекта» → поле поиска → «Найти».
+// Адрес нормализуется в «город улица дом» — без запятых, без типа улицы (шоссе/ул.),
+// без корпуса/строения и квартиры, ё→е.
 // Проверка по исходнику + функциональный прогон нормализации. Запуск: node test/address-service-search.test.js
 const fs = require('fs');
 const path = require('path');
@@ -43,12 +44,16 @@ check('клик кладёт pendingAddressSearch с нормализованн�
 check('клик открывает создание ТТ', content.includes("openTicketTab(origin + '/#/tickets/createticket')"));
 check('пустой адрес — предупреждение, не открывает', content.includes("if (!raw) { callsShowStatus('Сначала впиши адрес', 'warn'); return; }"));
 
-// Watcher на странице создания ТТ
-check('watcher заполняет order-address-input проверенным способом', content.includes("ttmFillFormInputVerified('order-address-input', p.address)"));
-check('watcher только на createticket', content.includes("if (!/createticket/i.test(location.hash || location.href)) return;"));
-check('задание протухает через 3 минуты', content.includes('3 * 60 * 1000'));
-check('после заполнения задание удаляется', content.includes("chrome.storage.local.remove('pendingAddressSearch')"));
-check('watcher запускается по hashchange и при загрузке', content.includes("window.addEventListener('hashchange', () => checkPendingAddressSearch())") && content.includes('checkPendingAddressSearch();'));
+// Watcher на странице создания ТТ — тот же поиск, что по CMS (шаг 1, а не поле «Адрес» шага 2)
+const watcherSrc = content.slice(content.indexOf('// ============ Отложенное заполнение адреса из звонка'), content.indexOf('// ============ «Причина обращения»'));
+check('watcher найден в исходнике', watcherSrc.length > 0);
+check('watcher только на createticket', watcherSrc.includes('#\\/tickets\\/createticket/.test(location.hash)'));
+check('задание протухает через минуту', watcherSrc.includes('> 60000'));
+check('после подхвата задание удаляется', watcherSrc.includes("chrome.storage.local.remove('pendingAddressSearch')"));
+check('watcher выбирает «Адрес услуги/проекта» в «Искать по»', watcherSrc.includes("ttmSelectMatOption(TTM_SEL_CMS_ATTR, { match: ['Адрес услуги/проекта', 'Адрес услуги', 'Адрес']"));
+check('watcher ждёт и заполняет поле поиска шага 1 (как CMS)', watcherSrc.includes('TTM_SEL_CMS_INPUT') && watcherSrc.includes('ttmMacroFillControl(field, address)'));
+check('watcher нажимает «Найти»', watcherSrc.includes('TTM_SEL_CMS_BTN') && watcherSrc.includes('btn.click();'));
+check('watcher запускается по hashchange и при загрузке', watcherSrc.includes("window.addEventListener('hashchange', () => checkPendingAddressSearch())") && watcherSrc.includes('checkPendingAddressSearch();'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

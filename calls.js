@@ -746,7 +746,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!addr) { showStatus('Не удалось разобрать адрес', 'err'); return; }
     chrome.storage.local.set({ pendingAddressSearch: { address: addr, at: Date.now() } }, () => {
       openTicketTab('https://www.ttm.rt.ru/#/tickets/createticket');
-      showStatus('🔍 Открываю создание ТТ — впишу «' + addr + '», когда появится поле «Адрес»', 'ok');
+      showStatus('🔍 Открываю создание ТТ — найду услугу по адресу «' + addr + '»', 'ok');
     });
   }));
   ttmWireOrgLookup({

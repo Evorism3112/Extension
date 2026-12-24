@@ -1904,7 +1904,7 @@ function createCallsPanel() {
 
   // Кнопка 🔍 — открыть создание ТТ и найти услугу по адресу. Адрес нормализуется в
   // «город улица дом» (без запятых/типа улицы/корпуса), кладётся в pendingAddressSearch;
-  // на странице создания ТТ watcher впишет его в поле «Адрес», когда оно появится
+  // на создании ТТ watcher выберет «Искать по: Адрес услуги/проекта», впишет адрес и нажмёт «Найти»
   panel.querySelectorAll('.cf-addr-service').forEach(btn => btn.addEventListener('click', () => {
     const input = document.getElementById(btn.getAttribute('data-addr'));
     const raw = input ? input.value.trim() : '';
@@ -1914,7 +1914,7 @@ function createCallsPanel() {
     const origin = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? location.origin : 'https://www.ttm.rt.ru';
     chrome.storage.local.set({ pendingAddressSearch: { address: addr, at: Date.now() } }, () => {
       openTicketTab(origin + '/#/tickets/createticket');
-      callsShowStatus('🔍 Открываю создание ТТ — впишу «' + addr + '», когда появится поле «Адрес»', '');
+      callsShowStatus('🔍 Открываю создание ТТ — найду услугу по адресу «' + addr + '»', '');
     });
   }));
 }
@@ -9853,35 +9853,56 @@ setInterval(() => {
 }, 1000);
 
 // ============ Отложенное заполнение адреса из звонка («🔍 Услуга по адресу») ============
-// Кнопка в панели кладёт pendingAddressSearch и открывает создание ТТ. Оператор выбирает
-// тип услуги — поле «Адрес» появляется не сразу; ждём его (до 3 мин) и вписываем адрес сами
+// Кнопка в панели/окне кладёт pendingAddressSearch и открывает создание ТТ. Дальше — как
+// поиск по CMS: на шаге 1 «Поиск клиента/услуги/проекта» выбираем «Искать по: Адрес
+// услуги/проекта», вписываем адрес «город улица дом» и жмём «Найти» — услугу выбирает оператор
 let ttmPendingAddrBusy = false;
 function checkPendingAddressSearch() {
   if (ttmPendingAddrBusy || !IS_TOP_FRAME || !isTtmSite()) return;
-  if (!/createticket/i.test(location.hash || location.href)) return;
+  if (!/#\/tickets\/createticket/.test(location.hash)) return;
   ttmPendingAddrBusy = true;
-  chrome.storage.local.get({ pendingAddressSearch: null }, async (d) => {
+  chrome.storage.local.get({ pendingAddressSearch: null }, (d) => {
     const p = d.pendingAddressSearch;
-    if (!p || !p.address || Date.now() - (p.at || 0) > 3 * 60 * 1000) { ttmPendingAddrBusy = false; return; }
-    const deadline = Date.now() + 3 * 60 * 1000;
-    let filled = false;
-    while (Date.now() < deadline) {
-      const inp = document.querySelector('[data-qa-id="order-address-input"]');
-      if (inp && !inp.disabled && !inp.readOnly && ttmMacroVisible(inp)) {
-        chrome.storage.local.remove('pendingAddressSearch');
-        const ok = await ttmFillFormInputVerified('order-address-input', p.address);
-        ttmMacroToast(ok ? '✅ Адрес вписан: ' + p.address : '⚠️ Не удалось вписать адрес — впиши вручную: ' + p.address, !ok, 8000);
-        filled = true;
-        break;
-      }
-      await ttmMacroSleep(400);
-    }
-    if (!filled) {
-      chrome.storage.local.remove('pendingAddressSearch');
-      ttmMacroToast('⚠️ Поле «Адрес» не появилось — впиши адрес вручную: ' + p.address, true, 8000);
-    }
-    ttmPendingAddrBusy = false;
+    if (!p || !p.address || Date.now() - (p.at || 0) > 60000) { ttmPendingAddrBusy = false; return; }
+    chrome.storage.local.remove('pendingAddressSearch');
+    ttmFillAddressSearch(p.address).finally(() => { ttmPendingAddrBusy = false; });
   });
+}
+
+async function ttmFillAddressSearch(address) {
+  // страница «Создание ТТ» могла ещё грузиться — ждём поле поиска шага 1
+  const input = await ttmMacroWaitFor(() => {
+    const el = document.querySelector(TTM_SEL_CMS_INPUT);
+    return el && el.offsetParent !== null ? el : null;
+  }, 20000);
+  if (!input) {
+    ttmMacroToast(`⚠️ Не нашёл поле поиска на «Создании ТТ». Адрес ${address} — впиши вручную`, true, 10000);
+    return;
+  }
+  await ttmWaitUiSettled(document.body, { quietMs: 400, timeout: 5000 });
+
+  const attr = await ttmSelectMatOption(TTM_SEL_CMS_ATTR, { match: ['Адрес услуги/проекта', 'Адрес услуги', 'Адрес'], search: 'Адрес', label: '', timeout: 5000 });
+  if (!attr.ok) {
+    ttmMacroToast(`⚠️ Не смог выбрать «Адрес услуги/проекта» в «Искать по». Адрес ${address} — проверь вручную`, true, 10000);
+    return;
+  }
+
+  const field = document.querySelector(TTM_SEL_CMS_INPUT) || input;
+  field.focus();
+  ttmMacroFillControl(field, address);
+  field.dispatchEvent(new Event('blur', { bubbles: true }));
+
+  const btn = await ttmMacroWaitFor(() => {
+    const b = document.querySelector(TTM_SEL_CMS_BTN);
+    return ttmBtnReady(b) ? b : null;
+  }, 5000);
+  if (!btn) {
+    ttmMacroToast(`Адрес ${address} вписан, но кнопка «Найти» не активна — нажми вручную`, true, 9000);
+    return;
+  }
+  await ttmMacroSleep(300);
+  btn.click();
+  ttmMacroToast(`🔎 Ищу услугу по адресу: ${address}…`, false, 4000);
 }
 window.addEventListener('hashchange', () => checkPendingAddressSearch());
 setInterval(() => checkPendingAddressSearch(), 2000);
