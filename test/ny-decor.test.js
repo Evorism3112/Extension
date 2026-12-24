@@ -43,16 +43,16 @@ check('CSS вставляется один раз (guard по id)', nySrc.includ
 check('снег и гирлянда удаляются перед применением', nySrc.includes("root.querySelectorAll('.ttm-ny-snow').forEach(el => el.remove())") && nySrc.includes("header.querySelectorAll('.ttm-ny-garland').forEach(el => el.remove())"));
 check('оформление не кликабельно (pointer-events:none)', nySrc.includes('pointer-events:none'));
 check('снег падает только transform (композитор, без layout)', nySrc.includes('@keyframes ttm-ny-fall{0%{transform:translate3d(0,-40px,0)') && !nySrc.includes('0%{top:-6%'));
-check('дальность падения --drop задаётся на контейнер', nySrc.includes("snow.style.setProperty('--drop', fixedSnow ? '110vh' : (root.clientHeight + 60) + 'px')"));
+check('дальность падения --drop задаётся на контейнер', nySrc.includes("snow.style.setProperty('--drop', opts.fixed ? '110vh' : (root.clientHeight + 60) + 'px')"));
 check('мигание гирлянды — только opacity', nySrc.includes('@keyframes ttm-ny-blink{from{opacity:.35;}to{opacity:1;}}'));
 check('в shared нет интервалов/наблюдателей/rAF', !/setInterval|MutationObserver|requestAnimationFrame/.test(nySrc));
 
 // Панель: настройка + применение + синхронизация между вкладками
 check('панель: переключатель cf-ny-decor в настройках', content.includes('id="cf-ny-decor"'));
-check('панель: флаг пишется как on/off', content.includes("chrome.storage.local.set({ nyDecor: nyCb.checked ? 'on' : 'off' })"));
+check('панель: флаг пишется как on/off', content.includes("chrome.storage.local.set({ nyDecor: e.target.checked ? 'on' : 'off' })"));
 check('панель: callsApplyNyDecor вызывается при создании панели', content.includes('document.body.appendChild(panel);\n  callsApplyNyDecor();'));
 check('панель: 🎄 в шапке и поздравление в title', content.includes("icon.textContent = on ? '🎄' : '📞'") && content.includes('callsNyGreeting()'));
-check('панель: перерисовка по storage.onChanged', content.includes('changes.nyDecor) { callsApplyNyDecor(); ttmNyPageDecor(); }'));
+check('панель: перерисовка по storage.onChanged (мастер+подтумблеры)', content.includes('changes.nyDecor || changes.nySnow || changes.nyGarland || changes.nyFrame || changes.nyBanner || changes.nySnowCount') && content.includes('ttmNyPageDecor(true);') && content.includes('callsNySyncSettings();'));
 
 // Текст плашки: склонение дней и остаток до НГ (v2.54.0)
 check('склонение: 1 день, 2 дня, 5 дней', ny.callsNyDaysWord(1) === 'день' && ny.callsNyDaysWord(2) === 'дня' && ny.callsNyDaysWord(5) === 'дней');
@@ -67,15 +67,22 @@ check('виджет с надписью удалён из content', !content.inc
 check('никаких интервалов у оформления', !content.includes('setInterval(ttmNyWidgetTick') && !content.includes('nyWidgetCollapsed'));
 
 // Снег поверх всего ТТМ + гирлянда по верхней кромке, лёгкие
-check('снег на весь viewport (fixed)', content.includes('callsNyApply(host, null, true, true, snowN)'));
+check('снег на весь viewport (fixed)', content.includes('callsNyApply(host, null, { on: true, fixed: true, count: snowN, snow: d.nySnow })'));
 // Интенсивность снега (v2.55.0): ползунок 6–60, жёсткий кап в коде
 check('кап интенсивности: 0→6, 999→60, 18→18, 36→36', ny.callsNySnowCount(0) === 6 && ny.callsNySnowCount(999) === 60 && ny.callsNySnowCount(18) === 18 && ny.callsNySnowCount('36') === 36);
 check('кап: мусор→18 по умолчанию', ny.callsNySnowCount(undefined) === 18 && ny.callsNySnowCount('abc') === 18);
-check('callsNyApply ограничивает count через callsNySnowCount', nySrc.includes('for (let i = 0; i < callsNySnowCount(snowCount); i++)'));
+check('callsNyApply ограничивает count через callsNySnowCount', nySrc.includes('for (let i = 0; i < callsNySnowCount(opts.count); i++)'));
+// v2.56.0: мастер темы + отдельные тумблеры функций
+check('мастер выключает всё оформление', nySrc.includes('if (!on) return;'));
+check('подфлаги гасят только своё (снег/гирлянда)', nySrc.includes('if (opts.snow !== false)') && nySrc.includes('if (header && opts.garland !== false)'));
+check('панель: отдельные тумблеры снег/гирлянда/рамка/плашка', content.includes("{ key: 'nySnow'") && content.includes("{ key: 'nyGarland'") && content.includes("{ key: 'nyFrame'") && content.includes("{ key: 'nyBanner'") && content.includes('data-ny-key="${it.key}"'));
+check('меню 🎨: те же подтумблеры', content.includes('data-ny-key="nySnow"') && content.includes('data-ny-key="nyGarland"') && content.includes('data-ny-key="nyFrame"') && content.includes('data-ny-key="nyBanner"'));
+check('рамка и плашка строятся по своим флагам', content.includes('d.nyFrame !== false ?') && content.includes('d.nyBanner !== false ?'));
+check('окно уважает nySnow/nyGarland', callsJs.includes('snow: d.nySnow, garland: d.nyGarland'));
 check('ползунки 6–60 в меню страницы и настройках панели', content.includes('id="ttm-ny-snow-range" min="6" max="60"') && content.includes('id="cf-ny-snow" min="6" max="60"'));
 check('запись nySnowCount тоже через кап', content.includes('chrome.storage.local.set({ nySnowCount: callsNySnowCount(snowRange.value) })'));
-check('интенсивность синхронизируется: панель+страница+окно', content.includes('changes.nySnowCount') && callsJs.includes('changes.nySnowCount) callsNyRender();'));
-check('смена интенсивности не закрывает меню 🎨 (пересобирается только снег)', content.includes('if (host) callsNyApply(host, null, true, true, callsNySnowCount(changes.nySnowCount.newValue));'));
+check('интенсивность синхронизируется: панель+страница+окно', content.includes('changes.nySnowCount') && callsJs.includes('changes.nySnowCount)) callsNyRender();'));
+check('пересборка страницы сохраняет открытое меню 🎨', content.includes('function ttmNyPageDecor(preserveMenuOpen)') && content.includes("if (wasOpen) menu.classList.add('open');"));
 check('гирлянда сверху удалена (v2.53.0)', !shared.includes('.ttm-ny-wire') && !content.includes('ttmNyGarlandSvg') && !content.includes('ttmNyPageResize'));
 check('неоновая рамка по всем сторонам, не кликается', shared.includes('#ttm-ny-frame{position:fixed;inset:0;pointer-events:none;z-index:71;'));
 check('гусь удалён (v2.54.0)', !content.includes('ttmNyGooseSvg') && !shared.includes('ttm-ny-goose'));
@@ -85,14 +92,14 @@ check('состояние плашки хранится в nyBannerUp', content.
 check('дни пересчитываются при возврате во вкладку, без интервала', content.includes("window.addEventListener('focus', ttmNyBannerUpdate)") && content.includes("document.addEventListener('visibilitychange', ttmNyBannerUpdate)") && !content.includes('setInterval(ttmNyBannerUpdate'));
 check('меню цвета 🎨 и флаг nyNeonColor', content.includes('TTM_NY_NEON') && content.includes('ttm-ny-color-menu') && content.includes('chrome.storage.local.set({ nyNeonColor: b.getAttribute(\'data-c\') })'));
 check('цвет рамки синхронизируется через storage', content.includes('changes.nyNeonColor) ttmNySetColor('));
-check('оформление страницы следует флагу nyDecor', content.includes('changes.nyDecor) { callsApplyNyDecor(); ttmNyPageDecor(); }'));
+check('оформление страницы следует мастеру и подтумблерам', content.includes('ttmNyPageDecor(true);'));
 
 // Окно: кнопка в шапке, снег fixed, синхронизация
 check('окно: кнопка ny-toggle в шапке', callsHtml.includes('id="ny-toggle"'));
 check('окно: стиль выключенной кнопки', callsHtml.includes('#ny-toggle.off'));
-check('окно: callsNyRender со снегом fixed', callsJs.includes('callsNyApply(document.body, document.querySelector(\'.top-header\'), on, true, d.nySnowCount)'));
+check('окно: callsNyRender со снегом fixed', callsJs.includes('callsNyApply(document.body, document.querySelector(\'.top-header\'), { on, fixed: true, count: d.nySnowCount, snow: d.nySnow, garland: d.nyGarland })'));
 check('окно: клик по 🎄 переключает флаг', callsJs.includes("chrome.storage.local.set({ nyDecor: callsNyEnabled(d.nyDecor) ? 'off' : 'on' })"));
-check('окно: перерисовка по storage.onChanged', callsJs.includes('changes.nyDecor) callsNyRender();'));
+check('окно: перерисовка по storage.onChanged', callsJs.includes('changes.nyDecor || changes.nySnow || changes.nyGarland || changes.nySnowCount)) callsNyRender();'));
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASS');
 process.exit(failed ? 1 : 0);

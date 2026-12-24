@@ -193,21 +193,31 @@ function renderFeatureTogglesInto(container) {
   nyRow.innerHTML = `
     <div class="ttm-ff-info">
       <div class="ttm-ff-name">🎄 Новогоднее оформление <span class="ttm-ff-state" id="cf-ny-state"></span></div>
-      <div class="ttm-ff-desc">Снег и гирлянда в панели и окне «Звонки», 🎄 в шапке. По умолчанию — с 1 дек по 15 янв; переключатель перебивает сезон</div>
+      <div class="ttm-ff-desc">Общий тумблер темы: снег, гирлянда, рамка, плашка и 🎄. По умолчанию — с 1 дек по 15 янв; переключатель перебивает сезон. Выключен — гаснет всё</div>
     </div>
     <span class="ttm-ff-switch"><input type="checkbox" id="cf-ny-decor"><span class="ttm-ff-slider"></span></span>`;
   container.querySelector('.ttm-ff-wrap').appendChild(nyRow);
-  const nyCb = nyRow.querySelector('#cf-ny-decor');
-  const nySync = () => chrome.storage.local.get({ nyDecor: null }, (d) => {
-    const on = callsNyEnabled(d.nyDecor);
-    nyCb.checked = on;
-    const st = nyRow.querySelector('#cf-ny-state');
-    st.textContent = on ? 'ВКЛ' : 'ВЫКЛ';
-    st.classList.toggle('is-off', !on);
-    callsApplyNyDecor();
+  container.querySelector('#cf-ny-decor').addEventListener('change', (e) => chrome.storage.local.set({ nyDecor: e.target.checked ? 'on' : 'off' }));
+
+  // Отдельные тумблеры функций темы: гасят только своё, мастер выключает всё
+  const NY_SUB_ITEMS = [
+    { key: 'nySnow', title: '❄ Снег', desc: 'Снежинки на странице ТТМ, в панели и окне «Звонки»' },
+    { key: 'nyGarland', title: '💡 Гирлянда', desc: 'Гирлянда по шапке панели и окна «Звонки»' },
+    { key: 'nyFrame', title: '💠 Неоновая рамка', desc: 'Рамка по краям страницы ТТМ и меню цвета 🎨' },
+    { key: 'nyBanner', title: '📋 Плашка «До НГ»', desc: 'Белая плашка сверху с остатком дней до Нового года' }
+  ];
+  NY_SUB_ITEMS.forEach(it => {
+    const row = document.createElement('label');
+    row.className = 'ttm-ff-row';
+    row.innerHTML = `
+      <div class="ttm-ff-info">
+        <div class="ttm-ff-name">${it.title} <span class="ttm-ff-state" id="cf-${it.key}-state"></span></div>
+        <div class="ttm-ff-desc">${it.desc}</div>
+      </div>
+      <span class="ttm-ff-switch"><input type="checkbox" id="cf-${it.key}" data-ny-key="${it.key}"><span class="ttm-ff-slider"></span></span>`;
+    container.querySelector('.ttm-ff-wrap').appendChild(row);
+    row.querySelector('input').addEventListener('change', (e) => chrome.storage.local.set({ [it.key]: e.target.checked }));
   });
-  nyCb.addEventListener('change', () => chrome.storage.local.set({ nyDecor: nyCb.checked ? 'on' : 'off' }));
-  nySync();
 
   // Интенсивность снега: ползунок 6–60 снежинок на слой (кап в callsNySnowCount)
   const snowRow = document.createElement('label');
@@ -221,48 +231,58 @@ function renderFeatureTogglesInto(container) {
   container.querySelector('.ttm-ff-wrap').appendChild(snowRow);
   const snowRange = snowRow.querySelector('#cf-ny-snow');
   const snowVal = snowRow.querySelector('#cf-ny-snow-val');
-  const snowSync = () => chrome.storage.local.get({ nySnowCount: 18 }, (d) => {
-    const n = callsNySnowCount(d.nySnowCount);
-    snowRange.value = n;
-    snowVal.textContent = n;
-  });
   snowRange.addEventListener('input', () => { snowVal.textContent = snowRange.value; });
   snowRange.addEventListener('change', () => chrome.storage.local.set({ nySnowCount: callsNySnowCount(snowRange.value) }));
-  snowSync();
+  callsNySyncSettings();
 }
 
-// Снег/гирлянда/🎄 в панели «Звонки» по флагу nyDecor (сезон по умолчанию)
+// Синхронизация тумблеров темы в настройках панели с storage (мастер + подфункции + интенсивность)
+function callsNySyncSettings() {
+  chrome.storage.local.get({ nyDecor: null, nySnow: true, nyGarland: true, nyFrame: true, nyBanner: true, nySnowCount: 18 }, (d) => {
+    const on = callsNyEnabled(d.nyDecor);
+    const master = document.getElementById('cf-ny-decor');
+    if (master) master.checked = on;
+    const st = document.getElementById('cf-ny-state');
+    if (st) { st.textContent = on ? 'ВКЛ' : 'ВЫКЛ'; st.classList.toggle('is-off', !on); }
+    ['nySnow', 'nyGarland', 'nyFrame', 'nyBanner'].forEach(k => {
+      const cb = document.getElementById('cf-' + k);
+      const badge = document.getElementById('cf-' + k + '-state');
+      const v = d[k] !== false;
+      if (cb) cb.checked = v;
+      if (badge) { badge.textContent = v ? 'ВКЛ' : 'ВЫКЛ'; badge.classList.toggle('is-off', !v); }
+    });
+    const n = callsNySnowCount(d.nySnowCount);
+    const r = document.getElementById('cf-ny-snow');
+    const val = document.getElementById('cf-ny-snow-val');
+    if (r) r.value = n;
+    if (val) val.textContent = n;
+  });
+}
+
+// Снег/гирлянда/🎄 в панели «Звонки»: мастер nyDecor + подтумблеры nySnow/nyGarland
 function callsApplyNyDecor() {
   const panel = document.getElementById('ttm-calls-panel');
   if (!panel) return;
-  chrome.storage.local.get({ nyDecor: null, nySnowCount: 18 }, (d) => {
+  chrome.storage.local.get({ nyDecor: null, nySnowCount: 18, nySnow: true, nyGarland: true }, (d) => {
     const on = callsNyEnabled(d.nyDecor);
     const header = panel.querySelector('.ttm-calls-header');
-    callsNyApply(panel, header, on, false, d.nySnowCount);
+    callsNyApply(panel, header, { on, count: d.nySnowCount, snow: d.nySnow, garland: d.nyGarland });
     const icon = panel.querySelector('.ttm-calls-title-icon');
     if (icon) icon.textContent = on ? '🎄' : '📞';
     if (header) header.title = (on ? callsNyGreeting() + ' ' : '') + 'Перетащите за шапку (двойной клик — сбросить позицию)';
   });
 }
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName === 'local' && changes.nyDecor) { callsApplyNyDecor(); ttmNyPageDecor(); }
-  if (areaName === 'local' && changes.nyNeonColor) ttmNySetColor(changes.nyNeonColor.newValue || '#00e5ff');
-  if (areaName === 'local' && changes.nySnowCount) {
+  if (areaName !== 'local') return;
+  if (changes.nyNeonColor) ttmNySetColor(changes.nyNeonColor.newValue || '#00e5ff');
+  // мастер и подтумблеры и интенсивность: пересобираем панель и страницу
+  // (открытое меню 🎨 сохраняем), синхронизируем тумблеры в настройках
+  if (changes.nyDecor || changes.nySnow || changes.nyGarland || changes.nyFrame || changes.nyBanner || changes.nySnowCount) {
     callsApplyNyDecor();
-    // пересобираем только снег, не весь оверлей — меню 🎨 не должно закрываться
-    const host = document.getElementById('ttm-ny-page');
-    if (host) callsNyApply(host, null, true, true, callsNySnowCount(changes.nySnowCount.newValue));
-    const r = document.getElementById('cf-ny-snow');
-    const v = document.getElementById('cf-ny-snow-val');
-    const n = callsNySnowCount(changes.nySnowCount.newValue);
-    if (r) r.value = n;
-    if (v) v.textContent = n;
-    const pr = document.getElementById('ttm-ny-snow-range');
-    const pv = document.getElementById('ttm-ny-snow-val');
-    if (pr) pr.value = n;
-    if (pv) pv.textContent = n;
+    ttmNyPageDecor(true);
+    callsNySyncSettings();
   }
-  if (areaName === 'local' && changes.nyBannerUp) {
+  if (changes.nyBannerUp) {
     const b = document.getElementById('ttm-ny-banner');
     const h = b && b.querySelector('.ttm-ny-banner-handle');
     if (b && h) {
@@ -273,9 +293,9 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
 });
 
-// ============ Снег, неоновая рамка и бегающий гусь поверх всего ТТМ (лёгкие) ============
+// ============ Снег, неоновая рамка и плашка «До НГ» поверх всего ТТМ (лёгкие) ============
 // Рамка — fixed border+glow по всем сторонам, цвет из меню 🎨 (nyNeonColor);
-// гусь в новогодней шапке — SVG, бежит по нижней кромке на CSS transform;
+// подтумблеры nySnow/nyGarland/nyFrame/nyBanner гасят только своё, мастер nyDecor — всё;
 // без интервалов и опросов DOM: всё анимируется compositor'ом
 const TTM_NY_NEON = ['#00e5ff', '#ff2d95', '#39ff6a', '#ffb300', '#b26bff', '#ff5b5b', '#5b9bff', '#f5f7fa'];
 // Плашка «До Нового года осталось N дней»: дни меняются раз в сутки, поэтому
@@ -296,40 +316,50 @@ function ttmNySetColor(hex) {
   }
   document.querySelectorAll('#ttm-ny-color-menu button').forEach(b => b.classList.toggle('sel', b.getAttribute('data-c') === hex));
 }
-function ttmNyPageDecor() {
+function ttmNyPageDecor(preserveMenuOpen) {
   const old = document.getElementById('ttm-ny-page');
+  const wasOpen = !!(preserveMenuOpen && old && old.querySelector('#ttm-ny-color-menu.open'));
   if (old) old.remove();
   if (!IS_TOP_FRAME || !isTtmSite()) return;
-  chrome.storage.local.get({ nyDecor: null, nyNeonColor: '#00e5ff', nyBannerUp: false, nySnowCount: 18 }, (d) => {
+  chrome.storage.local.get({ nyDecor: null, nyNeonColor: '#00e5ff', nyBannerUp: false, nySnowCount: 18, nySnow: true, nyGarland: true, nyFrame: true, nyBanner: true }, (d) => {
     if (!callsNyEnabled(d.nyDecor) || document.getElementById('ttm-ny-page')) return;
     const snowN = callsNySnowCount(d.nySnowCount);
     const host = document.createElement('div');
     host.id = 'ttm-ny-page';
     host.innerHTML = `
-      <div id="ttm-ny-frame"></div>
-      <div id="ttm-ny-banner"${d.nyBannerUp ? ' class="up"' : ''}>
+      ${d.nyFrame !== false ? '<div id="ttm-ny-frame"></div>' : ''}
+      ${d.nyBanner !== false ? `<div id="ttm-ny-banner"${d.nyBannerUp ? ' class="up"' : ''}>
         <div class="ttm-ny-banner-card"><span class="ttm-ny-flake">❄</span><span id="ttm-ny-banner-text">${callsNyDaysText()}</span></div>
         <button type="button" class="ttm-ny-banner-handle" title="Свернуть/развернуть плашку">${d.nyBannerUp ? '▼' : '▲'}</button>
-      </div>
-      <button type="button" id="ttm-ny-color-btn" title="Цвет неоновой рамки и интенсивность снега">🎨</button>
-      <div id="ttm-ny-color-menu">${TTM_NY_NEON.map(c => `<button type="button" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}
-        <label class="ttm-ny-snow-row">❄<input type="range" id="ttm-ny-snow-range" min="6" max="60" step="6" value="${snowN}" title="Снежинок на слой (6–60)"><b id="ttm-ny-snow-val">${snowN}</b></label>
+      </div>` : ''}
+      <button type="button" id="ttm-ny-color-btn" title="Настройки новогодней темы: цвет, снег, функции">🎨</button>
+      <div id="ttm-ny-color-menu">
+        ${d.nyFrame !== false ? TTM_NY_NEON.map(c => `<button type="button" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('') : ''}
+        ${d.nySnow !== false ? `<label class="ttm-ny-snow-row">❄<input type="range" id="ttm-ny-snow-range" min="6" max="60" step="6" value="${snowN}" title="Снежинок на слой (6–60)"><b id="ttm-ny-snow-val">${snowN}</b></label>` : ''}
+        <label class="ttm-ny-opt"><input type="checkbox" data-ny-key="nySnow" ${d.nySnow !== false ? 'checked' : ''}> Снег</label>
+        <label class="ttm-ny-opt"><input type="checkbox" data-ny-key="nyGarland" ${d.nyGarland !== false ? 'checked' : ''}> Гирлянда в «Звонках»</label>
+        <label class="ttm-ny-opt"><input type="checkbox" data-ny-key="nyFrame" ${d.nyFrame !== false ? 'checked' : ''}> Неоновая рамка</label>
+        <label class="ttm-ny-opt"><input type="checkbox" data-ny-key="nyBanner" ${d.nyBanner !== false ? 'checked' : ''}> Плашка «До НГ»</label>
       </div>`;
     document.body.appendChild(host);
-    callsNyApply(host, null, true, true, snowN);
+    callsNyApply(host, null, { on: true, fixed: true, count: snowN, snow: d.nySnow });
     ttmNySetColor(d.nyNeonColor || '#00e5ff');
     const snowRange = host.querySelector('#ttm-ny-snow-range');
     const snowVal = host.querySelector('#ttm-ny-snow-val');
-    snowRange.addEventListener('input', () => { snowVal.textContent = snowRange.value; });
-    snowRange.addEventListener('change', () => chrome.storage.local.set({ nySnowCount: callsNySnowCount(snowRange.value) }));
+    if (snowRange) {
+      snowRange.addEventListener('input', () => { snowVal.textContent = snowRange.value; });
+      snowRange.addEventListener('change', () => chrome.storage.local.set({ nySnowCount: callsNySnowCount(snowRange.value) }));
+    }
     const banner = host.querySelector('#ttm-ny-banner');
     const handle = host.querySelector('.ttm-ny-banner-handle');
-    handle.addEventListener('click', () => {
-      const up = !banner.classList.contains('up');
-      banner.classList.toggle('up', up);
-      handle.textContent = up ? '▼' : '▲';
-      chrome.storage.local.set({ nyBannerUp: up });
-    });
+    if (banner && handle) {
+      handle.addEventListener('click', () => {
+        const up = !banner.classList.contains('up');
+        banner.classList.toggle('up', up);
+        handle.textContent = up ? '▼' : '▲';
+        chrome.storage.local.set({ nyBannerUp: up });
+      });
+    }
     const menu = host.querySelector('#ttm-ny-color-menu');
     host.querySelector('#ttm-ny-color-btn').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -341,6 +371,10 @@ function ttmNyPageDecor() {
       e.stopPropagation();
       chrome.storage.local.set({ nyNeonColor: b.getAttribute('data-c') });
     });
+    menu.querySelectorAll('input[data-ny-key]').forEach(cb => {
+      cb.addEventListener('change', () => chrome.storage.local.set({ [cb.getAttribute('data-ny-key')]: cb.checked }));
+    });
+    if (wasOpen) menu.classList.add('open');
   });
 }
 // клик мимо меню закрывает его; слушатель один на страницу, не на каждый рендер

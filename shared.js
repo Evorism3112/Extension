@@ -1566,6 +1566,8 @@ const TTM_NY_CSS = `
 #ttm-ny-color-menu .ttm-ny-snow-row{display:flex;align-items:center;gap:6px;width:100%;color:#9aa7b4;font-size:11px;margin-top:2px;}
 #ttm-ny-color-menu .ttm-ny-snow-row input{flex:1;min-width:0;}
 #ttm-ny-color-menu .ttm-ny-snow-row b{color:#dfe6ee;font-size:11px;min-width:18px;text-align:right;}
+#ttm-ny-color-menu .ttm-ny-opt{display:flex;align-items:center;gap:6px;width:100%;color:#9aa7b4;font-size:11px;cursor:pointer;}
+#ttm-ny-color-menu .ttm-ny-opt input{accent-color:#5b9bff;}
 `;
 function callsNyStyle(doc) {
   if (doc.getElementById('ttm-ny-css')) return;
@@ -1589,33 +1591,38 @@ function callsNyWatchResize(doc) {
     }, 300);
   });
 }
-// Снег поверх root (панель/окно), гирлянда по шапке; on=false снимает оформление.
-// fixedSnow — для окна calls.html, где body скроллится: снег fixed на весь viewport
-function callsNyApply(root, header, on, fixedSnow, snowCount) {
+// Снег поверх root и гирлянда по шапке. opts: { on, fixed, count, snow, garland }.
+// on=false (мастер темы выключен) снимает всё; snow/garland=false гасят только своё.
+// fixed — для окна calls.html и страницы, где body скроллится: снег fixed на viewport
+function callsNyApply(root, header, opts) {
+  opts = opts || {};
+  const on = opts.on !== false;
   const doc = root.ownerDocument;
   callsNyStyle(doc);
   root.querySelectorAll('.ttm-ny-snow').forEach(el => el.remove());
   if (header) header.querySelectorAll('.ttm-ny-garland').forEach(el => el.remove());
   if (!on) return;
-  const snow = doc.createElement('div');
-  snow.className = 'ttm-ny-snow' + (fixedSnow ? ' ttm-ny-snow-fixed' : '');
-  snow.setAttribute('aria-hidden', 'true');
-  // дальность падения — в --drop: для fixed-снега vh (сам подстроится под resize),
-  // для панели/окна — высота контейнера; анимация только transform, без layout
-  snow.style.setProperty('--drop', fixedSnow ? '110vh' : (root.clientHeight + 60) + 'px');
-  callsNyWatchResize(doc);
-  for (let i = 0; i < callsNySnowCount(snowCount); i++) {
-    const f = doc.createElement('span');
-    f.textContent = ['❄', '❅', '✻'][i % 3];
-    f.style.left = (Math.random() * 100).toFixed(1) + '%';
-    f.style.fontSize = Math.round(8 + Math.random() * 8) + 'px';
-    f.style.animationDuration = (7 + Math.random() * 8).toFixed(1) + 's';
-    f.style.animationDelay = (-Math.random() * 15).toFixed(1) + 's';
-    f.style.opacity = (0.35 + Math.random() * 0.5).toFixed(2);
-    snow.appendChild(f);
+  if (opts.snow !== false) {
+    const snow = doc.createElement('div');
+    snow.className = 'ttm-ny-snow' + (opts.fixed ? ' ttm-ny-snow-fixed' : '');
+    snow.setAttribute('aria-hidden', 'true');
+    // дальность падения — в --drop: для fixed-снега vh (сам подстроится под resize),
+    // для панели — высота контейнера; анимация только transform, без layout
+    snow.style.setProperty('--drop', opts.fixed ? '110vh' : (root.clientHeight + 60) + 'px');
+    callsNyWatchResize(doc);
+    for (let i = 0; i < callsNySnowCount(opts.count); i++) {
+      const f = doc.createElement('span');
+      f.textContent = ['❄', '❅', '✻'][i % 3];
+      f.style.left = (Math.random() * 100).toFixed(1) + '%';
+      f.style.fontSize = Math.round(8 + Math.random() * 8) + 'px';
+      f.style.animationDuration = (7 + Math.random() * 8).toFixed(1) + 's';
+      f.style.animationDelay = (-Math.random() * 15).toFixed(1) + 's';
+      f.style.opacity = (0.35 + Math.random() * 0.5).toFixed(2);
+      snow.appendChild(f);
+    }
+    root.appendChild(snow);
   }
-  root.appendChild(snow);
-  if (header) {
+  if (header && opts.garland !== false) {
     if (!header.style.position) header.style.position = 'relative';
     const g = doc.createElement('div');
     g.className = 'ttm-ny-garland';
@@ -1630,6 +1637,9 @@ function callsNyApply(root, header, on, fixedSnow, snowCount) {
 }
 
 const TTM_CHANGELOG = [
+  { v: '2.56.0', date: '24.12.2026', items: [
+    '🎚 Новогодняя тема: общий тумблер «🎄 Новогоднее оформление» плюс отдельные переключатели для каждой функции — «❄ Снег», «💡 Гирлянда», «💠 Неоновая рамка», «📋 Плашка До НГ». Общий выключает всё сразу, отдельные гасят только своё. Переключатели есть в настройках панели и в меню 🎨 на странице ТТМ; окно «Звонки» подхватывает само. Настройки синхронизируются между вкладками, открытое меню 🎨 при перестроении не закрывается'
+  ] },
   { v: '2.55.1', date: '24.12.2026', items: [
     'Панели «Звонки», «Уведомления» и «Настройки» с выезжающего язычка у края открываются только кликом по кнопке (повторный клик — закрыть). Наведение больше не открывает панели и не сворачивает их — случайные открытия, когда ведёшь мышь мимо, убраны. Наведение на язычок по-прежнему выдвигает меню, перетаскивание и 📌 закрепление работают как раньше'
   ] },

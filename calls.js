@@ -796,15 +796,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     }
   }
 
-  if (areaName === 'local' && changes.nyDecor) callsNyRender();
-  if (areaName === 'local' && changes.nySnowCount) callsNyRender();
+  if (areaName === 'local' && (changes.nyDecor || changes.nySnow || changes.nyGarland || changes.nySnowCount)) callsNyRender();
 });
 
 // Новогоднее оформление окна: снег fixed на весь viewport, гирлянда по шапке, 🎄 в бейдже
 function callsNyRender() {
-  chrome.storage.local.get({ nyDecor: null, nySnowCount: 18 }, (d) => {
+  chrome.storage.local.get({ nyDecor: null, nySnowCount: 18, nySnow: true, nyGarland: true }, (d) => {
     const on = callsNyEnabled(d.nyDecor);
-    callsNyApply(document.body, document.querySelector('.top-header'), on, true, d.nySnowCount);
+    callsNyApply(document.body, document.querySelector('.top-header'), { on, fixed: true, count: d.nySnowCount, snow: d.nySnow, garland: d.nyGarland });
     const badge = document.querySelector('.title-badge');
     if (badge) badge.textContent = on ? '🎄' : '📞';
     const btn = document.getElementById('ny-toggle');
