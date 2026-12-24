@@ -1520,18 +1520,6 @@ function callsNyGreeting(d) {
   d = d || new Date();
   return d.getMonth() === 11 ? 'С наступающим ' + (d.getFullYear() + 1) + ' годом!' : 'С Новым ' + d.getFullYear() + ' годом!';
 }
-// Отсчёт до НГ: до 1 янв — {mode:'count', d/h/m/s}, 1–15 янв — {mode:'greet', year}
-function callsNyCountdown(now) {
-  now = now || new Date();
-  const y = now.getFullYear();
-  if (now.getMonth() === 0 && now.getDate() <= 15) return { mode: 'greet', year: y };
-  let ms = new Date(y + 1, 0, 1) - now;
-  const d = Math.floor(ms / 86400000); ms -= d * 86400000;
-  const h = Math.floor(ms / 3600000); ms -= h * 3600000;
-  const m = Math.floor(ms / 60000); ms -= m * 60000;
-  const s = Math.floor(ms / 1000);
-  return { mode: 'count', year: y + 1, d, h, m, s };
-}
 const TTM_NY_CSS = `
 .ttm-ny-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:70;}
 .ttm-ny-snow-fixed{position:fixed;}
@@ -1545,19 +1533,9 @@ const TTM_NY_CSS = `
 .ttm-ny-garland i:nth-child(5n+4){background:#5b9bff;box-shadow:0 0 8px #5b9bff;}
 .ttm-ny-garland i:nth-child(5n+5){background:#ff5bd0;box-shadow:0 0 8px #ff5bd0;}
 @keyframes ttm-ny-blink{from{opacity:.35;filter:brightness(.7);}to{opacity:1;filter:brightness(1.3);}}
-#ttm-ny-widget{position:fixed;top:70px;right:16px;width:560px;max-width:calc(100vw - 32px);z-index:999990;font-family:'Inter','Segoe UI',Roboto,system-ui,sans-serif;pointer-events:none;}
-#ttm-ny-widget .ttm-ny-wire{display:block;width:100%;height:64px;}
-#ttm-ny-widget .ttm-ny-bulb{animation:ttm-ny-bulbblink 2.4s ease-in-out infinite alternate;}
+#ttm-ny-page .ttm-ny-wire{position:fixed;top:0;left:0;width:100%;height:64px;pointer-events:none;z-index:71;}
+#ttm-ny-page .ttm-ny-bulb{animation:ttm-ny-bulbblink 2.4s ease-in-out infinite alternate;}
 @keyframes ttm-ny-bulbblink{from{opacity:.45;}to{opacity:1;}}
-#ttm-ny-widget .ttm-ny-card{pointer-events:auto;background:#151a21;border:1px solid #262e39;border-radius:12px;padding:14px 18px 12px;box-shadow:0 10px 30px rgba(0,0,0,.45);margin-top:-6px;}
-#ttm-ny-widget .ttm-ny-head{display:flex;align-items:center;gap:10px;color:#f1f5f9;font-weight:800;font-size:15px;letter-spacing:.06em;}
-#ttm-ny-widget .ttm-ny-flake{color:#7ec3e6;font-size:20px;}
-#ttm-ny-widget .ttm-ny-collapse{margin-left:auto;background:none;border:1px solid #333d49;color:#9aa7b4;border-radius:6px;width:22px;height:22px;line-height:1;cursor:pointer;font-size:13px;}
-#ttm-ny-widget .ttm-ny-count{display:flex;gap:34px;margin-top:10px;padding-left:30px;}
-#ttm-ny-widget .ttm-ny-count b{display:block;color:#7ec3e6;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;}
-#ttm-ny-widget .ttm-ny-count i{display:block;font-style:normal;color:#8fa0b3;font-size:10px;letter-spacing:.12em;margin-top:2px;}
-#ttm-ny-widget.collapsed .ttm-ny-count,#ttm-ny-widget.collapsed .ttm-ny-greet{display:none;}
-#ttm-ny-widget .ttm-ny-greet{color:#7ec3e6;font-size:20px;font-weight:800;margin-top:8px;padding-left:30px;}
 `;
 function callsNyStyle(doc) {
   if (doc.getElementById('ttm-ny-css')) return;
@@ -1603,8 +1581,11 @@ function callsNyApply(root, header, on, fixedSnow) {
 }
 
 const TTM_CHANGELOG = [
+  { v: '2.52.0', date: '24.12.2026', items: [
+    '❄ Снег поверх всего ТТМ — как в «Звонках», только на всю страницу, плюс гирлянда с мигающими лампочками по верхней кромке сайта. Карточку «ДО НОВОГО ГОДА ОСТАЛОСЬ» с надписью и отсчётом убрали совсем — она мешала. Оформлению страницы не нужны интервалы и опросы DOM: снег и мигание — чистые CSS-анимации, гирлянда — статичный SVG (перестраивается только при resize окна с задержкой). Живёт по тому же флагу 🎄'
+  ] },
   { v: '2.51.0', date: '24.12.2026', items: [
-    '🎇 Виджет «ДО НОВОГО ГОДА ОСТАЛОСЬ» поверх ТТМ: гирлянда с проволом и мигающими лампочками + отсчёт дней/часов/минут/секунд до 1 января. Лёгкий: провод и лампочки — статичный SVG, мигание — только opacity, цифры обновляются раз в секунду и только когда вкладка видна и карточка развёрнута. Кнопка «—» сворачивает отсчёт (запоминается), с 1 по 15 янв вместо отсчёта — «С НОВЫМ ГОДОМ!». Живёт по тому же флагу 🎄, что и снег с гирляндой в «Звонках»'
+    '🎇 Виджет «ДО НОВОГО ГОДА ОСТАЛОСЬ» поверх ТТМ: гирлянда с проволом и мигающими лампочками + отсчёт дней/часов/минут/секунд до 1 января (убран в 2.52.0 по просьбе оператора — надпись мешала)'
   ] },
   { v: '2.50.0', date: '24.12.2026', items: [
     '🎄 Новогоднее настроение: снег над панелью и окном «Звонки», гирлянда из 15 мигающих огоньков по шапке, 🎄 и поздравление в заголовке. По умолчанию включено в сезон (1 дек — 15 янв); переключатель «🎄 Новогоднее оформление» в настройках панели и кнопка 🎄 в шапке окна перебивают сезон в обе стороны. Оформление не кликабельно и не мешает работе'

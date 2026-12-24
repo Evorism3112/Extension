@@ -16,24 +16,13 @@
   .hint{color:#7cbf95;font-size:12px;}
   .toggle{display:flex;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid #2a323d;background:#1d232b;font-size:13px;}
   .toggle input{width:auto;}
-  #ttm-ny-widget{position:static;margin:0 auto 18px;width:560px;max-width:100%;font-family:'Inter','Segoe UI',Roboto,system-ui,sans-serif;pointer-events:none;}
-  #ttm-ny-widget .ttm-ny-wire{display:block;width:100%;height:64px;}
-  #ttm-ny-widget .ttm-ny-bulb{animation:ttm-ny-bulbblink 2.4s ease-in-out infinite alternate;}
+  #ttm-ny-page .ttm-ny-wire{position:fixed;top:0;left:0;width:100%;height:64px;pointer-events:none;z-index:71;}
+  #ttm-ny-page .ttm-ny-bulb{animation:ttm-ny-bulbblink 2.4s ease-in-out infinite alternate;}
   @keyframes ttm-ny-bulbblink{from{opacity:.45;}to{opacity:1;}}
-  #ttm-ny-widget .ttm-ny-card{pointer-events:auto;background:#151a21;border:1px solid #262e39;border-radius:12px;padding:14px 18px 12px;box-shadow:0 10px 30px rgba(0,0,0,.45);margin-top:-6px;}
-  #ttm-ny-widget .ttm-ny-head{display:flex;align-items:center;gap:10px;color:#f1f5f9;font-weight:800;font-size:15px;letter-spacing:.06em;}
-  #ttm-ny-widget .ttm-ny-flake{color:#7ec3e6;font-size:20px;}
-  #ttm-ny-widget .ttm-ny-collapse{margin-left:auto;background:none;border:1px solid #333d49;color:#9aa7b4;border-radius:6px;width:22px;height:22px;line-height:1;cursor:pointer;font-size:13px;}
-  #ttm-ny-widget .ttm-ny-count{display:flex;gap:34px;margin-top:10px;padding-left:30px;}
-  #ttm-ny-widget .ttm-ny-count b{display:block;color:#7ec3e6;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;}
-  #ttm-ny-widget .ttm-ny-count i{display:block;font-style:normal;color:#8fa0b3;font-size:10px;letter-spacing:.12em;margin-top:2px;}
-  #ttm-ny-widget.collapsed .ttm-ny-count,#ttm-ny-widget.collapsed .ttm-ny-greet{display:none;}
-  #ttm-ny-widget .ttm-ny-greet{color:#7ec3e6;font-size:20px;font-weight:800;margin-top:8px;padding-left:30px;}
 </style>
-<div style="width:100%;display:flex;justify-content:center;"><div id="widget-host" style="width:560px;max-width:100%;"></div></div>
 <div class="note">
   <h1>🎄 Новогоднее оформление — превью</h1>
-  <p>Так будет выглядеть панель «Звонки» (и окно calls.html): снег поверх панели, гирлянда по шапке, 🎄 и поздравление в заголовке. Оформление не кликабельно и не мешает работе.</p>
+  <p>Снег теперь падает поверх всей страницы (как здесь, на превью), гирлянда висит по верхней кромке — на ТТМ будет так же. Карточку «ДО НОВОГО ГОДА ОСТАЛОСЬ» убрали. В панели и окне «Звонки» — свой снег, гирлянда по шапке и 🎄 в заголовке. Оформление не кликабельно и не мешает работе.</p>
   <ul>
     <li>По умолчанию включено в сезон: <b>1 дек — 15 янв</b>.</li>
     <li>Переключатель «🎄 Новогоднее оформление» — в настройках панели и в шапке окна; выбор хранится и перебивает сезон.</li>
@@ -143,50 +132,27 @@ function render() {
 ny.addEventListener('change', render);
 render();
 
-function callsNyCountdown(now) {
-  now = now || new Date();
-  const y = now.getFullYear();
-  if (now.getMonth() === 0 && now.getDate() <= 15) return { mode: 'greet', year: y };
-  let ms = new Date(y + 1, 0, 1) - now;
-  const d = Math.floor(ms / 86400000); ms -= d * 86400000;
-  const h = Math.floor(ms / 3600000); ms -= h * 3600000;
-  const m = Math.floor(ms / 60000); ms -= m * 60000;
-  const s = Math.floor(ms / 1000);
-  return { mode: 'count', year: y + 1, d, h, m, s };
+function ttmNyGarlandSvg() {
+  const W = Math.max(320, window.innerWidth);
+  const fr = [[.05, .40], [.13, .65], [.21, .78], [.30, .80], [.375, .68], [.455, .52], [.53, .34], [.615, .31], [.695, .47], [.775, .56], [.855, .50], [.94, .31]];
+  const cols = ['#5b9bff', '#ffd75b', '#ff6b6b', '#6bff8f', '#ff5bd0'];
+  const bulbs = fr.map((f, i) => {
+    const x = Math.round(f[0] * W), y = Math.round(f[1] * 64);
+    return `<g class="ttm-ny-bulb" style="animation-delay:${(i * 0.35).toFixed(2)}s"><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 7}" stroke="#3a4450" stroke-width="2"/><rect x="${x - 3}" y="${y + 6}" width="6" height="4" rx="1" fill="#8a94a2"/><ellipse cx="${x}" cy="${y + 16}" rx="5.5" ry="8" fill="${cols[i % 5]}"/><ellipse cx="${x}" cy="${y + 16}" rx="9" ry="12" fill="${cols[i % 5]}" opacity=".28"/></g>`;
+  }).join('');
+  return `<svg class="ttm-ny-wire" viewBox="0 0 ${W} 64" aria-hidden="true"><path d="M0,6 C${Math.round(W * .16)},52 ${Math.round(W * .34)},58 ${Math.round(W * .5)},30 C${Math.round(W * .61)},12 ${Math.round(W * .75)},44 ${W},8" fill="none" stroke="#3a4450" stroke-width="2"/>${bulbs}</svg>`;
 }
-const host = document.getElementById('widget-host');
-const pts = [[30, 26], [75, 42], [120, 50], [165, 52], [210, 44], [255, 34], [300, 22], [345, 20], [390, 30], [435, 36], [480, 32], [525, 20]];
-const cols = ['#5b9bff', '#ffd75b', '#ff6b6b', '#6bff8f', '#ff5bd0'];
-const bulbs = pts.map((pt, i) => `<g class="ttm-ny-bulb" style="animation-delay:${(i * 0.35).toFixed(2)}s"><line x1="${pt[0]}" y1="${pt[1]}" x2="${pt[0]}" y2="${pt[1] + 7}" stroke="#3a4450" stroke-width="2"/><rect x="${pt[0] - 3}" y="${pt[1] + 6}" width="6" height="4" rx="1" fill="#8a94a2"/><ellipse cx="${pt[0]}" cy="${pt[1] + 16}" rx="5.5" ry="8" fill="${cols[i % 5]}"/><ellipse cx="${pt[0]}" cy="${pt[1] + 16}" rx="9" ry="12" fill="${cols[i % 5]}" opacity=".28"/></g>`).join('');
-const p0 = callsNyCountdown();
-host.innerHTML = `
-  <div id="ttm-ny-widget">
-    <svg class="ttm-ny-wire" viewBox="0 0 560 64" aria-hidden="true"><path d="M0,6 C90,52 190,58 280,30 C340,12 420,44 560,8" fill="none" stroke="#3a4450" stroke-width="2"/>${bulbs}</svg>
-    <div class="ttm-ny-card">
-      <div class="ttm-ny-head"><span class="ttm-ny-flake">❄</span><span>${p0.mode === 'greet' ? 'С НОВЫМ ' + p0.year + ' ГОДОМ!' : 'ДО НОВОГО ГОДА ОСТАЛОСЬ:'}</span><button type="button" class="ttm-ny-collapse" title="Свернуть/развернуть отсчёт">—</button></div>
-      ${p0.mode === 'greet' ? '<div class="ttm-ny-greet">🎉 🎄 ✨</div>' : `
-      <div class="ttm-ny-count">
-        <div><b id="ny-w-d">00</b><i>ДНЕЙ</i></div>
-        <div><b id="ny-w-h">00</b><i>ЧАСОВ</i></div>
-        <div><b id="ny-w-m">00</b><i>МИНУТ</i></div>
-        <div><b id="ny-w-s">00</b><i>СЕКУНД</i></div>
-      </div>`}
-    </div>
-  </div>`;
-const wEl = host.querySelector('#ttm-ny-widget');
-const cBtn = host.querySelector('.ttm-ny-collapse');
-cBtn.addEventListener('click', () => {
-  const collapsed = !wEl.classList.contains('collapsed');
-  wEl.classList.toggle('collapsed', collapsed);
-  cBtn.textContent = collapsed ? '+' : '—';
+const pageHost = document.createElement('div');
+pageHost.id = 'ttm-ny-page';
+document.body.appendChild(pageHost);
+callsNyApply(pageHost, null, true, true);
+pageHost.insertAdjacentHTML('beforeend', ttmNyGarlandSvg());
+let rs = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(rs);
+  rs = setTimeout(() => {
+    const svg = pageHost.querySelector('.ttm-ny-wire');
+    if (svg) svg.outerHTML = ttmNyGarlandSvg();
+  }, 300);
 });
-function wTick() {
-  if (wEl.classList.contains('collapsed')) return;
-  const p = callsNyCountdown();
-  if (p.mode === 'greet') return;
-  const set = (id, v) => { const el = document.getElementById(id); const t = String(v).padStart(2, '0'); if (el && el.textContent !== t) el.textContent = t; };
-  set('ny-w-d', p.d); set('ny-w-h', p.h); set('ny-w-m', p.m); set('ny-w-s', p.s);
-}
-wTick();
-setInterval(wTick, 1000);
 </script>

@@ -1,4 +1,5 @@
-// Регрессия v2.50.0: новогоднее оформление (снег + гирлянда + 🎄) в панели и окне «Звонки».
+// Регрессия v2.50.0/v2.52.0: новогоднее оформление (снег + гирлянда + 🎄) в панели и окне
+// «Звонки» + снег и гирлянда поверх всего ТТМ (без карточки с надписью и отсчётом).
 // Сезон по умолчанию 1 дек — 15 янв, флаг nyDecor ('on'/'off') перебивает сезон;
 // переключатели: настройка панели cf-ny-decor и кнопка ny-toggle в шапке окна.
 // Запуск: node test/ny-decor.test.js
@@ -18,7 +19,7 @@ function check(name, ok) {
 
 const nySrc = shared.slice(shared.indexOf('// ============ Новогоднее оформление'), shared.indexOf('const TTM_CHANGELOG'));
 check('блок оформления найден в shared.js', nySrc.length > 0);
-const ny = new Function(nySrc + '\nreturn { callsNySeason, callsNyEnabled, callsNyGreeting, callsNyCountdown };')();
+const ny = new Function(nySrc + '\nreturn { callsNySeason, callsNyEnabled, callsNyGreeting };')();
 
 // Сезон: 1 дек — 15 янв включительно
 check('сезон: 1 дек включён', ny.callsNySeason(new Date(2026, 11, 1)) === true);
@@ -47,27 +48,19 @@ check('панель: переключатель cf-ny-decor в настройк�
 check('панель: флаг пишется как on/off', content.includes("chrome.storage.local.set({ nyDecor: nyCb.checked ? 'on' : 'off' })"));
 check('панель: callsApplyNyDecor вызывается при создании панели', content.includes('document.body.appendChild(panel);\n  callsApplyNyDecor();'));
 check('панель: 🎄 в шапке и поздравление в title', content.includes("icon.textContent = on ? '🎄' : '📞'") && content.includes('callsNyGreeting()'));
-check('панель: перерисовка по storage.onChanged', content.includes('changes.nyDecor) { callsApplyNyDecor(); ttmNyWidgetRender(); }'));
+check('панель: перерисовка по storage.onChanged', content.includes('changes.nyDecor) { callsApplyNyDecor(); ttmNyPageDecor(); }'));
 
-// Отсчёт до НГ (v2.51.0): чистая функция callsNyCountdown
-const c1 = ny.callsNyCountdown(new Date(2026, 11, 24, 12, 0, 0));
-check('отсчёт в дек: mode count и год 2027', c1.mode === 'count' && c1.year === 2027);
-check('отсчёт: 24 дек 12:00 → 7 дней 12 часов 0 минут', c1.d === 7 && c1.h === 12 && c1.m === 0 && c1.s === 0);
-const c2 = ny.callsNyCountdown(new Date(2026, 11, 31, 23, 59, 59));
-check('отсчёт: 31 дек 23:59:59 → 0 дней 0 часов 0 минут 1 секунда', c2.d === 0 && c2.h === 0 && c2.m === 0 && c2.s === 1);
-const c3 = ny.callsNyCountdown(new Date(2027, 0, 1));
-check('1 янв: режим greet с годом 2027', c3.mode === 'greet' && c3.year === 2027);
-const c4 = ny.callsNyCountdown(new Date(2027, 0, 15, 23, 0, 0));
-check('15 янв: ещё greet', c4.mode === 'greet');
+// v2.52.0: карточки с надписью и отсчётом больше нет — только снег и гирлянда поверх ТТМ
+check('отсчёт и карточка удалены из shared', !shared.includes('function callsNyCountdown') && !shared.includes('.ttm-ny-card'));
+check('виджет с надписью удалён из content', !content.includes('ttm-ny-widget') && !content.includes('ttmNyWidgetTick'));
+check('никаких интервалов у оформления', !content.includes('setInterval(ttmNyWidgetTick') && !content.includes('nyWidgetCollapsed'));
 
-// Виджет поверх ТТМ: лёгкий (тик 1 с, пауза в скрытой вкладке и в свёрнутом виде)
-check('виджет: тик раз в секунду', content.includes('setInterval(ttmNyWidgetTick, 1000)'));
-check('виджет: не тикает в скрытой вкладке и свёрнутым', content.includes('if (!w || document.hidden || w.classList.contains(\'collapsed\')) return;'));
-check('виджет: пишет только изменившиеся цифры', content.includes("if (el && el.textContent !== t) el.textContent = t;"));
-check('виджет: ниже панелей (z-index 999990)', shared.includes('#ttm-ny-widget{position:fixed;top:70px;right:16px;width:560px;max-width:calc(100vw - 32px);z-index:999990;'));
-check('виджет: сворачивание хранится в nyWidgetCollapsed', content.includes('chrome.storage.local.set({ nyWidgetCollapsed: collapsed })'));
-check('виджет: следует флагу nyDecor', content.includes('changes.nyDecor) { callsApplyNyDecor(); ttmNyWidgetRender(); }'));
-check('виджет: гирлянда — статичный SVG, мигание только opacity', shared.includes('@keyframes ttm-ny-bulbblink{from{opacity:.45;}to{opacity:1;}}') && content.includes('<svg class="ttm-ny-wire" viewBox="0 0 560 64"'));
+// Снег поверх всего ТТМ + гирлянда по верхней кромке, лёгкие
+check('снег на весь viewport (fixed)', content.includes('callsNyApply(host, null, true, true)'));
+check('гирлянда по верхней кромке, не кликается', shared.includes('#ttm-ny-page .ttm-ny-wire{position:fixed;top:0;left:0;width:100%;height:64px;pointer-events:none;z-index:71;}'));
+check('гирлянда — статичный SVG, мигание только opacity', shared.includes('@keyframes ttm-ny-bulbblink{from{opacity:.45;}to{opacity:1;}}') && content.includes('function ttmNyGarlandSvg()'));
+check('resize перестраивает гирлянду с задержкой 300 мс', content.includes('clearTimeout(ttmNyPageResize)') && content.includes('}, 300);'));
+check('оформление страницы следует флагу nyDecor', content.includes('changes.nyDecor) { callsApplyNyDecor(); ttmNyPageDecor(); }'));
 
 // Окно: кнопка в шапке, снег fixed, синхронизация
 check('окно: кнопка ny-toggle в шапке', callsHtml.includes('id="ny-toggle"'));
