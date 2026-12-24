@@ -19,7 +19,7 @@ function check(name, ok) {
 
 const nySrc = shared.slice(shared.indexOf('// ============ Новогоднее оформление'), shared.indexOf('const TTM_CHANGELOG'));
 check('блок оформления найден в shared.js', nySrc.length > 0);
-const ny = new Function(nySrc + '\nreturn { callsNySeason, callsNyEnabled, callsNyGreeting, callsNyDaysWord, callsNyDaysText };')();
+const ny = new Function(nySrc + '\nreturn { callsNySeason, callsNyEnabled, callsNyGreeting, callsNyDaysWord, callsNyDaysText, callsNySnowCount };')();
 
 // Сезон: 1 дек — 15 янв включительно
 check('сезон: 1 дек включён', ny.callsNySeason(new Date(2026, 11, 1)) === true);
@@ -42,6 +42,10 @@ check('поздравление в янв: С Новым 2027', ny.callsNyGreeti
 check('CSS вставляется один раз (guard по id)', nySrc.includes("doc.getElementById('ttm-ny-css')"));
 check('снег и гирлянда удаляются перед применением', nySrc.includes("root.querySelectorAll('.ttm-ny-snow').forEach(el => el.remove())") && nySrc.includes("header.querySelectorAll('.ttm-ny-garland').forEach(el => el.remove())"));
 check('оформление не кликабельно (pointer-events:none)', nySrc.includes('pointer-events:none'));
+check('снег падает только transform (композитор, без layout)', nySrc.includes('@keyframes ttm-ny-fall{0%{transform:translate3d(0,-40px,0)') && !nySrc.includes('0%{top:-6%'));
+check('дальность падения --drop задаётся на контейнер', nySrc.includes("snow.style.setProperty('--drop', fixedSnow ? '110vh' : (root.clientHeight + 60) + 'px')"));
+check('мигание гирлянды — только opacity', nySrc.includes('@keyframes ttm-ny-blink{from{opacity:.35;}to{opacity:1;}}'));
+check('в shared нет интервалов/наблюдателей/rAF', !/setInterval|MutationObserver|requestAnimationFrame/.test(nySrc));
 
 // Панель: настройка + применение + синхронизация между вкладками
 check('панель: переключатель cf-ny-decor в настройках', content.includes('id="cf-ny-decor"'));
@@ -63,7 +67,15 @@ check('виджет с надписью удалён из content', !content.inc
 check('никаких интервалов у оформления', !content.includes('setInterval(ttmNyWidgetTick') && !content.includes('nyWidgetCollapsed'));
 
 // Снег поверх всего ТТМ + гирлянда по верхней кромке, лёгкие
-check('снег на весь viewport (fixed)', content.includes('callsNyApply(host, null, true, true)'));
+check('снег на весь viewport (fixed)', content.includes('callsNyApply(host, null, true, true, snowN)'));
+// Интенсивность снега (v2.55.0): ползунок 6–60, жёсткий кап в коде
+check('кап интенсивности: 0→6, 999→60, 18→18, 36→36', ny.callsNySnowCount(0) === 6 && ny.callsNySnowCount(999) === 60 && ny.callsNySnowCount(18) === 18 && ny.callsNySnowCount('36') === 36);
+check('кап: мусор→18 по умолчанию', ny.callsNySnowCount(undefined) === 18 && ny.callsNySnowCount('abc') === 18);
+check('callsNyApply ограничивает count через callsNySnowCount', nySrc.includes('for (let i = 0; i < callsNySnowCount(snowCount); i++)'));
+check('ползунки 6–60 в меню страницы и настройках панели', content.includes('id="ttm-ny-snow-range" min="6" max="60"') && content.includes('id="cf-ny-snow" min="6" max="60"'));
+check('запись nySnowCount тоже через кап', content.includes('chrome.storage.local.set({ nySnowCount: callsNySnowCount(snowRange.value) })'));
+check('интенсивность синхронизируется: панель+страница+окно', content.includes('changes.nySnowCount') && callsJs.includes('changes.nySnowCount) callsNyRender();'));
+check('смена интенсивности не закрывает меню 🎨 (пересобирается только снег)', content.includes('if (host) callsNyApply(host, null, true, true, callsNySnowCount(changes.nySnowCount.newValue));'));
 check('гирлянда сверху удалена (v2.53.0)', !shared.includes('.ttm-ny-wire') && !content.includes('ttmNyGarlandSvg') && !content.includes('ttmNyPageResize'));
 check('неоновая рамка по всем сторонам, не кликается', shared.includes('#ttm-ny-frame{position:fixed;inset:0;pointer-events:none;z-index:71;'));
 check('гусь удалён (v2.54.0)', !content.includes('ttmNyGooseSvg') && !shared.includes('ttm-ny-goose'));
@@ -78,7 +90,7 @@ check('оформление страницы следует флагу nyDecor',
 // Окно: кнопка в шапке, снег fixed, синхронизация
 check('окно: кнопка ny-toggle в шапке', callsHtml.includes('id="ny-toggle"'));
 check('окно: стиль выключенной кнопки', callsHtml.includes('#ny-toggle.off'));
-check('окно: callsNyRender со снегом fixed', callsJs.includes('callsNyApply(document.body, document.querySelector(\'.top-header\'), on, true)'));
+check('окно: callsNyRender со снегом fixed', callsJs.includes('callsNyApply(document.body, document.querySelector(\'.top-header\'), on, true, d.nySnowCount)'));
 check('окно: клик по 🎄 переключает флаг', callsJs.includes("chrome.storage.local.set({ nyDecor: callsNyEnabled(d.nyDecor) ? 'off' : 'on' })"));
 check('окно: перерисовка по storage.onChanged', callsJs.includes('changes.nyDecor) callsNyRender();'));
 

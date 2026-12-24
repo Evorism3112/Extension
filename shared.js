@@ -1534,11 +1534,16 @@ function callsNyDaysText(now) {
   const days = Math.ceil((new Date(y + 1, 0, 1) - now) / 86400000);
   return 'До Нового года осталось ' + days + ' ' + callsNyDaysWord(days);
 }
+// Интенсивность снега: снежинок на слой, жёсткий кап 60 — больше браузеру не даём
+function callsNySnowCount(v) {
+  const n = Math.round(Number(v));
+  return Math.max(6, Math.min(60, Number.isFinite(n) ? n : 18));
+}
 const TTM_NY_CSS = `
 .ttm-ny-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:70;}
 .ttm-ny-snow-fixed{position:fixed;}
-.ttm-ny-snow span{position:absolute;top:-6%;color:#e8f4ff;text-shadow:0 0 6px rgba(150,200,255,.75);animation:ttm-ny-fall linear infinite;}
-@keyframes ttm-ny-fall{0%{top:-6%;transform:translateX(0) rotate(0deg);}25%{transform:translateX(14px) rotate(40deg);}50%{transform:translateX(-10px) rotate(80deg);}75%{transform:translateX(12px) rotate(120deg);}100%{top:104%;transform:translateX(0) rotate(160deg);}}
+.ttm-ny-snow span{position:absolute;top:0;color:#e8f4ff;text-shadow:0 0 6px rgba(150,200,255,.75);animation:ttm-ny-fall linear infinite;will-change:transform;}
+@keyframes ttm-ny-fall{0%{transform:translate3d(0,-40px,0) rotate(0deg);}25%{transform:translate3d(14px,calc(var(--drop,100vh)*0.25 - 40px),0) rotate(40deg);}50%{transform:translate3d(-10px,calc(var(--drop,100vh)*0.5 - 40px),0) rotate(80deg);}75%{transform:translate3d(12px,calc(var(--drop,100vh)*0.75 - 40px),0) rotate(120deg);}100%{transform:translate3d(0,var(--drop,100vh),0) rotate(160deg);}}
 .ttm-ny-garland{position:absolute;left:0;right:0;top:0;height:12px;display:flex;justify-content:space-around;align-items:flex-start;pointer-events:none;border-top:2px solid rgba(140,160,180,.45);z-index:71;}
 .ttm-ny-garland i{width:7px;height:7px;border-radius:50%;margin-top:2px;animation:ttm-ny-blink 1.4s ease-in-out infinite alternate;}
 .ttm-ny-garland i:nth-child(5n+1){background:#ff6b6b;box-shadow:0 0 8px #ff6b6b;}
@@ -1546,7 +1551,7 @@ const TTM_NY_CSS = `
 .ttm-ny-garland i:nth-child(5n+3){background:#6bff8f;box-shadow:0 0 8px #6bff8f;}
 .ttm-ny-garland i:nth-child(5n+4){background:#5b9bff;box-shadow:0 0 8px #5b9bff;}
 .ttm-ny-garland i:nth-child(5n+5){background:#ff5bd0;box-shadow:0 0 8px #ff5bd0;}
-@keyframes ttm-ny-blink{from{opacity:.35;filter:brightness(.7);}to{opacity:1;filter:brightness(1.3);}}
+@keyframes ttm-ny-blink{from{opacity:.35;}to{opacity:1;}}
 #ttm-ny-frame{position:fixed;inset:0;pointer-events:none;z-index:71;border:2px solid #00e5ff;box-shadow:0 0 12px #00e5ff, inset 0 0 12px #00e5ff;}
 #ttm-ny-banner{position:fixed;top:0;left:50%;transform:translate(-50%,0);transition:transform .35s ease;z-index:71;display:flex;flex-direction:column;align-items:center;pointer-events:none;}
 #ttm-ny-banner.up{transform:translate(-50%,calc(-100% + 20px));}
@@ -1558,6 +1563,9 @@ const TTM_NY_CSS = `
 #ttm-ny-color-menu.open{display:flex;}
 #ttm-ny-color-menu button{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;}
 #ttm-ny-color-menu button.sel{border-color:#f1f5f9;}
+#ttm-ny-color-menu .ttm-ny-snow-row{display:flex;align-items:center;gap:6px;width:100%;color:#9aa7b4;font-size:11px;margin-top:2px;}
+#ttm-ny-color-menu .ttm-ny-snow-row input{flex:1;min-width:0;}
+#ttm-ny-color-menu .ttm-ny-snow-row b{color:#dfe6ee;font-size:11px;min-width:18px;text-align:right;}
 `;
 function callsNyStyle(doc) {
   if (doc.getElementById('ttm-ny-css')) return;
@@ -1566,9 +1574,24 @@ function callsNyStyle(doc) {
   st.textContent = TTM_NY_CSS;
   (doc.head || doc.documentElement).appendChild(st);
 }
+// При resize меняем дальность падения снега в контейнерах (редко, с задержкой);
+// слушатель один на документ, а не на каждый слой снега
+function callsNyWatchResize(doc) {
+  if (doc.__ttmNyResizeWatch) return;
+  doc.__ttmNyResizeWatch = true;
+  let t = 0;
+  doc.defaultView.addEventListener('resize', () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      doc.querySelectorAll('.ttm-ny-snow:not(.ttm-ny-snow-fixed)').forEach(s => {
+        s.style.setProperty('--drop', (s.parentElement.clientHeight + 60) + 'px');
+      });
+    }, 300);
+  });
+}
 // Снег поверх root (панель/окно), гирлянда по шапке; on=false снимает оформление.
 // fixedSnow — для окна calls.html, где body скроллится: снег fixed на весь viewport
-function callsNyApply(root, header, on, fixedSnow) {
+function callsNyApply(root, header, on, fixedSnow, snowCount) {
   const doc = root.ownerDocument;
   callsNyStyle(doc);
   root.querySelectorAll('.ttm-ny-snow').forEach(el => el.remove());
@@ -1577,7 +1600,11 @@ function callsNyApply(root, header, on, fixedSnow) {
   const snow = doc.createElement('div');
   snow.className = 'ttm-ny-snow' + (fixedSnow ? ' ttm-ny-snow-fixed' : '');
   snow.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < 18; i++) {
+  // дальность падения — в --drop: для fixed-снега vh (сам подстроится под resize),
+  // для панели/окна — высота контейнера; анимация только transform, без layout
+  snow.style.setProperty('--drop', fixedSnow ? '110vh' : (root.clientHeight + 60) + 'px');
+  callsNyWatchResize(doc);
+  for (let i = 0; i < callsNySnowCount(snowCount); i++) {
     const f = doc.createElement('span');
     f.textContent = ['❄', '❅', '✻'][i % 3];
     f.style.left = (Math.random() * 100).toFixed(1) + '%';
@@ -1603,6 +1630,15 @@ function callsNyApply(root, header, on, fixedSnow) {
 }
 
 const TTM_CHANGELOG = [
+  { v: '2.55.1', date: '24.12.2026', items: [
+    'Панели «Звонки», «Уведомления» и «Настройки» с выезжающего язычка у края открываются только кликом по кнопке (повторный клик — закрыть). Наведение больше не открывает панели и не сворачивает их — случайные открытия, когда ведёшь мышь мимо, убраны. Наведение на язычок по-прежнему выдвигает меню, перетаскивание и 📌 закрепление работают как раньше'
+  ] },
+  { v: '2.55.0', date: '24.12.2026', items: [
+    '❄ Интенсивность снега: ползунок «снежинок на слой» от 6 до 60 (по умолчанию 18) — в меню 🎨 на странице ТТМ и в настройках панели «Звонки»; окно подхватывает само. Максимум 60 зашит в коде как жёсткий кап — больше не поставится, чтобы не грузить браузер. Смена интенсивности пересобирает только снег, меню не закрывается'
+  ] },
+  { v: '2.54.1', date: '24.12.2026', items: [
+    'Оптимизация новогоднего оформления: снег теперь падает чистым transform (композитор браузера, без layout/paint на main-thread), дальность падения подстраивается под контейнер; мигание гирлянды в шапке — только opacity. Интервалов, наблюдателей DOM и опросов страницы у оформления нет вообще; в скрытой вкладке браузер не рисует кадры'
+  ] },
   { v: '2.54.0', date: '24.12.2026', items: [
     '❄ Белая плашка сверху по центру ТТМ: «До Нового года осталось N дней» (с правильным склонением: день/дня/дней; с 1 по 15 янв — «С Новым годом!»). Плашка задвигается вверх за белый язычок ▲ и выезжает обратно по ▼ — состояние запоминается. Дни пересчитываются при возврате во вкладку, без интервалов. Гуся убрали совсем. Неоновая рамка с меню 🎨 и снег остаются'
   ] },

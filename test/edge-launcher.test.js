@@ -1,8 +1,8 @@
 // Регрессия v2.36.0: выезжающий язычок 📞/🔔/⚙ у правого края экрана.
 // После обновления сайта кнопки в тулбаре тикета пропали (селекторы .toolbar-row /
 // .quick-access__button-list не находятся) — язычок должен работать независимо от них:
-// жить в document.body, открывать панели по наведению, сворачивать их, когда мышь ушла
-// (кроме закреплённых 📌), клик — закрепить открытой. Проверка по исходнику.
+// жить в document.body; с v2.55.1 панели открываются ТОЛЬКО кликом по кнопке
+// (повторный клик — закрыть), наведение лишь выдвигает меню. Проверка по исходнику.
 // Запуск: node test/edge-launcher.test.js
 const fs = require('fs');
 const path = require('path');
@@ -32,16 +32,16 @@ check('создание не зависит от селекторов шапки
 check('повторный вызов не плодит дубликаты', ensureBody.includes("if (document.getElementById('ttm-edge-launcher')) return"));
 check('три кнопки: звонки, уведомления, настройки', body.includes("kind: 'calls'") && body.includes("kind: 'notif'") && body.includes("kind: 'settings'"));
 
-// Наведение: открыть с задержкой, свернуть когда мышь ушла
-check('наведение на кнопку открывает панель с задержкой', /edgeHoverTimer = setTimeout\(\(\) => edgeOpenPanel\(kind, true\), \d+\)/.test(ensureBody));
-check('уход мыши с язычка сворачивает панель (edgeScheduleClose)', ensureBody.includes('edgeScheduleClose()'));
-check('панель держится, пока мышь на ней или на язычке', body.includes("panel.matches(':hover')") && body.includes("launcher.matches(':hover')"));
-check('закреплённая 📌 панель не сворачивается сама', body.includes("panel.dataset.pinned === '1'"));
-check('клик по открытой наведением панели закрепляет её, а не закрывает', body.includes('isActive && wasHover ? true : !isActive'));
-check('закрытие панели любым способом снимает отметку наведения (наблюдатель за class)', body.includes("attributeFilter: ['class']"));
+// v2.55.1: панели открываются только кликом; наведение выдвигает меню, но не трогает панели
+check('наведение на язычок только выдвигает меню', ensureBody.includes("launcher.addEventListener('mouseenter', () => launcher.classList.add('expanded'));"));
+check('у кнопок язычка нет открытия по наведению', !ensureBody.includes("btn.addEventListener('mouseenter'"));
+check('клик по кнопке переключает панель', ensureBody.includes('edgeOpenPanel(kind);'));
+check('edgeOpenPanel — простое переключение active', body.includes("edgeSetPanelActive(panel, kind, !panel.classList.contains('active'));"));
+check('уход мыши с язычка сворачивает меню, но не панели', !ensureBody.includes('edgeScheduleClose'));
+check('hover-механизм удалён (таймеры/наблюдатели/отметки)', !body.includes('edgeHoverTimer') && !body.includes('edgeWatchPanel') && !body.includes('edgePanelWatchers') && !body.includes('edgeHover'));
 
 // Владение панелью звонков между вкладками — как у тулбарной кнопки
-const setActive = body.slice(body.indexOf('function edgeSetPanelActive'), body.indexOf('// Панель могла закрыться'));
+const setActive = body.slice(body.indexOf('function edgeSetPanelActive'), body.indexOf('// Панели открываются ТОЛЬКО кликом'));
 check('открытие звонков отмечает владение (callsPanelOwner)', setActive.includes('chrome.storage.local.set({ callsPanelOwner: CALLS_INSTANCE_ID })'));
 check('закрытие звонков снимает владение', setActive.includes("chrome.storage.local.remove('callsPanelOwner')"));
 

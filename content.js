@@ -103,7 +103,7 @@ const FEATURE_ITEMS_META = [
       { key: 'browserNotifications', title: 'Всплывающие уведомления', desc: 'Системные пуш-уведомления браузера поверх окон' },
       { key: 'closeOnOutsideClick', title: 'Закрывать панели кликом мимо', desc: 'Сворачивать открытые панели уведомлений и звонков при клике по странице ТТМ' },
       { key: 'toolbarButtons', title: 'Кнопки 🔔/📞/⭐ в тулбаре ТТМ', desc: 'Показывать колокольчик, звонок, звёздочку и mute в шапке ТТМ (кнопка ⚙️ остаётся)' },
-      { key: 'edgeLauncher', title: 'Выезжающий язычок у края экрана', desc: '📞/🔔/⚙ у края экрана: наведи — выедет, наведи на кнопку — откроется панель, клик — закрепить открытой. Язычок перетаскивается вверх/вниз и к другому краю (двойной клик — сброс). Работает, даже если после обновления сайта кнопок в шапке нет' }
+      { key: 'edgeLauncher', title: 'Выезжающий язычок у края экрана', desc: '📞/🔔/⚙ у края экрана: наведи — выедет, клик по кнопке — откроется панель (повторный клик — закроет); наведение панели не открывает. Язычок перетаскивается вверх/вниз и к другому краю (двойной клик — сброс). Работает, даже если после обновления сайта кнопок в шапке нет' }
     ]
   }
 ];
@@ -208,16 +208,37 @@ function renderFeatureTogglesInto(container) {
   });
   nyCb.addEventListener('change', () => chrome.storage.local.set({ nyDecor: nyCb.checked ? 'on' : 'off' }));
   nySync();
+
+  // Интенсивность снега: ползунок 6–60 снежинок на слой (кап в callsNySnowCount)
+  const snowRow = document.createElement('label');
+  snowRow.className = 'ttm-ff-row';
+  snowRow.innerHTML = `
+    <div class="ttm-ff-info">
+      <div class="ttm-ff-name">❄ Интенсивность снега <span class="ttm-ff-state" id="cf-ny-snow-val"></span></div>
+      <div class="ttm-ff-desc">Снежинок на слой: от 6 до 60. Максимум ограничен, чтобы не грузить браузер</div>
+    </div>
+    <span style="display:flex;align-items:center;"><input type="range" id="cf-ny-snow" min="6" max="60" step="6" style="width:110px;"></span>`;
+  container.querySelector('.ttm-ff-wrap').appendChild(snowRow);
+  const snowRange = snowRow.querySelector('#cf-ny-snow');
+  const snowVal = snowRow.querySelector('#cf-ny-snow-val');
+  const snowSync = () => chrome.storage.local.get({ nySnowCount: 18 }, (d) => {
+    const n = callsNySnowCount(d.nySnowCount);
+    snowRange.value = n;
+    snowVal.textContent = n;
+  });
+  snowRange.addEventListener('input', () => { snowVal.textContent = snowRange.value; });
+  snowRange.addEventListener('change', () => chrome.storage.local.set({ nySnowCount: callsNySnowCount(snowRange.value) }));
+  snowSync();
 }
 
 // Снег/гирлянда/🎄 в панели «Звонки» по флагу nyDecor (сезон по умолчанию)
 function callsApplyNyDecor() {
   const panel = document.getElementById('ttm-calls-panel');
   if (!panel) return;
-  chrome.storage.local.get({ nyDecor: null }, (d) => {
+  chrome.storage.local.get({ nyDecor: null, nySnowCount: 18 }, (d) => {
     const on = callsNyEnabled(d.nyDecor);
     const header = panel.querySelector('.ttm-calls-header');
-    callsNyApply(panel, header, on, false);
+    callsNyApply(panel, header, on, false, d.nySnowCount);
     const icon = panel.querySelector('.ttm-calls-title-icon');
     if (icon) icon.textContent = on ? '🎄' : '📞';
     if (header) header.title = (on ? callsNyGreeting() + ' ' : '') + 'Перетащите за шапку (двойной клик — сбросить позицию)';
@@ -226,6 +247,21 @@ function callsApplyNyDecor() {
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === 'local' && changes.nyDecor) { callsApplyNyDecor(); ttmNyPageDecor(); }
   if (areaName === 'local' && changes.nyNeonColor) ttmNySetColor(changes.nyNeonColor.newValue || '#00e5ff');
+  if (areaName === 'local' && changes.nySnowCount) {
+    callsApplyNyDecor();
+    // пересобираем только снег, не весь оверлей — меню 🎨 не должно закрываться
+    const host = document.getElementById('ttm-ny-page');
+    if (host) callsNyApply(host, null, true, true, callsNySnowCount(changes.nySnowCount.newValue));
+    const r = document.getElementById('cf-ny-snow');
+    const v = document.getElementById('cf-ny-snow-val');
+    const n = callsNySnowCount(changes.nySnowCount.newValue);
+    if (r) r.value = n;
+    if (v) v.textContent = n;
+    const pr = document.getElementById('ttm-ny-snow-range');
+    const pv = document.getElementById('ttm-ny-snow-val');
+    if (pr) pr.value = n;
+    if (pv) pv.textContent = n;
+  }
   if (areaName === 'local' && changes.nyBannerUp) {
     const b = document.getElementById('ttm-ny-banner');
     const h = b && b.querySelector('.ttm-ny-banner-handle');
@@ -264,8 +300,9 @@ function ttmNyPageDecor() {
   const old = document.getElementById('ttm-ny-page');
   if (old) old.remove();
   if (!IS_TOP_FRAME || !isTtmSite()) return;
-  chrome.storage.local.get({ nyDecor: null, nyNeonColor: '#00e5ff', nyBannerUp: false }, (d) => {
+  chrome.storage.local.get({ nyDecor: null, nyNeonColor: '#00e5ff', nyBannerUp: false, nySnowCount: 18 }, (d) => {
     if (!callsNyEnabled(d.nyDecor) || document.getElementById('ttm-ny-page')) return;
+    const snowN = callsNySnowCount(d.nySnowCount);
     const host = document.createElement('div');
     host.id = 'ttm-ny-page';
     host.innerHTML = `
@@ -274,11 +311,17 @@ function ttmNyPageDecor() {
         <div class="ttm-ny-banner-card"><span class="ttm-ny-flake">❄</span><span id="ttm-ny-banner-text">${callsNyDaysText()}</span></div>
         <button type="button" class="ttm-ny-banner-handle" title="Свернуть/развернуть плашку">${d.nyBannerUp ? '▼' : '▲'}</button>
       </div>
-      <button type="button" id="ttm-ny-color-btn" title="Цвет неоновой рамки">🎨</button>
-      <div id="ttm-ny-color-menu">${TTM_NY_NEON.map(c => `<button type="button" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>`;
+      <button type="button" id="ttm-ny-color-btn" title="Цвет неоновой рамки и интенсивность снега">🎨</button>
+      <div id="ttm-ny-color-menu">${TTM_NY_NEON.map(c => `<button type="button" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}
+        <label class="ttm-ny-snow-row">❄<input type="range" id="ttm-ny-snow-range" min="6" max="60" step="6" value="${snowN}" title="Снежинок на слой (6–60)"><b id="ttm-ny-snow-val">${snowN}</b></label>
+      </div>`;
     document.body.appendChild(host);
-    callsNyApply(host, null, true, true);
+    callsNyApply(host, null, true, true, snowN);
     ttmNySetColor(d.nyNeonColor || '#00e5ff');
+    const snowRange = host.querySelector('#ttm-ny-snow-range');
+    const snowVal = host.querySelector('#ttm-ny-snow-val');
+    snowRange.addEventListener('input', () => { snowVal.textContent = snowRange.value; });
+    snowRange.addEventListener('change', () => chrome.storage.local.set({ nySnowCount: callsNySnowCount(snowRange.value) }));
     const banner = host.querySelector('#ttm-ny-banner');
     const handle = host.querySelector('.ttm-ny-banner-handle');
     handle.addEventListener('click', () => {
@@ -4615,18 +4658,15 @@ function ensureToolbarSettingsButton() {
 // Не зависит от вёрстки ТТМ: после обновления сайта кнопки в тулбаре могут пропасть
 // (селекторы .toolbar-row / .quick-access__button-list больше не находятся), а этот
 // язычок живёт прямо в document.body и работает на любой странице ТТМ.
-// Наведение на язычок — выезжает; наведение на кнопку — открывает панель (убрал мышь —
-// панель свернулась); клик по кнопке — закрепить открытой / закрыть как обычная кнопка.
+// Наведение на язычок — выезжает меню; клик по кнопке — открывает панель, повторный
+// клик — закрывает. Наведение на кнопку панель НЕ открывает (просьба оператора:
+// случайные открытия, когда ведёшь мышь мимо).
 
 const EDGE_LAUNCHER_ITEMS = [
   { kind: 'calls', icon: '📞', label: 'Звонки', hint: 'Панель звонков' },
   { kind: 'notif', icon: '🔔', label: 'Уведомления', hint: 'Журнал уведомлений' },
   { kind: 'settings', icon: '⚙️', label: 'Настройки', hint: 'Настройки расширения' }
 ];
-
-let edgeHoverTimer = null;   // задержка перед открытием панели по наведению на кнопку
-let edgeCloseTimer = null;   // задержка перед сворачиванием панели, когда мышь ушла
-let edgeHoverKind = null;    // какая панель сейчас открыта именно наведением
 
 function edgePanelId(kind) {
   return kind === 'calls' ? 'ttm-calls-panel' : kind === 'settings' ? 'ttm-settings-panel' : 'ttm-float-panel';
@@ -4647,76 +4687,12 @@ function edgeSetPanelActive(panel, kind, active) {
   }
 }
 
-// Наблюдатели за панелями (класс active) по виду панели. Если панель удалили и пересоздали,
-// старый observer отключаем — иначе его замыкание держит отсоединённый DOM-узел в памяти
-const edgePanelWatchers = new Map();
-// Панель могла закрыться любым способом (✕, клик мимо, Esc, другая вкладка забрала
-// владение) — снимаем отметку «открыта наведением», чтобы она потом не свернулась сама
-function edgeWatchPanel(panel, kind) {
-  const prev = edgePanelWatchers.get(kind);
-  if (prev && prev.panel !== panel) {
-    prev.mo.disconnect();
-    edgePanelWatchers.delete(kind);
-  }
-  if (panel.dataset.edgeWatched) return;
-  panel.dataset.edgeWatched = '1';
-  panel.addEventListener('mouseenter', () => clearTimeout(edgeCloseTimer));
-  panel.addEventListener('mouseleave', () => edgeScheduleClose());
-  const mo = new MutationObserver(() => {
-    if (!panel.isConnected) {
-      mo.disconnect();
-      if (edgePanelWatchers.get(kind) && edgePanelWatchers.get(kind).mo === mo) edgePanelWatchers.delete(kind);
-      return;
-    }
-    if (!panel.classList.contains('active')) {
-      delete panel.dataset.edgeHover;
-      if (edgeHoverKind === kind) edgeHoverKind = null;
-    }
-  });
-  mo.observe(panel, { attributes: true, attributeFilter: ['class'] });
-  edgePanelWatchers.set(kind, { panel, mo });
-}
-
-function edgeScheduleClose() {
-  clearTimeout(edgeCloseTimer);
-  edgeCloseTimer = setTimeout(() => {
-    if (!edgeHoverKind) return;
-    const panel = document.getElementById(edgePanelId(edgeHoverKind));
-    const launcher = document.getElementById('ttm-edge-launcher');
-    if (!panel || !panel.classList.contains('active') || panel.dataset.pinned === '1') return;
-    if (panel.matches(':hover') || (launcher && launcher.matches(':hover'))) return;
-    edgeSetPanelActive(panel, edgeHoverKind, false);
-    delete panel.dataset.edgeHover;
-    edgeHoverKind = null;
-  }, 450);
-}
-
-function edgeOpenPanel(kind, viaHover) {
+// Панели открываются ТОЛЬКО кликом по кнопке (повторный клик — закрыть);
+// наведение лишь выдвигает язычок, но панели не открывает и не сворачивает
+function edgeOpenPanel(kind) {
   const panel = edgeGetPanel(kind);
   if (!panel) return;
-  if (viaHover) {
-    if (panel.classList.contains('active')) return; // уже открыта — не трогаем
-    // одновременно «наведением» открыта только одна панель — предыдущую сворачиваем
-    EDGE_LAUNCHER_ITEMS.forEach(it => {
-      if (it.kind === kind) return;
-      const p = document.getElementById(edgePanelId(it.kind));
-      if (p && p.dataset.edgeHover === '1' && p.dataset.pinned !== '1') {
-        edgeSetPanelActive(p, it.kind, false);
-        delete p.dataset.edgeHover;
-      }
-    });
-    edgeSetPanelActive(panel, kind, true);
-    panel.dataset.edgeHover = '1';
-    edgeHoverKind = kind;
-    edgeWatchPanel(panel, kind);
-  } else {
-    const isActive = panel.classList.contains('active');
-    const wasHover = panel.dataset.edgeHover === '1';
-    delete panel.dataset.edgeHover;
-    if (edgeHoverKind === kind) edgeHoverKind = null;
-    // клик по открытой наведением панели — закрепить её, а не закрыть
-    edgeSetPanelActive(panel, kind, isActive && wasHover ? true : !isActive);
-  }
+  edgeSetPanelActive(panel, kind, !panel.classList.contains('active'));
 }
 
 function ensureEdgeLauncher() {
@@ -4785,12 +4761,12 @@ function ensureEdgeLauncher() {
   launcher.innerHTML = `
     <div class="ttm-edge-body">
       ${EDGE_LAUNCHER_ITEMS.map(it => `
-        <button type="button" class="ttm-edge-btn ttm-open-trigger" data-edge-kind="${it.kind}" title="${it.hint}: наведи — откроется, клик — закрепить открытой">
+        <button type="button" class="ttm-edge-btn ttm-open-trigger" data-edge-kind="${it.kind}" title="${it.hint}: клик — открыть/закрыть">
           <span class="ttm-edge-icon">${it.icon}${it.kind === 'notif' ? '<span class="ttm-edge-badge" id="ttm-edge-bell-badge">0</span>' : ''}</span>
           <span class="ttm-edge-label">${it.label}</span>
         </button>`).join('')}
     </div>
-    <div class="ttm-edge-tab" title="Мониторинг ТТМ — наведи, чтобы открыть; перетащи вверх/вниз или к другому краю (двойной клик — в центр правого края)">
+    <div class="ttm-edge-tab" title="Мониторинг ТТМ — наведи: выедет меню, клик по кнопке откроет панель; перетащи вверх/вниз или к другому краю (двойной клик — в центр правого края)">
       <span class="ttm-edge-grip">⋮</span>
     </div>`;
   document.body.appendChild(launcher);
@@ -4849,28 +4825,18 @@ function ensureEdgeLauncher() {
     }
   });
 
-  launcher.addEventListener('mouseenter', () => {
-    clearTimeout(edgeCloseTimer);
-    launcher.classList.add('expanded');
-  });
+  launcher.addEventListener('mouseenter', () => launcher.classList.add('expanded'));
   launcher.addEventListener('mouseleave', () => {
     if (edgeDragging) return; // во время перетаскивания не сворачиваем
     launcher.classList.remove('expanded');
-    edgeScheduleClose();
   });
 
   launcher.querySelectorAll('.ttm-edge-btn').forEach(btn => {
     const kind = btn.dataset.edgeKind;
-    btn.addEventListener('mouseenter', () => {
-      clearTimeout(edgeHoverTimer);
-      edgeHoverTimer = setTimeout(() => edgeOpenPanel(kind, true), 350);
-    });
-    btn.addEventListener('mouseleave', () => clearTimeout(edgeHoverTimer));
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
-      clearTimeout(edgeHoverTimer);
-      edgeOpenPanel(kind, false);
+      edgeOpenPanel(kind);
     });
   });
 

@@ -27,6 +27,9 @@
   #ttm-ny-color-menu.open{display:flex;}
   #ttm-ny-color-menu button{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;}
   #ttm-ny-color-menu button.sel{border-color:#f1f5f9;}
+  #ttm-ny-color-menu .ttm-ny-snow-row{display:flex;align-items:center;gap:6px;width:100%;color:#9aa7b4;font-size:11px;margin-top:2px;}
+  #ttm-ny-color-menu .ttm-ny-snow-row input{flex:1;min-width:0;}
+  #ttm-ny-color-menu .ttm-ny-snow-row b{color:#dfe6ee;font-size:11px;min-width:18px;text-align:right;}
 </style>
 <div class="note">
   <h1>🎄 Новогоднее оформление — превью</h1>
@@ -74,11 +77,15 @@ function callsNyGreeting(d) {
   d = d || new Date();
   return d.getMonth() === 11 ? 'С наступающим ' + (d.getFullYear() + 1) + ' годом!' : 'С Новым ' + d.getFullYear() + ' годом!';
 }
+function callsNySnowCount(v) {
+  const n = Math.round(Number(v));
+  return Math.max(6, Math.min(60, Number.isFinite(n) ? n : 18));
+}
 const TTM_NY_CSS = `
 .ttm-ny-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:70;}
 .ttm-ny-snow-fixed{position:fixed;}
-.ttm-ny-snow span{position:absolute;top:-6%;color:#e8f4ff;text-shadow:0 0 6px rgba(150,200,255,.75);animation:ttm-ny-fall linear infinite;}
-@keyframes ttm-ny-fall{0%{top:-6%;transform:translateX(0) rotate(0deg);}25%{transform:translateX(14px) rotate(40deg);}50%{transform:translateX(-10px) rotate(80deg);}75%{transform:translateX(12px) rotate(120deg);}100%{top:104%;transform:translateX(0) rotate(160deg);}}
+.ttm-ny-snow span{position:absolute;top:0;color:#e8f4ff;text-shadow:0 0 6px rgba(150,200,255,.75);animation:ttm-ny-fall linear infinite;will-change:transform;}
+@keyframes ttm-ny-fall{0%{transform:translate3d(0,-40px,0) rotate(0deg);}25%{transform:translate3d(14px,calc(var(--drop,100vh)*0.25 - 40px),0) rotate(40deg);}50%{transform:translate3d(-10px,calc(var(--drop,100vh)*0.5 - 40px),0) rotate(80deg);}75%{transform:translate3d(12px,calc(var(--drop,100vh)*0.75 - 40px),0) rotate(120deg);}100%{transform:translate3d(0,var(--drop,100vh),0) rotate(160deg);}}
 .ttm-ny-garland{position:absolute;left:0;right:0;top:0;height:12px;display:flex;justify-content:space-around;align-items:flex-start;pointer-events:none;border-top:2px solid rgba(140,160,180,.45);z-index:71;}
 .ttm-ny-garland i{width:7px;height:7px;border-radius:50%;margin-top:2px;animation:ttm-ny-blink 1.4s ease-in-out infinite alternate;}
 .ttm-ny-garland i:nth-child(5n+1){background:#ff6b6b;box-shadow:0 0 8px #ff6b6b;}
@@ -86,7 +93,7 @@ const TTM_NY_CSS = `
 .ttm-ny-garland i:nth-child(5n+3){background:#6bff8f;box-shadow:0 0 8px #6bff8f;}
 .ttm-ny-garland i:nth-child(5n+4){background:#5b9bff;box-shadow:0 0 8px #5b9bff;}
 .ttm-ny-garland i:nth-child(5n+5){background:#ff5bd0;box-shadow:0 0 8px #ff5bd0;}
-@keyframes ttm-ny-blink{from{opacity:.35;filter:brightness(.7);}to{opacity:1;filter:brightness(1.3);}}
+@keyframes ttm-ny-blink{from{opacity:.35;}to{opacity:1;}}
 `;
 function callsNyStyle(doc) {
   if (doc.getElementById('ttm-ny-css')) return;
@@ -95,7 +102,7 @@ function callsNyStyle(doc) {
   st.textContent = TTM_NY_CSS;
   (doc.head || doc.documentElement).appendChild(st);
 }
-function callsNyApply(root, header, on, fixedSnow) {
+function callsNyApply(root, header, on, fixedSnow, snowCount) {
   const doc = root.ownerDocument;
   callsNyStyle(doc);
   root.querySelectorAll('.ttm-ny-snow').forEach(el => el.remove());
@@ -104,7 +111,8 @@ function callsNyApply(root, header, on, fixedSnow) {
   const snow = doc.createElement('div');
   snow.className = 'ttm-ny-snow' + (fixedSnow ? ' ttm-ny-snow-fixed' : '');
   snow.setAttribute('aria-hidden', 'true');
-  for (let i = 0; i < 18; i++) {
+  snow.style.setProperty('--drop', fixedSnow ? '110vh' : (root.clientHeight + 60) + 'px');
+  for (let i = 0; i < callsNySnowCount(snowCount); i++) {
     const f = doc.createElement('span');
     f.textContent = ['❄', '❅', String.fromCharCode(10043)][i % 3];
     f.style.left = (Math.random() * 100).toFixed(1) + '%';
@@ -163,9 +171,15 @@ pageHost.innerHTML = `
     <button type="button" class="ttm-ny-banner-handle" title="Свернуть/развернуть плашку">▲</button>
   </div>
   <button type="button" id="ttm-ny-color-btn" title="Цвет неоновой рамки">🎨</button>
-  <div id="ttm-ny-color-menu">${TTM_NY_NEON.map(c => `<button type="button" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>`;
+  <div id="ttm-ny-color-menu">${TTM_NY_NEON.map(c => `<button type="button" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}
+    <label class="ttm-ny-snow-row">❄<input type="range" id="ttm-ny-snow-range" min="6" max="60" step="6" value="18" title="Снежинок на слой (6–60)"><b id="ttm-ny-snow-val">18</b></label>
+  </div>`;
 document.body.appendChild(pageHost);
-callsNyApply(pageHost, null, true, true);
+callsNyApply(pageHost, null, true, true, 18);
+const snowRange = pageHost.querySelector('#ttm-ny-snow-range');
+const snowVal = pageHost.querySelector('#ttm-ny-snow-val');
+snowRange.addEventListener('input', () => { snowVal.textContent = snowRange.value; });
+snowRange.addEventListener('change', () => callsNyApply(pageHost, null, true, true, callsNySnowCount(snowRange.value)));
 function ttmNySetColor(hex) {
   const f = document.getElementById('ttm-ny-frame');
   if (f) { f.style.borderColor = hex; f.style.boxShadow = '0 0 12px ' + hex + ', inset 0 0 12px ' + hex; }
