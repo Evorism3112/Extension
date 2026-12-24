@@ -185,7 +185,107 @@ function renderFeatureTogglesInto(container) {
       saveFeatureFlag(cb.getAttribute('data-ff-key'), cb.checked);
     });
   });
+
+  // Новогоднее оформление — отдельный флаг nyDecor ('on'/'off'), не булев featureFlags:
+  // без флага действует сезон (1 дек — 15 янв), флаг перебивает сезон в обе стороны
+  const nyRow = document.createElement('label');
+  nyRow.className = 'ttm-ff-row';
+  nyRow.innerHTML = `
+    <div class="ttm-ff-info">
+      <div class="ttm-ff-name">🎄 Новогоднее оформление <span class="ttm-ff-state" id="cf-ny-state"></span></div>
+      <div class="ttm-ff-desc">Снег и гирлянда в панели и окне «Звонки», 🎄 в шапке. По умолчанию — с 1 дек по 15 янв; переключатель перебивает сезон</div>
+    </div>
+    <span class="ttm-ff-switch"><input type="checkbox" id="cf-ny-decor"><span class="ttm-ff-slider"></span></span>`;
+  container.querySelector('.ttm-ff-wrap').appendChild(nyRow);
+  const nyCb = nyRow.querySelector('#cf-ny-decor');
+  const nySync = () => chrome.storage.local.get({ nyDecor: null }, (d) => {
+    const on = callsNyEnabled(d.nyDecor);
+    nyCb.checked = on;
+    const st = nyRow.querySelector('#cf-ny-state');
+    st.textContent = on ? 'ВКЛ' : 'ВЫКЛ';
+    st.classList.toggle('is-off', !on);
+    callsApplyNyDecor();
+  });
+  nyCb.addEventListener('change', () => chrome.storage.local.set({ nyDecor: nyCb.checked ? 'on' : 'off' }));
+  nySync();
 }
+
+// Снег/гирлянда/🎄 в панели «Звонки» по флагу nyDecor (сезон по умолчанию)
+function callsApplyNyDecor() {
+  const panel = document.getElementById('ttm-calls-panel');
+  if (!panel) return;
+  chrome.storage.local.get({ nyDecor: null }, (d) => {
+    const on = callsNyEnabled(d.nyDecor);
+    const header = panel.querySelector('.ttm-calls-header');
+    callsNyApply(panel, header, on, false);
+    const icon = panel.querySelector('.ttm-calls-title-icon');
+    if (icon) icon.textContent = on ? '🎄' : '📞';
+    if (header) header.title = (on ? callsNyGreeting() + ' ' : '') + 'Перетащите за шапку (двойной клик — сбросить позицию)';
+  });
+}
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName === 'local' && changes.nyDecor) { callsApplyNyDecor(); ttmNyWidgetRender(); }
+});
+
+// ============ Виджет «До Нового года осталось» поверх ТТМ (лёгкий) ============
+// Провод с лампочками — статичный SVG, мигание — только opacity; тик раз в секунду,
+// и только когда вкладка видна и карточка развёрнута; скрытая вкладка не тикает
+let ttmNyWidgetTimer = 0;
+function ttmNyWidgetTick() {
+  const w = document.getElementById('ttm-ny-widget');
+  if (!w || document.hidden || w.classList.contains('collapsed')) return;
+  const p = callsNyCountdown();
+  if (p.mode === 'greet') { ttmNyWidgetRender(); return; }
+  const set = (id, v) => {
+    const el = document.getElementById(id);
+    const t = String(v).padStart(2, '0');
+    if (el && el.textContent !== t) el.textContent = t;
+  };
+  set('ny-w-d', p.d); set('ny-w-h', p.h); set('ny-w-m', p.m); set('ny-w-s', p.s);
+}
+function ttmNyWidgetRender() {
+  const old = document.getElementById('ttm-ny-widget');
+  if (old) old.remove();
+  if (ttmNyWidgetTimer) { clearInterval(ttmNyWidgetTimer); ttmNyWidgetTimer = 0; }
+  if (!IS_TOP_FRAME || !isTtmSite()) return;
+  chrome.storage.local.get({ nyDecor: null, nyWidgetCollapsed: false }, (d) => {
+    if (!callsNyEnabled(d.nyDecor) || document.getElementById('ttm-ny-widget')) return;
+    const p = callsNyCountdown();
+    const pts = [[30, 26], [75, 42], [120, 50], [165, 52], [210, 44], [255, 34], [300, 22], [345, 20], [390, 30], [435, 36], [480, 32], [525, 20]];
+    const cols = ['#5b9bff', '#ffd75b', '#ff6b6b', '#6bff8f', '#ff5bd0'];
+    const bulbs = pts.map((pt, i) => `<g class="ttm-ny-bulb" style="animation-delay:${(i * 0.35).toFixed(2)}s"><line x1="${pt[0]}" y1="${pt[1]}" x2="${pt[0]}" y2="${pt[1] + 7}" stroke="#3a4450" stroke-width="2"/><rect x="${pt[0] - 3}" y="${pt[1] + 6}" width="6" height="4" rx="1" fill="#8a94a2"/><ellipse cx="${pt[0]}" cy="${pt[1] + 16}" rx="5.5" ry="8" fill="${cols[i % 5]}"/><ellipse cx="${pt[0]}" cy="${pt[1] + 16}" rx="9" ry="12" fill="${cols[i % 5]}" opacity=".28"/></g>`).join('');
+    const w = document.createElement('div');
+    w.id = 'ttm-ny-widget';
+    if (d.nyWidgetCollapsed) w.classList.add('collapsed');
+    w.innerHTML = `
+      <svg class="ttm-ny-wire" viewBox="0 0 560 64" aria-hidden="true"><path d="M0,6 C90,52 190,58 280,30 C340,12 420,44 560,8" fill="none" stroke="#3a4450" stroke-width="2"/>${bulbs}</svg>
+      <div class="ttm-ny-card">
+        <div class="ttm-ny-head"><span class="ttm-ny-flake">❄</span><span>${p.mode === 'greet' ? 'С НОВЫМ ' + p.year + ' ГОДОМ!' : 'ДО НОВОГО ГОДА ОСТАЛОСЬ:'}</span><button type="button" class="ttm-ny-collapse" title="Свернуть/развернуть отсчёт">${d.nyWidgetCollapsed ? '+' : '—'}</button></div>
+        ${p.mode === 'greet' ? '<div class="ttm-ny-greet">🎉  ✨</div>' : `
+        <div class="ttm-ny-count">
+          <div><b id="ny-w-d">00</b><i>ДНЕЙ</i></div>
+          <div><b id="ny-w-h">00</b><i>ЧАСОВ</i></div>
+          <div><b id="ny-w-m">00</b><i>МИНУТ</i></div>
+          <div><b id="ny-w-s">00</b><i>СЕКУНД</i></div>
+        </div>`}
+      </div>`;
+    document.body.appendChild(w);
+    callsNyStyle(document);
+    w.querySelector('.ttm-ny-collapse').addEventListener('click', (e) => {
+      const btn = e.currentTarget;
+      const collapsed = !w.classList.contains('collapsed');
+      w.classList.toggle('collapsed', collapsed);
+      btn.textContent = collapsed ? '+' : '—';
+      chrome.storage.local.set({ nyWidgetCollapsed: collapsed });
+      if (!collapsed) ttmNyWidgetTick();
+    });
+    if (p.mode === 'count') {
+      ttmNyWidgetTick();
+      ttmNyWidgetTimer = setInterval(ttmNyWidgetTick, 1000);
+    }
+  });
+}
+ttmNyWidgetRender();
 
 if (isTtmSite()) {
   try {
@@ -1680,6 +1780,7 @@ function createCallsPanel() {
     </div>
   `;
   document.body.appendChild(panel);
+  callsApplyNyDecor();
   setupPanelDragAndPin(panel, panel.querySelector('.ttm-calls-header'), document.getElementById('cf-pin-calls'), 'calls', document.getElementById('cf-dock-calls'));
 
   // Сворачивание/разворачивание живого предпросмотра комментария (запоминаем в localStorage)

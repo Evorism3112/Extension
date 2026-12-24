@@ -795,4 +795,28 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       setFormValues(changes.callDraft.newValue || {});
     }
   }
+
+  if (areaName === 'local' && changes.nyDecor) callsNyRender();
 });
+
+// Новогоднее оформление окна: снег fixed на весь viewport, гирлянда по шапке, 🎄 в бейдже
+function callsNyRender() {
+  chrome.storage.local.get({ nyDecor: null }, (d) => {
+    const on = callsNyEnabled(d.nyDecor);
+    callsNyApply(document.body, document.querySelector('.top-header'), on, true);
+    const badge = document.querySelector('.title-badge');
+    if (badge) badge.textContent = on ? '🎄' : '📞';
+    const btn = document.getElementById('ny-toggle');
+    if (btn) {
+      btn.classList.toggle('off', !on);
+      btn.title = on ? callsNyGreeting() + ' Клик — выключить оформление' : 'Включить новогоднее оформление (снег и гирлянда)';
+    }
+    document.title = (on ? '🎄 ' : '') + 'Звонки — Мониторинг ТТМ';
+  });
+}
+document.getElementById('ny-toggle').addEventListener('click', () => {
+  chrome.storage.local.get({ nyDecor: null }, (d) => {
+    chrome.storage.local.set({ nyDecor: callsNyEnabled(d.nyDecor) ? 'off' : 'on' });
+  });
+});
+callsNyRender();

@@ -41,6 +41,7 @@
     gap: 12px;
     margin-bottom: 18px;
   }
+  #ny-toggle.off { filter: grayscale(1); opacity: .55; }
   h1 {
     font-size: 20px;
     font-weight: 800;
@@ -381,6 +382,7 @@
   <div class="top-header">
     <h1><span class="title-badge">📞</span> Звонки · Мониторинг ТТМ</h1>
     <span style="display:flex;align-items:center;gap:10px;">
+      <button type="button" id="ny-toggle" title="Новогоднее оформление">🎄</button>
       <button type="button" id="wz-toggle" title="Показать по шагам: 1 Кто звонит → 2 Проблема → 3 Контакты → 4 Подтверждение">Шаги</button>
       <span class="tpl-pill" id="tpl-pill">🌐 Шаблон: Интернет</span>
     </span>

@@ -1504,7 +1504,111 @@ function callsNormalizeAddressForSearch(addr) {
   return [city, street, house].filter(Boolean).join(' ');
 }
 
+// ============ Новогоднее оформление: снег и гирлянда в панели и окне ============
+// По умолчанию — в сезон (1 дек — 15 янв); флаг nyDecor ('on'/'off') перебивает сезон
+function callsNySeason(d) {
+  d = d || new Date();
+  const m = d.getMonth();
+  return m === 11 || (m === 0 && d.getDate() <= 15);
+}
+function callsNyEnabled(flag, d) {
+  if (flag === 'on') return true;
+  if (flag === 'off') return false;
+  return callsNySeason(d);
+}
+function callsNyGreeting(d) {
+  d = d || new Date();
+  return d.getMonth() === 11 ? 'С наступающим ' + (d.getFullYear() + 1) + ' годом!' : 'С Новым ' + d.getFullYear() + ' годом!';
+}
+// Отсчёт до НГ: до 1 янв — {mode:'count', d/h/m/s}, 1–15 янв — {mode:'greet', year}
+function callsNyCountdown(now) {
+  now = now || new Date();
+  const y = now.getFullYear();
+  if (now.getMonth() === 0 && now.getDate() <= 15) return { mode: 'greet', year: y };
+  let ms = new Date(y + 1, 0, 1) - now;
+  const d = Math.floor(ms / 86400000); ms -= d * 86400000;
+  const h = Math.floor(ms / 3600000); ms -= h * 3600000;
+  const m = Math.floor(ms / 60000); ms -= m * 60000;
+  const s = Math.floor(ms / 1000);
+  return { mode: 'count', year: y + 1, d, h, m, s };
+}
+const TTM_NY_CSS = `
+.ttm-ny-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:70;}
+.ttm-ny-snow-fixed{position:fixed;}
+.ttm-ny-snow span{position:absolute;top:-6%;color:#e8f4ff;text-shadow:0 0 6px rgba(150,200,255,.75);animation:ttm-ny-fall linear infinite;}
+@keyframes ttm-ny-fall{0%{top:-6%;transform:translateX(0) rotate(0deg);}25%{transform:translateX(14px) rotate(40deg);}50%{transform:translateX(-10px) rotate(80deg);}75%{transform:translateX(12px) rotate(120deg);}100%{top:104%;transform:translateX(0) rotate(160deg);}}
+.ttm-ny-garland{position:absolute;left:0;right:0;top:0;height:12px;display:flex;justify-content:space-around;align-items:flex-start;pointer-events:none;border-top:2px solid rgba(140,160,180,.45);z-index:71;}
+.ttm-ny-garland i{width:7px;height:7px;border-radius:50%;margin-top:2px;animation:ttm-ny-blink 1.4s ease-in-out infinite alternate;}
+.ttm-ny-garland i:nth-child(5n+1){background:#ff6b6b;box-shadow:0 0 8px #ff6b6b;}
+.ttm-ny-garland i:nth-child(5n+2){background:#ffd75b;box-shadow:0 0 8px #ffd75b;}
+.ttm-ny-garland i:nth-child(5n+3){background:#6bff8f;box-shadow:0 0 8px #6bff8f;}
+.ttm-ny-garland i:nth-child(5n+4){background:#5b9bff;box-shadow:0 0 8px #5b9bff;}
+.ttm-ny-garland i:nth-child(5n+5){background:#ff5bd0;box-shadow:0 0 8px #ff5bd0;}
+@keyframes ttm-ny-blink{from{opacity:.35;filter:brightness(.7);}to{opacity:1;filter:brightness(1.3);}}
+#ttm-ny-widget{position:fixed;top:70px;right:16px;width:560px;max-width:calc(100vw - 32px);z-index:999990;font-family:'Inter','Segoe UI',Roboto,system-ui,sans-serif;pointer-events:none;}
+#ttm-ny-widget .ttm-ny-wire{display:block;width:100%;height:64px;}
+#ttm-ny-widget .ttm-ny-bulb{animation:ttm-ny-bulbblink 2.4s ease-in-out infinite alternate;}
+@keyframes ttm-ny-bulbblink{from{opacity:.45;}to{opacity:1;}}
+#ttm-ny-widget .ttm-ny-card{pointer-events:auto;background:#151a21;border:1px solid #262e39;border-radius:12px;padding:14px 18px 12px;box-shadow:0 10px 30px rgba(0,0,0,.45);margin-top:-6px;}
+#ttm-ny-widget .ttm-ny-head{display:flex;align-items:center;gap:10px;color:#f1f5f9;font-weight:800;font-size:15px;letter-spacing:.06em;}
+#ttm-ny-widget .ttm-ny-flake{color:#7ec3e6;font-size:20px;}
+#ttm-ny-widget .ttm-ny-collapse{margin-left:auto;background:none;border:1px solid #333d49;color:#9aa7b4;border-radius:6px;width:22px;height:22px;line-height:1;cursor:pointer;font-size:13px;}
+#ttm-ny-widget .ttm-ny-count{display:flex;gap:34px;margin-top:10px;padding-left:30px;}
+#ttm-ny-widget .ttm-ny-count b{display:block;color:#7ec3e6;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;}
+#ttm-ny-widget .ttm-ny-count i{display:block;font-style:normal;color:#8fa0b3;font-size:10px;letter-spacing:.12em;margin-top:2px;}
+#ttm-ny-widget.collapsed .ttm-ny-count,#ttm-ny-widget.collapsed .ttm-ny-greet{display:none;}
+#ttm-ny-widget .ttm-ny-greet{color:#7ec3e6;font-size:20px;font-weight:800;margin-top:8px;padding-left:30px;}
+`;
+function callsNyStyle(doc) {
+  if (doc.getElementById('ttm-ny-css')) return;
+  const st = doc.createElement('style');
+  st.id = 'ttm-ny-css';
+  st.textContent = TTM_NY_CSS;
+  (doc.head || doc.documentElement).appendChild(st);
+}
+// Снег поверх root (панель/окно), гирлянда по шапке; on=false снимает оформление.
+// fixedSnow — для окна calls.html, где body скроллится: снег fixed на весь viewport
+function callsNyApply(root, header, on, fixedSnow) {
+  const doc = root.ownerDocument;
+  callsNyStyle(doc);
+  root.querySelectorAll('.ttm-ny-snow').forEach(el => el.remove());
+  if (header) header.querySelectorAll('.ttm-ny-garland').forEach(el => el.remove());
+  if (!on) return;
+  const snow = doc.createElement('div');
+  snow.className = 'ttm-ny-snow' + (fixedSnow ? ' ttm-ny-snow-fixed' : '');
+  snow.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 18; i++) {
+    const f = doc.createElement('span');
+    f.textContent = ['❄', '❅', '✻'][i % 3];
+    f.style.left = (Math.random() * 100).toFixed(1) + '%';
+    f.style.fontSize = Math.round(8 + Math.random() * 8) + 'px';
+    f.style.animationDuration = (7 + Math.random() * 8).toFixed(1) + 's';
+    f.style.animationDelay = (-Math.random() * 15).toFixed(1) + 's';
+    f.style.opacity = (0.35 + Math.random() * 0.5).toFixed(2);
+    snow.appendChild(f);
+  }
+  root.appendChild(snow);
+  if (header) {
+    if (!header.style.position) header.style.position = 'relative';
+    const g = doc.createElement('div');
+    g.className = 'ttm-ny-garland';
+    g.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 16; i++) {
+      const b = doc.createElement('i');
+      b.style.animationDelay = (i * 0.18).toFixed(2) + 's';
+      g.appendChild(b);
+    }
+    header.appendChild(g);
+  }
+}
+
 const TTM_CHANGELOG = [
+  { v: '2.51.0', date: '24.12.2026', items: [
+    '🎇 Виджет «ДО НОВОГО ГОДА ОСТАЛОСЬ» поверх ТТМ: гирлянда с проволом и мигающими лампочками + отсчёт дней/часов/минут/секунд до 1 января. Лёгкий: провод и лампочки — статичный SVG, мигание — только opacity, цифры обновляются раз в секунду и только когда вкладка видна и карточка развёрнута. Кнопка «—» сворачивает отсчёт (запоминается), с 1 по 15 янв вместо отсчёта — «С НОВЫМ ГОДОМ!». Живёт по тому же флагу 🎄, что и снег с гирляндой в «Звонках»'
+  ] },
+  { v: '2.50.0', date: '24.12.2026', items: [
+    '🎄 Новогоднее настроение: снег над панелью и окном «Звонки», гирлянда из 15 мигающих огоньков по шапке, 🎄 и поздравление в заголовке. По умолчанию включено в сезон (1 дек — 15 янв); переключатель «🎄 Новогоднее оформление» в настройках панели и кнопка 🎄 в шапке окна перебивают сезон в обе стороны. Оформление не кликабельно и не мешает работе'
+  ] },
   { v: '2.49.1', date: '24.12.2026', items: [
     'Нормализация адреса для «Услуги по адресу» понимает любой порядок частей: «дом улица город», «г. Город, ул. Улица, д. Дом», «ул. Улица, дом, город» — всегда собирает «город улица дом». Лишнее убирается: регион/область/район, тип улицы (шоссе/ул./пр-т…), корпус/строение (87к1 → 87), квартира, слова «г./город/д./дом», ё → е. Формат дополнительно проверяется при вводе в поиск ТТМ — адрес из звонка не попадает в поиск «как есть»'
   ] },

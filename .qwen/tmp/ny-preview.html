@@ -1,0 +1,192 @@
+<style>
+  body{margin:0;background:#eef1f4;font:14px/1.45 system-ui,sans-serif;color:#222;padding:24px;display:flex;gap:24px;flex-wrap:wrap;justify-content:center;align-items:flex-start;}
+  .note{max-width:470px;background:#fff;border-radius:12px;padding:16px 18px;box-shadow:0 4px 16px rgba(0,0,0,.08);}
+  .note h1{font-size:18px;margin:0 0 8px;}
+  .note ul{margin:8px 0 0;padding-left:18px;}
+  .note li{margin:4px 0;}
+  .panel{position:relative;width:470px;max-width:100%;background:#171b21;color:#dfe6ee;border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.35);overflow:hidden;}
+  .panel .head{padding:16px 16px 10px;background:#1d232b;border-bottom:1px solid #2a323d;}
+  .head h2{margin:0;font-size:16px;}
+  .head .sub{color:#8fa0b3;font-size:12px;margin-top:2px;}
+  .pbody{padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px;}
+  .pbody label{font-size:12px;color:#9aa7b4;}
+  .pbody textarea,.pbody input{background:#12161b;border:1px solid #333d49;color:#dfe6ee;border-radius:8px;padding:8px;width:100%;box-sizing:border-box;font:inherit;}
+  .row{display:flex;gap:8px;}
+  .btn{background:#232a33;border:1px solid #3a4450;color:#dfe6ee;border-radius:8px;padding:8px 10px;white-space:nowrap;}
+  .hint{color:#7cbf95;font-size:12px;}
+  .toggle{display:flex;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid #2a323d;background:#1d232b;font-size:13px;}
+  .toggle input{width:auto;}
+  #ttm-ny-widget{position:static;margin:0 auto 18px;width:560px;max-width:100%;font-family:'Inter','Segoe UI',Roboto,system-ui,sans-serif;pointer-events:none;}
+  #ttm-ny-widget .ttm-ny-wire{display:block;width:100%;height:64px;}
+  #ttm-ny-widget .ttm-ny-bulb{animation:ttm-ny-bulbblink 2.4s ease-in-out infinite alternate;}
+  @keyframes ttm-ny-bulbblink{from{opacity:.45;}to{opacity:1;}}
+  #ttm-ny-widget .ttm-ny-card{pointer-events:auto;background:#151a21;border:1px solid #262e39;border-radius:12px;padding:14px 18px 12px;box-shadow:0 10px 30px rgba(0,0,0,.45);margin-top:-6px;}
+  #ttm-ny-widget .ttm-ny-head{display:flex;align-items:center;gap:10px;color:#f1f5f9;font-weight:800;font-size:15px;letter-spacing:.06em;}
+  #ttm-ny-widget .ttm-ny-flake{color:#7ec3e6;font-size:20px;}
+  #ttm-ny-widget .ttm-ny-collapse{margin-left:auto;background:none;border:1px solid #333d49;color:#9aa7b4;border-radius:6px;width:22px;height:22px;line-height:1;cursor:pointer;font-size:13px;}
+  #ttm-ny-widget .ttm-ny-count{display:flex;gap:34px;margin-top:10px;padding-left:30px;}
+  #ttm-ny-widget .ttm-ny-count b{display:block;color:#7ec3e6;font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.02em;}
+  #ttm-ny-widget .ttm-ny-count i{display:block;font-style:normal;color:#8fa0b3;font-size:10px;letter-spacing:.12em;margin-top:2px;}
+  #ttm-ny-widget.collapsed .ttm-ny-count,#ttm-ny-widget.collapsed .ttm-ny-greet{display:none;}
+  #ttm-ny-widget .ttm-ny-greet{color:#7ec3e6;font-size:20px;font-weight:800;margin-top:8px;padding-left:30px;}
+</style>
+<div style="width:100%;display:flex;justify-content:center;"><div id="widget-host" style="width:560px;max-width:100%;"></div></div>
+<div class="note">
+  <h1>🎄 Новогоднее оформление — превью</h1>
+  <p>Так будет выглядеть панель «Звонки» (и окно calls.html): снег поверх панели, гирлянда по шапке, 🎄 и поздравление в заголовке. Оформление не кликабельно и не мешает работе.</p>
+  <ul>
+    <li>По умолчанию включено в сезон: <b>1 дек — 15 янв</b>.</li>
+    <li>Переключатель «🎄 Новогоднее оформление» — в настройках панели и в шапке окна; выбор хранится и перебивает сезон.</li>
+    <li>Снег — 18 лёгких CSS-снежинок, гирлянда — 15 огоньков с плавным миганием; без картинок и библиотек.</li>
+  </ul>
+  <p>Пощёлкай переключатель под панелью — оформление снимается и возвращается.</p>
+</div>
+<div class="panel" id="panel">
+  <div class="head" id="head">
+    <h2 id="title">📞 Звонки · Мониторинг ТТМ</h2>
+    <div class="sub" id="greet"></div>
+  </div>
+  <div class="pbody">
+    <label>Суть проблемы</label>
+    <textarea rows="2">Не работает интернет, горит красным LOS</textarea>
+    <label>Адрес</label>
+    <div class="row">
+      <input value="Москва, Щёлковское шоссе, 87к1">
+      <button class="btn">🔍</button>
+    </div>
+    <div class="hint">Московская область, Центральный МРФ</div>
+    <div class="row">
+      <button class="btn">📋 Комментарий</button>
+      <button class="btn">🚀 Заполнить ТТ</button>
+    </div>
+  </div>
+  <label class="toggle"><input type="checkbox" id="ny" checked> 🎄 Новогоднее оформление (снег и гирлянда)</label>
+</div>
+<script>
+function callsNySeason(d) {
+  d = d || new Date();
+  const m = d.getMonth();
+  return m === 11 || (m === 0 && d.getDate() <= 15);
+}
+function callsNyEnabled(flag, d) {
+  if (flag === 'on') return true;
+  if (flag === 'off') return false;
+  return callsNySeason(d);
+}
+function callsNyGreeting(d) {
+  d = d || new Date();
+  return d.getMonth() === 11 ? 'С наступающим ' + (d.getFullYear() + 1) + ' годом!' : 'С Новым ' + d.getFullYear() + ' годом!';
+}
+const TTM_NY_CSS = `
+.ttm-ny-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:70;}
+.ttm-ny-snow-fixed{position:fixed;}
+.ttm-ny-snow span{position:absolute;top:-6%;color:#e8f4ff;text-shadow:0 0 6px rgba(150,200,255,.75);animation:ttm-ny-fall linear infinite;}
+@keyframes ttm-ny-fall{0%{top:-6%;transform:translateX(0) rotate(0deg);}25%{transform:translateX(14px) rotate(40deg);}50%{transform:translateX(-10px) rotate(80deg);}75%{transform:translateX(12px) rotate(120deg);}100%{top:104%;transform:translateX(0) rotate(160deg);}}
+.ttm-ny-garland{position:absolute;left:0;right:0;top:0;height:12px;display:flex;justify-content:space-around;align-items:flex-start;pointer-events:none;border-top:2px solid rgba(140,160,180,.45);z-index:71;}
+.ttm-ny-garland i{width:7px;height:7px;border-radius:50%;margin-top:2px;animation:ttm-ny-blink 1.4s ease-in-out infinite alternate;}
+.ttm-ny-garland i:nth-child(5n+1){background:#ff6b6b;box-shadow:0 0 8px #ff6b6b;}
+.ttm-ny-garland i:nth-child(5n+2){background:#ffd75b;box-shadow:0 0 8px #ffd75b;}
+.ttm-ny-garland i:nth-child(5n+3){background:#6bff8f;box-shadow:0 0 8px #6bff8f;}
+.ttm-ny-garland i:nth-child(5n+4){background:#5b9bff;box-shadow:0 0 8px #5b9bff;}
+.ttm-ny-garland i:nth-child(5n+5){background:#ff5bd0;box-shadow:0 0 8px #ff5bd0;}
+@keyframes ttm-ny-blink{from{opacity:.35;filter:brightness(.7);}to{opacity:1;filter:brightness(1.3);}}
+`;
+function callsNyStyle(doc) {
+  if (doc.getElementById('ttm-ny-css')) return;
+  const st = doc.createElement('style');
+  st.id = 'ttm-ny-css';
+  st.textContent = TTM_NY_CSS;
+  (doc.head || doc.documentElement).appendChild(st);
+}
+function callsNyApply(root, header, on, fixedSnow) {
+  const doc = root.ownerDocument;
+  callsNyStyle(doc);
+  root.querySelectorAll('.ttm-ny-snow').forEach(el => el.remove());
+  if (header) header.querySelectorAll('.ttm-ny-garland').forEach(el => el.remove());
+  if (!on) return;
+  const snow = doc.createElement('div');
+  snow.className = 'ttm-ny-snow' + (fixedSnow ? ' ttm-ny-snow-fixed' : '');
+  snow.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 18; i++) {
+    const f = doc.createElement('span');
+    f.textContent = ['❄', '❅', String.fromCharCode(10043)][i % 3];
+    f.style.left = (Math.random() * 100).toFixed(1) + '%';
+    f.style.fontSize = Math.round(8 + Math.random() * 8) + 'px';
+    f.style.animationDuration = (7 + Math.random() * 8).toFixed(1) + 's';
+    f.style.animationDelay = (-Math.random() * 15).toFixed(1) + 's';
+    f.style.opacity = (0.35 + Math.random() * 0.5).toFixed(2);
+    snow.appendChild(f);
+  }
+  root.appendChild(snow);
+  if (header) {
+    if (!header.style.position) header.style.position = 'relative';
+    const g = doc.createElement('div');
+    g.className = 'ttm-ny-garland';
+    g.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 16; i++) {
+      const b = doc.createElement('i');
+      b.style.animationDelay = (i * 0.18).toFixed(2) + 's';
+      g.appendChild(b);
+    }
+    header.appendChild(g);
+  }
+}
+const panel = document.getElementById('panel');
+const head = document.getElementById('head');
+const ny = document.getElementById('ny');
+function render() {
+  const on = ny.checked;
+  callsNyApply(panel, head, on, false);
+  document.getElementById('title').textContent = (on ? '🎄 ' : '') + '📞 Звонки · Мониторинг ТТМ';
+  document.getElementById('greet').textContent = on ? callsNyGreeting() : '';
+}
+ny.addEventListener('change', render);
+render();
+
+function callsNyCountdown(now) {
+  now = now || new Date();
+  const y = now.getFullYear();
+  if (now.getMonth() === 0 && now.getDate() <= 15) return { mode: 'greet', year: y };
+  let ms = new Date(y + 1, 0, 1) - now;
+  const d = Math.floor(ms / 86400000); ms -= d * 86400000;
+  const h = Math.floor(ms / 3600000); ms -= h * 3600000;
+  const m = Math.floor(ms / 60000); ms -= m * 60000;
+  const s = Math.floor(ms / 1000);
+  return { mode: 'count', year: y + 1, d, h, m, s };
+}
+const host = document.getElementById('widget-host');
+const pts = [[30, 26], [75, 42], [120, 50], [165, 52], [210, 44], [255, 34], [300, 22], [345, 20], [390, 30], [435, 36], [480, 32], [525, 20]];
+const cols = ['#5b9bff', '#ffd75b', '#ff6b6b', '#6bff8f', '#ff5bd0'];
+const bulbs = pts.map((pt, i) => `<g class="ttm-ny-bulb" style="animation-delay:${(i * 0.35).toFixed(2)}s"><line x1="${pt[0]}" y1="${pt[1]}" x2="${pt[0]}" y2="${pt[1] + 7}" stroke="#3a4450" stroke-width="2"/><rect x="${pt[0] - 3}" y="${pt[1] + 6}" width="6" height="4" rx="1" fill="#8a94a2"/><ellipse cx="${pt[0]}" cy="${pt[1] + 16}" rx="5.5" ry="8" fill="${cols[i % 5]}"/><ellipse cx="${pt[0]}" cy="${pt[1] + 16}" rx="9" ry="12" fill="${cols[i % 5]}" opacity=".28"/></g>`).join('');
+const p0 = callsNyCountdown();
+host.innerHTML = `
+  <div id="ttm-ny-widget">
+    <svg class="ttm-ny-wire" viewBox="0 0 560 64" aria-hidden="true"><path d="M0,6 C90,52 190,58 280,30 C340,12 420,44 560,8" fill="none" stroke="#3a4450" stroke-width="2"/>${bulbs}</svg>
+    <div class="ttm-ny-card">
+      <div class="ttm-ny-head"><span class="ttm-ny-flake">❄</span><span>${p0.mode === 'greet' ? 'С НОВЫМ ' + p0.year + ' ГОДОМ!' : 'ДО НОВОГО ГОДА ОСТАЛОСЬ:'}</span><button type="button" class="ttm-ny-collapse" title="Свернуть/развернуть отсчёт">—</button></div>
+      ${p0.mode === 'greet' ? '<div class="ttm-ny-greet">🎉 🎄 ✨</div>' : `
+      <div class="ttm-ny-count">
+        <div><b id="ny-w-d">00</b><i>ДНЕЙ</i></div>
+        <div><b id="ny-w-h">00</b><i>ЧАСОВ</i></div>
+        <div><b id="ny-w-m">00</b><i>МИНУТ</i></div>
+        <div><b id="ny-w-s">00</b><i>СЕКУНД</i></div>
+      </div>`}
+    </div>
+  </div>`;
+const wEl = host.querySelector('#ttm-ny-widget');
+const cBtn = host.querySelector('.ttm-ny-collapse');
+cBtn.addEventListener('click', () => {
+  const collapsed = !wEl.classList.contains('collapsed');
+  wEl.classList.toggle('collapsed', collapsed);
+  cBtn.textContent = collapsed ? '+' : '—';
+});
+function wTick() {
+  if (wEl.classList.contains('collapsed')) return;
+  const p = callsNyCountdown();
+  if (p.mode === 'greet') return;
+  const set = (id, v) => { const el = document.getElementById(id); const t = String(v).padStart(2, '0'); if (el && el.textContent !== t) el.textContent = t; };
+  set('ny-w-d', p.d); set('ny-w-h', p.h); set('ny-w-m', p.m); set('ny-w-s', p.s);
+}
+wTick();
+setInterval(wTick, 1000);
+</script>
