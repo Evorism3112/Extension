@@ -1520,6 +1520,20 @@ function callsNyGreeting(d) {
   d = d || new Date();
   return d.getMonth() === 11 ? 'С наступающим ' + (d.getFullYear() + 1) + ' годом!' : 'С Новым ' + d.getFullYear() + ' годом!';
 }
+// Склонение «день/дня/дней» и текст плашки: до 1 янв — остаток дней, 1–15 янв — поздравление
+function callsNyDaysWord(n) {
+  const a = n % 10, b = n % 100;
+  if (a === 1 && b !== 11) return 'день';
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return 'дня';
+  return 'дней';
+}
+function callsNyDaysText(now) {
+  now = now || new Date();
+  const y = now.getFullYear();
+  if (now.getMonth() === 0 && now.getDate() <= 15) return 'С Новым ' + y + ' годом!';
+  const days = Math.ceil((new Date(y + 1, 0, 1) - now) / 86400000);
+  return 'До Нового года осталось ' + days + ' ' + callsNyDaysWord(days);
+}
 const TTM_NY_CSS = `
 .ttm-ny-snow{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:70;}
 .ttm-ny-snow-fixed{position:fixed;}
@@ -1533,9 +1547,17 @@ const TTM_NY_CSS = `
 .ttm-ny-garland i:nth-child(5n+4){background:#5b9bff;box-shadow:0 0 8px #5b9bff;}
 .ttm-ny-garland i:nth-child(5n+5){background:#ff5bd0;box-shadow:0 0 8px #ff5bd0;}
 @keyframes ttm-ny-blink{from{opacity:.35;filter:brightness(.7);}to{opacity:1;filter:brightness(1.3);}}
-#ttm-ny-page .ttm-ny-wire{position:fixed;top:0;left:0;width:100%;height:64px;pointer-events:none;z-index:71;}
-#ttm-ny-page .ttm-ny-bulb{animation:ttm-ny-bulbblink 2.4s ease-in-out infinite alternate;}
-@keyframes ttm-ny-bulbblink{from{opacity:.45;}to{opacity:1;}}
+#ttm-ny-frame{position:fixed;inset:0;pointer-events:none;z-index:71;border:2px solid #00e5ff;box-shadow:0 0 12px #00e5ff, inset 0 0 12px #00e5ff;}
+#ttm-ny-banner{position:fixed;top:0;left:50%;transform:translate(-50%,0);transition:transform .35s ease;z-index:71;display:flex;flex-direction:column;align-items:center;pointer-events:none;}
+#ttm-ny-banner.up{transform:translate(-50%,calc(-100% + 20px));}
+#ttm-ny-banner .ttm-ny-banner-card{pointer-events:auto;background:#f5f7fa;color:#1b2129;font:600 13px/1.3 'Inter','Segoe UI',Roboto,system-ui,sans-serif;padding:8px 18px;border-radius:0 0 12px 12px;box-shadow:0 6px 18px rgba(0,0,0,.35);display:flex;gap:8px;align-items:center;white-space:nowrap;}
+#ttm-ny-banner .ttm-ny-banner-card .ttm-ny-flake{color:#2b8fd4;font-size:15px;}
+#ttm-ny-banner .ttm-ny-banner-handle{pointer-events:auto;width:46px;height:20px;background:#f5f7fa;color:#1b2129;border:none;border-radius:0 0 8px 8px;cursor:pointer;font-size:10px;line-height:1;box-shadow:0 4px 12px rgba(0,0,0,.3);}
+#ttm-ny-color-btn{position:fixed;right:10px;bottom:10px;z-index:72;width:28px;height:28px;border-radius:50%;border:1px solid #333d49;background:rgba(21,26,33,.85);color:#dfe6ee;cursor:pointer;font-size:14px;line-height:1;}
+#ttm-ny-color-menu{position:fixed;right:10px;bottom:44px;z-index:72;display:none;flex-wrap:wrap;gap:6px;width:132px;padding:8px;background:#151a21;border:1px solid #262e39;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+#ttm-ny-color-menu.open{display:flex;}
+#ttm-ny-color-menu button{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;}
+#ttm-ny-color-menu button.sel{border-color:#f1f5f9;}
 `;
 function callsNyStyle(doc) {
   if (doc.getElementById('ttm-ny-css')) return;
@@ -1581,6 +1603,12 @@ function callsNyApply(root, header, on, fixedSnow) {
 }
 
 const TTM_CHANGELOG = [
+  { v: '2.54.0', date: '24.12.2026', items: [
+    '❄ Белая плашка сверху по центру ТТМ: «До Нового года осталось N дней» (с правильным склонением: день/дня/дней; с 1 по 15 янв — «С Новым годом!»). Плашка задвигается вверх за белый язычок ▲ и выезжает обратно по ▼ — состояние запоминается. Дни пересчитываются при возврате во вкладку, без интервалов. Гуся убрали совсем. Неоновая рамка с меню 🎨 и снег остаются'
+  ] },
+  { v: '2.53.0', date: '24.12.2026', items: [
+    '💠 Вместо гирлянды сверху — тонкая неоновая рамка по всем четырём сторонам ТТМ с мягким свечением; цвет выбирается в меню 🎨 (кнопка справа внизу, 8 неоновых цветов, выбор запоминается). По нижней кромке бегает маленький гусь в новогодней шапке — лапки перебирают, тело покачивается. Гирлянда сверху убрана. Всё по-прежнему лёгкое: CSS-анимации transform, без интервалов и опросов DOM; снег остаётся'
+  ] },
   { v: '2.52.0', date: '24.12.2026', items: [
     '❄ Снег поверх всего ТТМ — как в «Звонках», только на всю страницу, плюс гирлянда с мигающими лампочками по верхней кромке сайта. Карточку «ДО НОВОГО ГОДА ОСТАЛОСЬ» с надписью и отсчётом убрали совсем — она мешала. Оформлению страницы не нужны интервалы и опросы DOM: снег и мигание — чистые CSS-анимации, гирлянда — статичный SVG (перестраивается только при resize окна с задержкой). Живёт по тому же флагу 🎄'
   ] },

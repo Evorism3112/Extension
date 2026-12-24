@@ -225,44 +225,85 @@ function callsApplyNyDecor() {
 }
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === 'local' && changes.nyDecor) { callsApplyNyDecor(); ttmNyPageDecor(); }
+  if (areaName === 'local' && changes.nyNeonColor) ttmNySetColor(changes.nyNeonColor.newValue || '#00e5ff');
+  if (areaName === 'local' && changes.nyBannerUp) {
+    const b = document.getElementById('ttm-ny-banner');
+    const h = b && b.querySelector('.ttm-ny-banner-handle');
+    if (b && h) {
+      const up = !!changes.nyBannerUp.newValue;
+      b.classList.toggle('up', up);
+      h.textContent = up ? '▼' : '▲';
+    }
+  }
 });
 
-// ============ Снег и гирлянда поверх всего ТТМ (лёгкие, без интервалов) ============
-// Гирлянда — статичный SVG по верхней кромке страницы, снег — CSS fixed на viewport;
-// всё анимируется compositor'ом (opacity/top), DOM не опрашивается и не тикает
-let ttmNyPageResize = 0;
-function ttmNyGarlandSvg() {
-  const W = Math.max(320, window.innerWidth);
-  const fr = [[.05, .40], [.13, .65], [.21, .78], [.30, .80], [.375, .68], [.455, .52], [.53, .34], [.615, .31], [.695, .47], [.775, .56], [.855, .50], [.94, .31]];
-  const cols = ['#5b9bff', '#ffd75b', '#ff6b6b', '#6bff8f', '#ff5bd0'];
-  const bulbs = fr.map((f, i) => {
-    const x = Math.round(f[0] * W), y = Math.round(f[1] * 64);
-    return `<g class="ttm-ny-bulb" style="animation-delay:${(i * 0.35).toFixed(2)}s"><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 7}" stroke="#3a4450" stroke-width="2"/><rect x="${x - 3}" y="${y + 6}" width="6" height="4" rx="1" fill="#8a94a2"/><ellipse cx="${x}" cy="${y + 16}" rx="5.5" ry="8" fill="${cols[i % 5]}"/><ellipse cx="${x}" cy="${y + 16}" rx="9" ry="12" fill="${cols[i % 5]}" opacity=".28"/></g>`;
-  }).join('');
-  return `<svg class="ttm-ny-wire" viewBox="0 0 ${W} 64" aria-hidden="true"><path d="M0,6 C${Math.round(W * .16)},52 ${Math.round(W * .34)},58 ${Math.round(W * .5)},30 C${Math.round(W * .61)},12 ${Math.round(W * .75)},44 ${W},8" fill="none" stroke="#3a4450" stroke-width="2"/>${bulbs}</svg>`;
+// ============ Снег, неоновая рамка и бегающий гусь поверх всего ТТМ (лёгкие) ============
+// Рамка — fixed border+glow по всем сторонам, цвет из меню 🎨 (nyNeonColor);
+// гусь в новогодней шапке — SVG, бежит по нижней кромке на CSS transform;
+// без интервалов и опросов DOM: всё анимируется compositor'ом
+const TTM_NY_NEON = ['#00e5ff', '#ff2d95', '#39ff6a', '#ffb300', '#b26bff', '#ff5b5b', '#5b9bff', '#f5f7fa'];
+// Плашка «До Нового года осталось N дней»: дни меняются раз в сутки, поэтому
+// пересчитываем при возврате во вкладку, а не интервалом
+function ttmNyBannerUpdate() {
+  const el = document.getElementById('ttm-ny-banner-text');
+  if (!el) return;
+  const t = callsNyDaysText();
+  if (el.textContent !== t) el.textContent = t;
+}
+window.addEventListener('focus', ttmNyBannerUpdate);
+document.addEventListener('visibilitychange', ttmNyBannerUpdate);
+function ttmNySetColor(hex) {
+  const f = document.getElementById('ttm-ny-frame');
+  if (f) {
+    f.style.borderColor = hex;
+    f.style.boxShadow = '0 0 12px ' + hex + ', inset 0 0 12px ' + hex;
+  }
+  document.querySelectorAll('#ttm-ny-color-menu button').forEach(b => b.classList.toggle('sel', b.getAttribute('data-c') === hex));
 }
 function ttmNyPageDecor() {
   const old = document.getElementById('ttm-ny-page');
   if (old) old.remove();
   if (!IS_TOP_FRAME || !isTtmSite()) return;
-  chrome.storage.local.get({ nyDecor: null }, (d) => {
+  chrome.storage.local.get({ nyDecor: null, nyNeonColor: '#00e5ff', nyBannerUp: false }, (d) => {
     if (!callsNyEnabled(d.nyDecor) || document.getElementById('ttm-ny-page')) return;
     const host = document.createElement('div');
     host.id = 'ttm-ny-page';
+    host.innerHTML = `
+      <div id="ttm-ny-frame"></div>
+      <div id="ttm-ny-banner"${d.nyBannerUp ? ' class="up"' : ''}>
+        <div class="ttm-ny-banner-card"><span class="ttm-ny-flake">❄</span><span id="ttm-ny-banner-text">${callsNyDaysText()}</span></div>
+        <button type="button" class="ttm-ny-banner-handle" title="Свернуть/развернуть плашку">${d.nyBannerUp ? '▼' : '▲'}</button>
+      </div>
+      <button type="button" id="ttm-ny-color-btn" title="Цвет неоновой рамки">🎨</button>
+      <div id="ttm-ny-color-menu">${TTM_NY_NEON.map(c => `<button type="button" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>`;
     document.body.appendChild(host);
     callsNyApply(host, null, true, true);
-    host.insertAdjacentHTML('beforeend', ttmNyGarlandSvg());
+    ttmNySetColor(d.nyNeonColor || '#00e5ff');
+    const banner = host.querySelector('#ttm-ny-banner');
+    const handle = host.querySelector('.ttm-ny-banner-handle');
+    handle.addEventListener('click', () => {
+      const up = !banner.classList.contains('up');
+      banner.classList.toggle('up', up);
+      handle.textContent = up ? '▼' : '▲';
+      chrome.storage.local.set({ nyBannerUp: up });
+    });
+    const menu = host.querySelector('#ttm-ny-color-menu');
+    host.querySelector('#ttm-ny-color-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      menu.classList.toggle('open');
+    });
+    menu.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-c]');
+      if (!b) return;
+      e.stopPropagation();
+      chrome.storage.local.set({ nyNeonColor: b.getAttribute('data-c') });
+    });
   });
 }
-// перестраиваем гирлянду под новую ширину окна редко и с задержкой — не на каждый resize
-window.addEventListener('resize', () => {
-  clearTimeout(ttmNyPageResize);
-  ttmNyPageResize = setTimeout(() => {
-    const host = document.getElementById('ttm-ny-page');
-    if (!host) return;
-    const svg = host.querySelector('.ttm-ny-wire');
-    if (svg) svg.outerHTML = ttmNyGarlandSvg();
-  }, 300);
+// клик мимо меню закрывает его; слушатель один на страницу, не на каждый рендер
+document.addEventListener('click', (e) => {
+  const menu = document.getElementById('ttm-ny-color-menu');
+  if (menu && !e.target.closest('#ttm-ny-color-menu') && !e.target.closest('#ttm-ny-color-btn')) menu.classList.remove('open');
 });
 ttmNyPageDecor();
 

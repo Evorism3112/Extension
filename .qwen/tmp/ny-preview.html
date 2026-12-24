@@ -16,13 +16,21 @@
   .hint{color:#7cbf95;font-size:12px;}
   .toggle{display:flex;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid #2a323d;background:#1d232b;font-size:13px;}
   .toggle input{width:auto;}
-  #ttm-ny-page .ttm-ny-wire{position:fixed;top:0;left:0;width:100%;height:64px;pointer-events:none;z-index:71;}
-  #ttm-ny-page .ttm-ny-bulb{animation:ttm-ny-bulbblink 2.4s ease-in-out infinite alternate;}
-  @keyframes ttm-ny-bulbblink{from{opacity:.45;}to{opacity:1;}}
+  #ttm-ny-frame{position:fixed;inset:0;pointer-events:none;z-index:71;border:2px solid #00e5ff;box-shadow:0 0 12px #00e5ff, inset 0 0 12px #00e5ff;}
+  #ttm-ny-banner{position:fixed;top:0;left:50%;transform:translate(-50%,0);transition:transform .35s ease;z-index:71;display:flex;flex-direction:column;align-items:center;pointer-events:none;}
+  #ttm-ny-banner.up{transform:translate(-50%,calc(-100% + 20px));}
+  #ttm-ny-banner .ttm-ny-banner-card{pointer-events:auto;background:#f5f7fa;color:#1b2129;font:600 13px/1.3 'Inter','Segoe UI',Roboto,system-ui,sans-serif;padding:8px 18px;border-radius:0 0 12px 12px;box-shadow:0 6px 18px rgba(0,0,0,.35);display:flex;gap:8px;align-items:center;white-space:nowrap;}
+  #ttm-ny-banner .ttm-ny-banner-card .ttm-ny-flake{color:#2b8fd4;font-size:15px;}
+  #ttm-ny-banner .ttm-ny-banner-handle{pointer-events:auto;width:46px;height:20px;background:#f5f7fa;color:#1b2129;border:none;border-radius:0 0 8px 8px;cursor:pointer;font-size:10px;line-height:1;box-shadow:0 4px 12px rgba(0,0,0,.3);}
+  #ttm-ny-color-btn{position:fixed;right:10px;bottom:10px;z-index:72;width:28px;height:28px;border-radius:50%;border:1px solid #333d49;background:rgba(21,26,33,.85);color:#dfe6ee;cursor:pointer;font-size:14px;line-height:1;}
+  #ttm-ny-color-menu{position:fixed;right:10px;bottom:44px;z-index:72;display:none;flex-wrap:wrap;gap:6px;width:132px;padding:8px;background:#151a21;border:1px solid #262e39;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+  #ttm-ny-color-menu.open{display:flex;}
+  #ttm-ny-color-menu button{width:24px;height:24px;border-radius:50%;border:2px solid transparent;cursor:pointer;}
+  #ttm-ny-color-menu button.sel{border-color:#f1f5f9;}
 </style>
 <div class="note">
   <h1>🎄 Новогоднее оформление — превью</h1>
-  <p>Снег теперь падает поверх всей страницы (как здесь, на превью), гирлянда висит по верхней кромке — на ТТМ будет так же. Карточку «ДО НОВОГО ГОДА ОСТАЛОСЬ» убрали. В панели и окне «Звонки» — свой снег, гирлянда по шапке и 🎄 в заголовке. Оформление не кликабельно и не мешает работе.</p>
+  <p>Снег падает поверх всей страницы, по всем сторонам — тонкая неоновая рамка (цвет меняется в меню 🎨 справа внизу). Сверху по центру — белая плашка «До Нового года осталось N дней»: нажми на белый язычок ▲ под ней — плашка задвигается вверх, по ▼ выезжает обратно. Гуся больше нет. В панели и окне «Звонки» — свой снег, гирлянда по шапке и 🎄 в заголовке. Рамка не кликабельна и не мешает работе.</p>
   <ul>
     <li>По умолчанию включено в сезон: <b>1 дек — 15 янв</b>.</li>
     <li>Переключатель «🎄 Новогоднее оформление» — в настройках панели и в шапке окна; выбор хранится и перебивает сезон.</li>
@@ -132,27 +140,54 @@ function render() {
 ny.addEventListener('change', render);
 render();
 
-function ttmNyGarlandSvg() {
-  const W = Math.max(320, window.innerWidth);
-  const fr = [[.05, .40], [.13, .65], [.21, .78], [.30, .80], [.375, .68], [.455, .52], [.53, .34], [.615, .31], [.695, .47], [.775, .56], [.855, .50], [.94, .31]];
-  const cols = ['#5b9bff', '#ffd75b', '#ff6b6b', '#6bff8f', '#ff5bd0'];
-  const bulbs = fr.map((f, i) => {
-    const x = Math.round(f[0] * W), y = Math.round(f[1] * 64);
-    return `<g class="ttm-ny-bulb" style="animation-delay:${(i * 0.35).toFixed(2)}s"><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 7}" stroke="#3a4450" stroke-width="2"/><rect x="${x - 3}" y="${y + 6}" width="6" height="4" rx="1" fill="#8a94a2"/><ellipse cx="${x}" cy="${y + 16}" rx="5.5" ry="8" fill="${cols[i % 5]}"/><ellipse cx="${x}" cy="${y + 16}" rx="9" ry="12" fill="${cols[i % 5]}" opacity=".28"/></g>`;
-  }).join('');
-  return `<svg class="ttm-ny-wire" viewBox="0 0 ${W} 64" aria-hidden="true"><path d="M0,6 C${Math.round(W * .16)},52 ${Math.round(W * .34)},58 ${Math.round(W * .5)},30 C${Math.round(W * .61)},12 ${Math.round(W * .75)},44 ${W},8" fill="none" stroke="#3a4450" stroke-width="2"/>${bulbs}</svg>`;
+function callsNyDaysWord(n) {
+  const a = n % 10, b = n % 100;
+  if (a === 1 && b !== 11) return 'день';
+  if (a >= 2 && a <= 4 && (b < 12 || b > 14)) return 'дня';
+  return 'дней';
 }
+function callsNyDaysText(now) {
+  now = now || new Date();
+  const y = now.getFullYear();
+  if (now.getMonth() === 0 && now.getDate() <= 15) return 'С Новым ' + y + ' годом!';
+  const days = Math.ceil((new Date(y + 1, 0, 1) - now) / 86400000);
+  return 'До Нового года осталось ' + days + ' ' + callsNyDaysWord(days);
+}
+const TTM_NY_NEON = ['#00e5ff', '#ff2d95', '#39ff6a', '#ffb300', '#b26bff', '#ff5b5b', '#5b9bff', '#f5f7fa'];
 const pageHost = document.createElement('div');
 pageHost.id = 'ttm-ny-page';
+pageHost.innerHTML = `
+  <div id="ttm-ny-frame"></div>
+  <div id="ttm-ny-banner">
+    <div class="ttm-ny-banner-card"><span class="ttm-ny-flake">❄</span><span id="ttm-ny-banner-text">${callsNyDaysText()}</span></div>
+    <button type="button" class="ttm-ny-banner-handle" title="Свернуть/развернуть плашку">▲</button>
+  </div>
+  <button type="button" id="ttm-ny-color-btn" title="Цвет неоновой рамки">🎨</button>
+  <div id="ttm-ny-color-menu">${TTM_NY_NEON.map(c => `<button type="button" data-c="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>`;
 document.body.appendChild(pageHost);
 callsNyApply(pageHost, null, true, true);
-pageHost.insertAdjacentHTML('beforeend', ttmNyGarlandSvg());
-let rs = 0;
-window.addEventListener('resize', () => {
-  clearTimeout(rs);
-  rs = setTimeout(() => {
-    const svg = pageHost.querySelector('.ttm-ny-wire');
-    if (svg) svg.outerHTML = ttmNyGarlandSvg();
-  }, 300);
+function ttmNySetColor(hex) {
+  const f = document.getElementById('ttm-ny-frame');
+  if (f) { f.style.borderColor = hex; f.style.boxShadow = '0 0 12px ' + hex + ', inset 0 0 12px ' + hex; }
+  document.querySelectorAll('#ttm-ny-color-menu button').forEach(b => b.classList.toggle('sel', b.getAttribute('data-c') === hex));
+}
+ttmNySetColor('#00e5ff');
+const menu = pageHost.querySelector('#ttm-ny-color-menu');
+pageHost.querySelector('#ttm-ny-color-btn').addEventListener('click', (e) => { e.stopPropagation(); menu.classList.toggle('open'); });
+menu.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-c]');
+  if (!b) return;
+  e.stopPropagation();
+  ttmNySetColor(b.getAttribute('data-c'));
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#ttm-ny-color-menu') && !e.target.closest('#ttm-ny-color-btn')) menu.classList.remove('open');
+});
+const banner = pageHost.querySelector('#ttm-ny-banner');
+const handle = pageHost.querySelector('.ttm-ny-banner-handle');
+handle.addEventListener('click', () => {
+  const up = !banner.classList.contains('up');
+  banner.classList.toggle('up', up);
+  handle.textContent = up ? '▼' : '▲';
 });
 </script>

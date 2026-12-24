@@ -19,7 +19,7 @@ function check(name, ok) {
 
 const nySrc = shared.slice(shared.indexOf('// ============ Новогоднее оформление'), shared.indexOf('const TTM_CHANGELOG'));
 check('блок оформления найден в shared.js', nySrc.length > 0);
-const ny = new Function(nySrc + '\nreturn { callsNySeason, callsNyEnabled, callsNyGreeting };')();
+const ny = new Function(nySrc + '\nreturn { callsNySeason, callsNyEnabled, callsNyGreeting, callsNyDaysWord, callsNyDaysText };')();
 
 // Сезон: 1 дек — 15 янв включительно
 check('сезон: 1 дек включён', ny.callsNySeason(new Date(2026, 11, 1)) === true);
@@ -50,6 +50,13 @@ check('панель: callsApplyNyDecor вызывается при создан�
 check('панель: 🎄 в шапке и поздравление в title', content.includes("icon.textContent = on ? '🎄' : '📞'") && content.includes('callsNyGreeting()'));
 check('панель: перерисовка по storage.onChanged', content.includes('changes.nyDecor) { callsApplyNyDecor(); ttmNyPageDecor(); }'));
 
+// Текст плашки: склонение дней и остаток до НГ (v2.54.0)
+check('склонение: 1 день, 2 дня, 5 дней', ny.callsNyDaysWord(1) === 'день' && ny.callsNyDaysWord(2) === 'дня' && ny.callsNyDaysWord(5) === 'дней');
+check('склонение: 11 дней, 21 день, 22 дня, 111 дней', ny.callsNyDaysWord(11) === 'дней' && ny.callsNyDaysWord(21) === 'день' && ny.callsNyDaysWord(22) === 'дня' && ny.callsNyDaysWord(111) === 'дней');
+check('плашка: 31 дек 23:00 → остался 1 день', ny.callsNyDaysText(new Date(2026, 11, 31, 23, 0, 0)) === 'До Нового года осталось 1 день');
+check('плашка: 24 дек 12:00 → 8 дней (ceil)', ny.callsNyDaysText(new Date(2026, 11, 24, 12, 0, 0)) === 'До Нового года осталось 8 дней');
+check('плашка: 1 янв → поздравление', ny.callsNyDaysText(new Date(2027, 0, 1)) === 'С Новым 2027 годом!');
+
 // v2.52.0: карточки с надписью и отсчётом больше нет — только снег и гирлянда поверх ТТМ
 check('отсчёт и карточка удалены из shared', !shared.includes('function callsNyCountdown') && !shared.includes('.ttm-ny-card'));
 check('виджет с надписью удалён из content', !content.includes('ttm-ny-widget') && !content.includes('ttmNyWidgetTick'));
@@ -57,9 +64,15 @@ check('никаких интервалов у оформления', !content.in
 
 // Снег поверх всего ТТМ + гирлянда по верхней кромке, лёгкие
 check('снег на весь viewport (fixed)', content.includes('callsNyApply(host, null, true, true)'));
-check('гирлянда по верхней кромке, не кликается', shared.includes('#ttm-ny-page .ttm-ny-wire{position:fixed;top:0;left:0;width:100%;height:64px;pointer-events:none;z-index:71;}'));
-check('гирлянда — статичный SVG, мигание только opacity', shared.includes('@keyframes ttm-ny-bulbblink{from{opacity:.45;}to{opacity:1;}}') && content.includes('function ttmNyGarlandSvg()'));
-check('resize перестраивает гирлянду с задержкой 300 мс', content.includes('clearTimeout(ttmNyPageResize)') && content.includes('}, 300);'));
+check('гирлянда сверху удалена (v2.53.0)', !shared.includes('.ttm-ny-wire') && !content.includes('ttmNyGarlandSvg') && !content.includes('ttmNyPageResize'));
+check('неоновая рамка по всем сторонам, не кликается', shared.includes('#ttm-ny-frame{position:fixed;inset:0;pointer-events:none;z-index:71;'));
+check('гусь удалён (v2.54.0)', !content.includes('ttmNyGooseSvg') && !shared.includes('ttm-ny-goose'));
+check('белая плашка сверху с надписью', shared.includes('#ttm-ny-banner .ttm-ny-banner-card{pointer-events:auto;background:#f5f7fa;') && content.includes('id="ttm-ny-banner-text"'));
+check('плашка задвигается вверх за ручку', shared.includes('#ttm-ny-banner.up{transform:translate(-50%,calc(-100% + 20px));}') && content.includes("handle.textContent = up ? '▼' : '▲';"));
+check('состояние плашки хранится в nyBannerUp', content.includes('chrome.storage.local.set({ nyBannerUp: up })') && content.includes('changes.nyBannerUp'));
+check('дни пересчитываются при возврате во вкладку, без интервала', content.includes("window.addEventListener('focus', ttmNyBannerUpdate)") && content.includes("document.addEventListener('visibilitychange', ttmNyBannerUpdate)") && !content.includes('setInterval(ttmNyBannerUpdate'));
+check('меню цвета 🎨 и флаг nyNeonColor', content.includes('TTM_NY_NEON') && content.includes('ttm-ny-color-menu') && content.includes('chrome.storage.local.set({ nyNeonColor: b.getAttribute(\'data-c\') })'));
+check('цвет рамки синхронизируется через storage', content.includes('changes.nyNeonColor) ttmNySetColor('));
 check('оформление страницы следует флагу nyDecor', content.includes('changes.nyDecor) { callsApplyNyDecor(); ttmNyPageDecor(); }'));
 
 // Окно: кнопка в шапке, снег fixed, синхронизация
