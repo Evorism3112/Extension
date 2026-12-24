@@ -9869,7 +9869,9 @@ function checkPendingAddressSearch() {
   });
 }
 
-async function ttmFillAddressSearch(address) {
+async function ttmFillAddressSearch(rawAddress) {
+  // формат «город улица дом» гарантируем и здесь — даже если задание осталось от старой версии
+  const address = callsNormalizeAddressForSearch(rawAddress) || String(rawAddress || '').trim();
   // страница «Создание ТТ» могла ещё грузиться — ждём поле поиска шага 1
   const input = await ttmMacroWaitFor(() => {
     const el = document.querySelector(TTM_SEL_CMS_INPUT);
