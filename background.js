@@ -2119,6 +2119,23 @@ function handleRuntimeMessage(request, sender, sendResponse) {
     return true;
   }
 
+  // Заполнение заявки из отдельного окна calls.html: пересылаем команду в вкладку ТТМ
+  // (предпочитаем вкладку с этим тикетом, иначе любую открытую карточку ТТМ)
+  if (request.action === 'fillCallFromWindow') {
+    const ticket = String(request.ticket || '').trim();
+    chrome.tabs.query({ url: TTM_TAB_PATTERNS }, (tabs) => {
+      const editTabs = tabs.filter(t => /editticket/.test(t.url || ''));
+      let target = ticket ? editTabs.find(t => (t.url || '').includes('id=' + ticket)) : null;
+      if (!target) target = editTabs[0] || tabs[0];
+      if (!target) { sendResponse({ ok: false, problems: ['Нет открытой вкладки ТТМ — открой тикет'] }); return; }
+      chrome.tabs.sendMessage(target.id, request, { frameId: 0 }, (resp) => {
+        if (chrome.runtime.lastError || !resp) sendResponse({ ok: false, problems: ['Вкладка ТТМ не ответила — обнови страницу ТТМ (F5)'] });
+        else sendResponse(resp);
+      });
+    });
+    return true;
+  }
+
   if (request.action === 'forceRefresh') {
     // Кнопка "Обновить" в панели теперь дёргает не только скан текущей страницы (это делает
     // сам content.js), но и полный фоновый API-опрос по ВСЕМ избранным тикетам сразу,

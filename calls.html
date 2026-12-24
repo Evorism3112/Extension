@@ -170,6 +170,22 @@
   .field { display: flex; flex-direction: column; gap: 5px; }
   .field.full { grid-column: 1 / -1; }
   .subaddr { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; }
+  .addr-row { display: flex; gap: 6px; align-items: center; }
+  .addr-row input { flex: 1; min-width: 0; }
+  .addr-map, .addr-service { flex: 0 0 auto; padding: 7px 10px; font-size: 14px; line-height: 1; }
+  .region-hint { font-size: 11.5px; color: #7cbf95; min-height: 15px; font-weight: 600; margin-top: 3px; }
+  .addr-suggest { display: none; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .addr-suggest-item { background: rgba(90,169,119,.12); color: #9fd4b0; border: 1px solid rgba(90,169,119,.3); border-radius: 7px; padding: 4px 9px; font-size: 12px; cursor: pointer; font-family: inherit; text-align: left; line-height: 1.3; }
+  .addr-suggest-item:hover { background: rgba(90,169,119,.24); }
+  .wz-progress { display: none; gap: 6px; margin: 0 0 14px; }
+  body[data-layout="wizard"] .wz-progress { display: flex; }
+  .wz-stepbtn { flex: 1; background: #262b33; border: 1px solid #363c46; border-radius: 9px; padding: 7px 6px; cursor: pointer; text-align: center; font-family: inherit; color: #98a1ac; font-size: 11.5px; font-weight: 600; }
+  .wz-stepbtn.cur { background: rgba(91,141,239,.16); border-color: #5b8def; color: #fff; }
+  .wz-stepbtn.done { border-color: rgba(90,169,119,.4); color: #9fd1b0; }
+  .wz-nav { display: none; align-items: center; gap: 8px; margin: 0 0 14px; }
+  body[data-layout="wizard"] .wz-nav { display: flex; }
+  .wz-nav .wz-hint { font-size: 11.5px; color: #94a3b8; flex: 1; text-align: center; }
+  .wz-hide { display: none !important; }
   .tpl-card {
     grid-column: 1 / -1;
     border-radius: 12px;
@@ -364,11 +380,25 @@
 <div class="wrap">
   <div class="top-header">
     <h1><span class="title-badge">📞</span> Звонки · Мониторинг ТТМ</h1>
-    <span class="tpl-pill" id="tpl-pill">🌐 Шаблон: Интернет</span>
+    <span style="display:flex;align-items:center;gap:10px;">
+      <button type="button" id="wz-toggle" title="Показать по шагам: 1 Кто звонит → 2 Проблема → 3 Контакты → 4 Подтверждение">Шаги</button>
+      <span class="tpl-pill" id="tpl-pill">🌐 Шаблон: Интернет</span>
+    </span>
   </div>
 
   <div class="panel">
     <div class="panel-title">Карточка звонка</div>
+    <div class="wz-progress" id="wz-progress">
+      <button type="button" class="wz-stepbtn" data-go="1">1 · Кто звонит</button>
+      <button type="button" class="wz-stepbtn" data-go="2">2 · Проблема</button>
+      <button type="button" class="wz-stepbtn" data-go="3">3 · Контакты</button>
+      <button type="button" class="wz-stepbtn" data-go="4">4 · Подтверждение</button>
+    </div>
+    <div class="wz-nav">
+      <button type="button" id="wz-back">← Назад</button>
+      <span class="wz-hint" id="wz-hint">Заполни шаг и жми «Далее»</span>
+      <button type="button" class="btn-primary" id="wz-next">Далее →</button>
+    </div>
 
     <div class="ticket-row">
       <div class="field full">
@@ -437,15 +467,33 @@
         <div id="f-org-hint" class="ttm-org-hint"></div>
       </div>
       <div class="field hide-entry">
-        <label><span id="f-address-label">Адрес предоставления услуги</span><span id="f-add-address" style="cursor:pointer;color:var(--c-accent);font-weight:bold;margin-left:6px;">＋</span></label>
-        <input type="text" id="f-address">
+        <label><span id="f-address-label">Адрес предоставления услуги</span> <span style="opacity:.55;font-weight:400;">(город → МРФ)</span><span id="f-add-address" style="cursor:pointer;color:var(--c-accent);font-weight:bold;margin-left:6px;">＋</span></label>
+        <div class="addr-row">
+          <input type="text" id="f-address" placeholder="г. ..., ул. ...">
+          <button type="button" class="addr-map" data-addr="f-address" title="Открыть адрес в Яндекс.Картах — проверить и исправить">🗺</button>
+          <button type="button" class="addr-service" data-addr="f-address" title="Открыть создание ТТ и найти услугу по адресу (город улица дом)">🔍</button>
+        </div>
+        <div id="f-region-hint" class="region-hint"></div>
+        <div id="f-addr-suggest1" class="addr-suggest"></div>
         <div id="f-address-2" class="subaddr" style="display:none;">
           <label id="f-address2-label">Второй адрес</label>
-          <input type="text" id="f-address2">
+          <div class="addr-row">
+            <input type="text" id="f-address2" placeholder="г. ..., ул. ...">
+            <button type="button" class="addr-map" data-addr="f-address2" title="Открыть адрес в Яндекс.Картах — проверить и исправить">🗺</button>
+            <button type="button" class="addr-service" data-addr="f-address2" title="Открыть создание ТТ и найти услугу по адресу (город улица дом)">🔍</button>
+          </div>
+          <div id="f-region-hint2" class="region-hint"></div>
+          <div id="f-addr-suggest2" class="addr-suggest"></div>
         </div>
         <div id="f-address-3" class="subaddr" style="display:none;">
           <label>Третий адрес</label>
-          <input type="text" id="f-address3">
+          <div class="addr-row">
+            <input type="text" id="f-address3" placeholder="г. ..., ул. ...">
+            <button type="button" class="addr-map" data-addr="f-address3" title="Открыть адрес в Яндекс.Картах — проверить и исправить">🗺</button>
+            <button type="button" class="addr-service" data-addr="f-address3" title="Открыть создание ТТ и найти услугу по адресу (город улица дом)">🔍</button>
+          </div>
+          <div id="f-region-hint3" class="region-hint"></div>
+          <div id="f-addr-suggest3" class="addr-suggest"></div>
         </div>
       </div>
       <div class="field hide-entry">
@@ -526,7 +574,9 @@
     </div>
 
     <div class="btn-row">
-      <button class="btn-primary" id="btn-save">💾 Сохранить</button>
+      <button class="btn-primary" id="btn-fill-call" title="Заполнить группу/куратора/канал «Телефон» и комментарий на странице ТТМ">📞 Заполнить Звонок</button>
+      <button id="btn-fill-email" title="Заполнить группу/куратора/канал «E-mail» и комментарий на странице ТТМ">📧 Заполнить почта</button>
+      <button id="btn-save">💾 Сохранить</button>
       <button id="btn-copy">📋 Скопировать</button>
       <button id="btn-find">🔍 Найти по номеру ТТ</button>
       <button id="btn-open-ticket">↗ Открыть тикет</button>

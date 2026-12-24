@@ -81,6 +81,75 @@ function showStatus(text, cls) {
   el.className = 'status-msg' + (cls ? ' ' + cls : '');
 }
 
+// ---- Адреса: регион/МРФ и исправление опечаток (общие хелперы — в shared.js) ----
+let regionLookupOn = true;
+let addrRegionTimer = null;
+let addrRegionSeq = 0;
+function wireAddressRegion(inputId, hintId) {
+  const input = document.getElementById(inputId);
+  const hint = document.getElementById(hintId);
+  if (!input || !hint) return;
+  input.addEventListener('input', () => {
+    if (!regionLookupOn) { hint.textContent = ''; clearTimeout(addrRegionTimer); return; }
+    hint.textContent = callsRegionToMrf(callsFindRegionByCity(input.value)) || '';
+    clearTimeout(addrRegionTimer);
+    const query = input.value.trim();
+    if (query.length < 5) return;
+    addrRegionTimer = setTimeout(() => {
+      const seq = ++addrRegionSeq;
+      hint.textContent = '🔎 Уточняю регион...';
+      chrome.runtime.sendMessage({ action: 'lookupRegion', query }).then(r => {
+        if (seq !== addrRegionSeq) return;
+        const region = (r && r.region) || callsFindRegionByCity(query);
+        const mrf = callsRegionToMrf(region);
+        hint.textContent = mrf || (region ? region + ' (МРФ не определён)' : 'Регион не найден');
+      }).catch(() => {
+        if (seq !== addrRegionSeq) return;
+        hint.textContent = callsRegionToMrf(callsFindRegionByCity(query)) || '';
+      });
+    }, 800);
+  });
+}
+
+function wireAddressSuggest(inputId, suggestId) {
+  const input = document.getElementById(inputId);
+  const box = document.getElementById(suggestId);
+  if (!input || !box) return;
+  let timer = null, seq = 0;
+  const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/gi, ' ').trim();
+  const hide = () => { box.innerHTML = ''; box.style.display = 'none'; };
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 6) { hide(); return; }
+    timer = setTimeout(() => {
+      const mySeq = ++seq;
+      chrome.runtime.sendMessage({ action: 'suggestAddress', query: q }).then(r => {
+        if (mySeq !== seq) return;
+        const list = ((r && r.suggestions) || []).filter(s => norm(s) !== norm(q)).slice(0, 3);
+        if (!list.length) { hide(); return; }
+        box.innerHTML = '';
+        box.style.display = 'flex';
+        list.forEach(s => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'addr-suggest-item';
+          b.textContent = '✏️ ' + s;
+          b.title = 'Исправить адрес на этот вариант';
+          b.addEventListener('click', () => {
+            input.value = s;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            hide();
+            input.focus();
+          });
+          box.appendChild(b);
+        });
+      }).catch(hide);
+    }, 700);
+  });
+  input.addEventListener('blur', () => setTimeout(hide, 250));
+}
+
 // Показываем поля, специфичные для категории: «Телефон» — отдельно как есть (ТА/АТС/ВАТС),
 // «Вход» — короткий комментарий, всё остальное (Интернет, Телевизор, ВПН и т.д.) — единый шаблон «Интернет»
 function applyFieldVisibility() {
@@ -273,6 +342,94 @@ function copyToClipboard() {
   }).catch(() => {
     showStatus('⚠️ Не удалось скопировать — скопируйте вручную', 'err');
   });
+}
+
+// «📞 Заполнить Звонок» / «📧 Заполнить почта» из отдельного окна: окно не видит страницу
+// ТТМ, поэтому шлёт готовый текст комментария и канал в фон → фон пересылает в вкладку ТТМ
+function fillFromWindow(channel) {
+  if (callsWizardOn() && wzStep < 4) { showStatus('⚠️ Заполнение заявки — на шаге 4 «Подтверждение». Дойди до конца мастера', 'err'); return; }
+  const commentText = buildCopyText();
+  const ticket = (document.getElementById('f-ticket').value || '').trim();
+  if (!ticket) { showStatus('⚠️ Укажи номер ТТ — на какой странице заполнять', 'err'); return; }
+  showStatus('🔄 Заполняю заявку на странице ТТМ…', '');
+  chrome.runtime.sendMessage({ action: 'fillCallFromWindow', channel, commentText, ticket }).then(r => {
+    if (r && r.ok) showStatus('✅ Группа, куратор, канал и комментарий заполнены на странице ТТМ', 'ok');
+    else showStatus('⚠️ ' + ((r && r.problems) || ['нет ответа от вкладки ТТМ']).join(' · '), 'err');
+  }).catch(() => showStatus('⚠️ Не удалось связаться с вкладкой ТТМ', 'err'));
+}
+
+// ---- Мастер на 4 шага (как в панели): заполнение заявки только на шаге 4 ----
+const WZ_FIELD_STEP = {
+  'f-name': 1, 'f-org': 1, 'f-callerphone': 1, 'f-entry-comment': 1,
+  'f-identifier': 2, 'f-address': 2, 'f-issue': 2, 'f-phoneproblem': 2, 'f-issuetime': 2,
+  'f-schedule': 3, 'f-power': 3
+};
+let wzStep = 1;
+function callsWizardOn() { return document.body.dataset.layout === 'wizard'; }
+function wzTag() {
+  Object.entries(WZ_FIELD_STEP).forEach(([id, n]) => {
+    const el = document.getElementById(id);
+    const f = el && el.closest('.field');
+    if (f) f.dataset.wz = n;
+  });
+  const c1 = document.getElementById('f-contact-1');
+  const cf = c1 && c1.closest('.field');
+  if (cf) cf.dataset.wz = 3;
+  document.querySelectorAll('.tpl-card').forEach(el => el.dataset.wz = 2);
+  const tr = document.querySelector('.ticket-row'); if (tr) tr.dataset.wz = 1;
+  const cb = document.querySelector('.cat-box'); if (cb) cb.dataset.wz = 1;
+  const pv = document.getElementById('preview-card'); if (pv) pv.dataset.wz = 4;
+  ['btn-fill-call', 'btn-fill-email'].forEach(id => { const b = document.getElementById(id); if (b) b.dataset.wz = 4; });
+}
+function wzRender() {
+  const on = callsWizardOn();
+  document.querySelectorAll('[data-wz]').forEach(el => {
+    el.classList.toggle('wz-hide', on && Number(el.dataset.wz) !== wzStep);
+  });
+  document.querySelectorAll('.wz-stepbtn').forEach(b => {
+    const n = Number(b.dataset.go);
+    b.classList.toggle('cur', on && n === wzStep);
+    b.classList.toggle('done', on && n < wzStep);
+  });
+  const back = document.getElementById('wz-back'); if (back) back.style.visibility = wzStep === 1 ? 'hidden' : 'visible';
+  const next = document.getElementById('wz-next'); if (next) next.style.display = wzStep === 4 ? 'none' : '';
+  const hint = document.getElementById('wz-hint'); if (hint) hint.style.visibility = wzStep === 4 ? 'hidden' : 'visible';
+}
+function wzGo(n) { wzStep = Math.max(1, Math.min(4, Number(n) || 1)); wzRender(); }
+function wzNext() {
+  if (wzStep === 1 && !document.getElementById('f-info').value) { showStatus('⚠️ Выбери тип обращения', 'err'); return; }
+  if (wzStep === 2 && document.body.dataset.template !== 'entry') {
+    const issue = document.getElementById('f-issue');
+    if (issue && !issue.value.trim()) { showStatus('⚠️ Опиши суть проблемы', 'err'); return; }
+  }
+  showStatus('', '');
+  wzGo(wzStep + 1);
+}
+function wzInit() {
+  wzTag();
+  chrome.storage.local.get({ featureFlags: {} }, (d) => {
+    const on = !!(d.featureFlags && d.featureFlags.callsWizard);
+    document.body.dataset.layout = on ? 'wizard' : 'form';
+    const t = document.getElementById('wz-toggle'); if (t) t.textContent = on ? 'Форма' : 'Шаги';
+    wzRender();
+  });
+  const t = document.getElementById('wz-toggle');
+  if (t) t.addEventListener('click', () => {
+    const on = !callsWizardOn();
+    document.body.dataset.layout = on ? 'wizard' : 'form';
+    t.textContent = on ? 'Форма' : 'Шаги';
+    chrome.storage.local.get({ featureFlags: {} }, (d) => {
+      const ff = d.featureFlags || {}; ff.callsWizard = on;
+      chrome.storage.local.set({ featureFlags: ff });
+    });
+    wzRender();
+  });
+  document.querySelectorAll('.wz-stepbtn').forEach(b => b.addEventListener('click', () => {
+    const n = Number(b.dataset.go);
+    if (n > wzStep) wzNext(); else wzGo(n);
+  }));
+  const back = document.getElementById('wz-back'); if (back) back.addEventListener('click', () => wzGo(wzStep - 1));
+  const next = document.getElementById('wz-next'); if (next) next.addEventListener('click', wzNext);
 }
 
 // ---------- История звонков ----------
@@ -497,6 +654,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btn-save').addEventListener('click', saveCall);
   document.getElementById('btn-copy').addEventListener('click', copyToClipboard);
+  document.getElementById('btn-fill-call').addEventListener('click', () => fillFromWindow('Телефон'));
+  document.getElementById('btn-fill-email').addEventListener('click', () => fillFromWindow('E-mail'));
   document.getElementById('btn-find').addEventListener('click', findByTicket);
   document.getElementById('btn-open-ticket').addEventListener('click', openCurrentTicket);
   document.getElementById('btn-clear').addEventListener('click', clearForm);
@@ -556,19 +715,47 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   ttmWireCallerMirror('f-', () => { updatePreview(); scheduleDraftSave(); });
   let orgLookupOn = true;
-  chrome.storage.local.get({ featureFlags: {} }, (d) => { orgLookupOn = !(d.featureFlags && d.featureFlags.orgLookup === false); });
+  chrome.storage.local.get({ featureFlags: {} }, (d) => {
+    orgLookupOn = !(d.featureFlags && d.featureFlags.orgLookup === false);
+    regionLookupOn = !(d.featureFlags && d.featureFlags.regionLookup === false);
+  });
   ttmMountIdTags(document.getElementById('f-identifier'));
   // «Проблемный номер» — тегами, как ИНН/ЛС: несколько номеров, ПКМ — правка,
   // при наведении — оператор и регион (kody.su через фон, с кэшем)
   ttmMountIdTags(document.getElementById('f-phoneproblem'), TTM_PHONE_TAG_OPTS);
   // Контактные номера: при наведении — оператор и регион, как на тегах «Проблемного номера»
   ['f-phone1', 'f-phone2', 'f-phone3'].forEach(id => ttmWirePhoneOperatorHover(document.getElementById(id)));
+  // Адреса: регион/МРФ, Яндекс.Карты, исправление опечаток и «Услуга по адресу» — как в панели
+  wireAddressRegion('f-address', 'f-region-hint');
+  wireAddressRegion('f-address2', 'f-region-hint2');
+  wireAddressRegion('f-address3', 'f-region-hint3');
+  wireAddressSuggest('f-address', 'f-addr-suggest1');
+  wireAddressSuggest('f-address2', 'f-addr-suggest2');
+  wireAddressSuggest('f-address3', 'f-addr-suggest3');
+  document.querySelectorAll('.addr-map').forEach(btn => btn.addEventListener('click', () => {
+    const inp = document.getElementById(btn.getAttribute('data-addr'));
+    const addr = inp ? inp.value.trim() : '';
+    if (!addr) { showStatus('Сначала впиши адрес', 'err'); return; }
+    window.open('https://yandex.ru/maps/?text=' + encodeURIComponent(addr + ', Россия'), '_blank');
+  }));
+  document.querySelectorAll('.addr-service').forEach(btn => btn.addEventListener('click', () => {
+    const inp = document.getElementById(btn.getAttribute('data-addr'));
+    const raw = inp ? inp.value.trim() : '';
+    if (!raw) { showStatus('Сначала впиши адрес', 'err'); return; }
+    const addr = callsNormalizeAddressForSearch(raw);
+    if (!addr) { showStatus('Не удалось разобрать адрес', 'err'); return; }
+    chrome.storage.local.set({ pendingAddressSearch: { address: addr, at: Date.now() } }, () => {
+      openTicketTab('https://www.ttm.rt.ru/#/tickets/createticket');
+      showStatus('🔍 Открываю создание ТТ — впишу «' + addr + '», когда появится поле «Адрес»', 'ok');
+    });
+  }));
   ttmWireOrgLookup({
     idEl: document.getElementById('f-identifier'),
     orgEl: document.getElementById('f-org'),
     hintEl: document.getElementById('f-org-hint'),
     isEnabled: () => orgLookupOn
   });
+  wzInit();
 
   const previewToggle = document.getElementById('preview-toggle');
   const previewPre = document.getElementById('preview-text');

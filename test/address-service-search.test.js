@@ -5,14 +5,15 @@
 const fs = require('fs');
 const path = require('path');
 const content = fs.readFileSync(path.join(__dirname, '..', 'content.js'), 'utf8');
+const shared = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
 
 let passed = 0, failed = 0;
 const check = (name, cond) => { if (cond) passed++; else failed++; console.log((cond ? 'PASS' : 'FAIL') + ' — ' + name); };
 
-// Функциональный прогон нормализации (со словарями городов/регионов из исходника)
-const cityDict = content.slice(content.indexOf('const CITY_TO_REGION'), content.indexOf('function callsFindRegionByCity'));
-const regionDict = content.slice(content.indexOf('const REGION_TO_MRF_CODE'), content.indexOf('// Полная подпись по коду'));
-const fnSrc = content.slice(content.indexOf('function callsNormalizeAddressForSearch'), content.indexOf('// Навешивает подсказку региона/МРФ на поле адреса'));
+// Функциональный прогон нормализации (хелперы и словари живут в shared.js — общие с окном)
+const cityDict = shared.slice(shared.indexOf('const CITY_TO_REGION'), shared.indexOf('function callsFindRegionByCity'));
+const regionDict = shared.slice(shared.indexOf('const REGION_TO_MRF_CODE'), shared.indexOf('// Полная подпись по коду'));
+const fnSrc = shared.slice(shared.indexOf('function callsNormalizeAddressForSearch'), shared.indexOf('const TTM_CHANGELOG'));
 let norm = null;
 try { norm = new Function(cityDict + '\n' + regionDict + '\n' + fnSrc + '\nreturn callsNormalizeAddressForSearch;')(); } catch (e) { console.log('ошибка извлечения:', e.message); }
 check('нормализация извлекается', !!norm);
