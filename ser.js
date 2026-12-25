@@ -230,16 +230,25 @@
     return false;
   }
 
-  function cepQueries(acc, tags, prefixes) {
-    const base = String(acc || '').trim();
-    if (!base) return [];
-    const prefs = [''].concat(String(prefixes || '').split(',').map(s => s.trim()).filter(Boolean));
-    const tagStr = String(tags || '').trim();
+  // extraNumbers — номера ПРМОН/ГП_СПД из идентификаторов звонка: пробуются отдельными
+  // вариантами наравне с номером аварии. Тег (TG:номер из звонка) стоит ПЕРЕД номером
+  function cepQueries(acc, tg, prefixes, extraNumbers) {
+    const bases = [String(acc || '').trim()]
+      .concat((extraNumbers || []).map(n => String(n).trim()))
+      .filter(Boolean);
+    const tag = /^TG:\d+$/i.test(String(tg || '').trim()) ? String(tg).trim() : '';
+    if (!bases.length && !tag) return [];
+    // TG: — не префикс подписи: он встаёт перед номером со своим номером из звонка
+    const prefs = [''].concat(String(prefixes || '').split(',').map(s => s.trim())
+      .filter(p => p && p.toUpperCase() !== 'TG:'));
     const out = [];
-    for (const p of prefs) {
-      const v = p + base;
-      const q = tagStr ? v + ', ' + tagStr : v;
-      if (!out.includes(q)) out.push(q);
+    if (tag) out.push(tag);
+    for (const base of bases) {
+      for (const p of prefs) {
+        const v = p + base;
+        const q = tag ? tag + ', ' + v : v;
+        if (!out.includes(q)) out.push(q);
+      }
     }
     return out;
   }
@@ -257,7 +266,7 @@
       }
     }
     if (!input) { toast('CEP: не нашёл поле поиска'); return; }
-    const queries = cepQueries(p.acc, p.tags, p.prefixes);
+    const queries = cepQueries(p.acc, p.tg, p.prefixes, p.numbers);
     for (let i = 0; i < queries.length; i++) {
       toast('CEP: ищу ' + queries[i] + (queries.length > 1 ? ' (вариант ' + (i + 1) + '/' + queries.length + ')' : ''));
       const ok = await cepTryQuery(input, queries[i]);
@@ -295,8 +304,8 @@
     fab.addEventListener('click', () => {
       const acc = prompt('CEP: номер аварии или подпись (теги и префиксы — из ⚙ → CEP в ТТМ)');
       if (!acc || !acc.trim()) return;
-      chrome.storage.local.get({ cepTags: '', cepPrefixes: 'ПРМОН-' }, (cfg) => {
-        runCepAutoSearch({ acc: acc.trim(), tags: cfg.cepTags, prefixes: cfg.cepPrefixes });
+      chrome.storage.local.get({ cepPrefixes: 'TG:, ПРМОН-, ГП_СПД-' }, (cfg) => {
+        runCepAutoSearch({ acc: acc.trim(), tg: '', prefixes: cfg.cepPrefixes });
       });
     });
     document.body.appendChild(fab);

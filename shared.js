@@ -772,10 +772,11 @@ function ttmParseGrafanaTermination(text) {
 // ============ Идентификаторы клиента тегами: ИНН / ЛС / Логин / ПП / Договор / IP ============
 // В форме видно теги, а в само поле (то, что уходит в комментарий и историю) пишется строка
 // «ИНН 7707083893; ЛС 510012345678; Логин ivanov». Старые записи без подписей тоже разбираются
-const TTM_ID_TYPES = ['ИНН', 'ЛС', 'Логин', 'ПП', 'Договор', 'IP', 'TG', 'ПРМОН', 'Домен'];
+const TTM_ID_TYPES = ['ИНН', 'ЛС', 'Логин', 'ПП', 'Договор', 'IP', 'TG', 'ПРМОН', 'ГП_СПД', 'Домен'];
 
-// Префикс при копировании значения тега: в CEP/СЕР ищут «ПРМОН-67924920» и «TG:534585»
-const TTM_ID_COPY_PREFIX = { 'ПРМОН': 'ПРМОН-', 'TG': 'TG:' };
+// Префикс при копировании значения тега: в СЕР/CEP только три формата —
+// «TG:534585», «ПРМОН-67924920», «ГП_СПД-9812246»
+const TTM_ID_COPY_PREFIX = { 'ПРМОН': 'ПРМОН-', 'ГП_СПД': 'ГП_СПД-', 'TG': 'TG:' };
 
 function ttmIdTypeFromWord(w) {
   const t = String(w || '').toLowerCase().replace(/[.:№#]/g, '');
@@ -787,15 +788,18 @@ function ttmIdTypeFromWord(w) {
   if (t === 'ip' || t === 'айпи' || t === 'ип') return 'IP';
   if (t === 'tg' || t === 'тг') return 'TG';
   if (t === 'прмон' || t === 'прмон-') return 'ПРМОН';
+  if (t === 'гп_спд' || t === 'гп_спд-') return 'ГП_СПД';
   if (t === 'домен' || t === 'domain') return 'Домен';
   return null;
 }
 
-// «ПРМОН-67924920» / «TG:534585» одним токеном — узнаём с префиксом, значение храним без него
+// «ПРМОН-67924920» / «ГП_СПД-9812246» / «TG:534585» одним токеном — узнаём с префиксом,
+// значение храним без него
 function ttmIdPrefixed(w) {
-  const m = String(w || '').match(/^(прмон|тг|tg)[:\-\s]*(\d+)$/i);
+  const m = String(w || '').match(/^(прмон|гп_спд|тг|tg)[:\-\s]*(\d+)$/i);
   if (!m) return null;
-  return { type: /прмон/i.test(m[1]) ? 'ПРМОН' : 'TG', value: m[2] };
+  const type = /прмон/i.test(m[1]) ? 'ПРМОН' : /гп_спд/i.test(m[1]) ? 'ГП_СПД' : 'TG';
+  return { type, value: m[2] };
 }
 
 // Тип без подписи — по самому значению: цифры с верной контрольной суммой ИНН → ИНН,
@@ -849,6 +853,18 @@ function ttmClientIdCandidates(text) {
   tags.filter(t => t.type === 'ЛС').forEach(t => {
     const d = t.value.replace(/\D/g, '');
     if (d.length >= 5 && !seen.has('a' + d)) { seen.add('a' + d); out.push({ account: d }); }
+  });
+  return out;
+}
+
+// TG/ПРМОН/ГП_СПД из идентификаторов звонка — для поиска CEP после «Связать СИ»:
+// TG дописывается к запросу тегом («номер, TG:534585»), номера ПРМОН (подпись клиентского
+// инцидента) и ГП_СПД (групповая авария) пробуются отдельными вариантами наравне с номером аварии
+function ttmCepFromIdTags(text) {
+  const out = { tags: [], numbers: [] };
+  ttmParseIdTags(text).forEach(t => {
+    if (t.type === 'TG' && t.value && !out.tags.includes('TG:' + t.value)) out.tags.push('TG:' + t.value);
+    if ((t.type === 'ПРМОН' || t.type === 'ГП_СПД') && t.value && !out.numbers.includes(t.value)) out.numbers.push(t.value);
   });
   return out;
 }
@@ -979,11 +995,14 @@ function ttmMountIdTags(inputEl, opts) {
   const parse = opts.parse || ttmParseIdTags;
   const format = opts.format || ttmFormatIdTags;
   const isId = !opts.types; // штатное поле ИНН/ЛС: слова-типы и завершение ввода пробелом
+  // TG/ПРМОН/ГП_СПД в ряду кнопок типов не нужны — они узнаются по префиксу при вводе
+  // («TG:534585», «ПРМОН-67924920»); в настройках CEP ряд типов остаётся (там он весь смысл поля)
+  const rowTypes = isId ? types.filter(t => !TTM_ID_COPY_PREFIX[t]) : types;
 
   const box = document.createElement('div');
   box.className = 'ttm-tags';
   box.innerHTML = `
-    ${types.length > 1 ? `<div class="ttm-tags-types">${types.map(t => `<button type="button" class="ttm-tags-typebtn" data-type="${t}">${t}</button>`).join('')}</div>` : ''}
+    ${rowTypes.length > 1 ? `<div class="ttm-tags-types">${rowTypes.map(t => `<button type="button" class="ttm-tags-typebtn" data-type="${t}">${t}</button>`).join('')}</div>` : ''}
     <div class="ttm-tags-field">
       <span class="ttm-tags-list"></span>
       <span class="ttm-tags-pending"></span>
@@ -1017,6 +1036,7 @@ function ttmMountIdTags(inputEl, opts) {
     if (!t || !chip || chip.querySelector('.ttm-tag-edit')) return;
     ttmTagTipHide();
     const valEl = chip.querySelector('.ttm-tag-val');
+    if (!valEl) return; // чип-префикс без значения — править нечего, тип меняется кнопкой типа
     const inp = document.createElement('input');
     inp.type = 'text';
     inp.className = 'ttm-tag-edit';
@@ -1051,22 +1071,27 @@ function ttmMountIdTags(inputEl, opts) {
       chip.className = 'ttm-tag ttm-tag-' + (ti >= 0 ? ti : 0);
       const valTitle = 'Клик — скопировать' + (TTM_ID_COPY_PREFIX[t.type] ? ' ' + TTM_ID_COPY_PREFIX[t.type] + t.value : '')
         + ' · ПКМ — редактировать' + (t.type === 'ИНН' ? ' · колесо — создать ТТ по ИНН' : '');
-      chip.innerHTML = `${types.length > 1 ? `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(t.type)}</button>` : ''}<span class="ttm-tag-val" title="${ttmEsc(valTitle)}">${ttmEsc(t.value)}</span><button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
+      // кнопка типа показывает префикс копирования («ПРМОН-», «TG:») — видно, что встанет перед номером
+      const typeLabel = TTM_ID_COPY_PREFIX[t.type] || t.type;
+      // чипы-префиксы без значения («ПРМОН-») показывают только тип — номер не нужен
+      chip.innerHTML = `${types.length > 1 ? `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(typeLabel)}</button>` : ''}${t.value ? `<span class="ttm-tag-val" title="${ttmEsc(valTitle)}">${ttmEsc(t.value)}</span>` : ''}<button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
       const valEl = chip.querySelector('.ttm-tag-val');
-      valEl.addEventListener('click', () => {
-        navigator.clipboard.writeText((TTM_ID_COPY_PREFIX[t.type] || '') + t.value).then(() => {
-          valEl.textContent = '✓ скопировано';
-          chip.classList.add('ttm-tag-copied');
-          setTimeout(() => { valEl.textContent = t.value; chip.classList.remove('ttm-tag-copied'); }, 900);
-        }).catch(() => {});
-      });
-      // Клик колесом по ИНН — создать ТТ и искать по этому ИНН (открытая вкладка создания подхватится)
-      chip.addEventListener('mousedown', (e) => { if (e.button === 1 && t.type === 'ИНН') e.preventDefault(); });
-      valEl.addEventListener('auxclick', (e) => {
-        if (e.button !== 1 || t.type !== 'ИНН') return;
-        e.preventDefault();
-        ttmOpenInnSearch(t.value, chip);
-      });
+      if (valEl) {
+        valEl.addEventListener('click', () => {
+          navigator.clipboard.writeText((TTM_ID_COPY_PREFIX[t.type] || '') + t.value).then(() => {
+            valEl.textContent = '✓ скопировано';
+            chip.classList.add('ttm-tag-copied');
+            setTimeout(() => { valEl.textContent = t.value; chip.classList.remove('ttm-tag-copied'); }, 900);
+          }).catch(() => {});
+        });
+        // Клик колесом по ИНН — создать ТТ и искать по этому ИНН (открытая вкладка создания подхватится)
+        chip.addEventListener('mousedown', (e) => { if (e.button === 1 && t.type === 'ИНН') e.preventDefault(); });
+        valEl.addEventListener('auxclick', (e) => {
+          if (e.button !== 1 || t.type !== 'ИНН') return;
+          e.preventDefault();
+          ttmOpenInnSearch(t.value, chip);
+        });
+      }
       const typeBtn = chip.querySelector('.ttm-tag-type');
       if (typeBtn) typeBtn.addEventListener('click', () => {
         t.type = types[(types.indexOf(t.type) + 1) % types.length];
@@ -1104,7 +1129,16 @@ function ttmMountIdTags(inputEl, opts) {
   // Добавить то, что набрано (может быть несколько значений сразу: «ИНН 770… ЛС 510…»)
   const commit = () => {
     const raw = typed.value.trim();
-    if (!raw) return false;
+    // emptyValue: чипы-префиксы без значения («ПРМОН-») — выбрал тип кнопкой и Enter
+    if (!raw) {
+      if (!opts.emptyValue || !pendingType) return false;
+      if (tags.some(t => t.type === pendingType && !t.value)) return false;
+      tags = tags.concat({ type: pendingType, value: '' });
+      typed.value = '';
+      setPending(null);
+      render(); write();
+      return true;
+    }
     let added = parse(raw);
     if (pendingType && added.length) added[0] = { ...added[0], type: pendingType };
     if (!added.length) return false;
@@ -1729,6 +1763,10 @@ const TTM_CHANGELOG = [
     'Адрес в «Звонках» больше не ломается при поиске услуги (🔍): дробь дома «4 / 1» собирается в «4/1», отдельная буква приклеивается к дому («дом 5 а» → «5а», а не «а 5» в улице), порядок «город улица дом» соблюдается. Подсказки ✏️ (Яндекс) исправляют опечатки, но части адреса сохраняют в твоём порядке («дом улица город» так и останется); регион/страна из подсказки не подставляются',
     'Новые теги в «ИНН / ЛС / Логин / ПП / Договор / IP»: TG («TG:534585»), ПРМОН («ПРМОН-67924920») и Домен для ВАТС («vats.example.ru»). Узнаются с префиксом и без, по слову-подписи и по значению; клик по тегу копирует в формате CEP/СЕР — «TG:534585», «ПРМОН-67924920»',
     'Клик колесом по ИНН-тегу: открывается создание ТТ (уже открытая вкладка создания переиспользуется, новая не плодится), «Искать по» переключается на ИНН — даже если там стоял адрес, — вписывается кликнутый ИНН и нажимается «Найти». Как поиск по CMS/адресу, клиента выбирает оператор'
+  ] },
+  { v: '2.58.0', date: '26.12.2026', items: [
+    'Тег в CEP = префикс ПЕРЕД номером: «TG:», «ПРМОН-», «ГП_СПД-» (и свои). Поиск после «Связать СИ» строит запросы как «TG:534585, ПРМОН-62436486»: тег перед номером, префиксы подписи подставляются перед номером аварии и перед номерами ПРМОН/ГП_СПД из идентификаторов звонка (они пробуются отдельными вариантами), номер для TG берётся из звонка. Поиск перебирает варианты, пока не найдёт',
+    'Настройки CEP (⚙ → «CEP — поиск аварии») — одно поле-теги, как ИНН/ЛС: чипы-префиксы «TG:», «ПРМОН-», «ГП_СПД-» (кнопка типа + Enter — добавить, ✕ — убрать), свой префикс дописывается вводом + Enter и становится кнопкой типа. В поле идентификаторов звонка кнопка типа у TG/ПРМОН/ГП_СПД показывает префикс («ПРМОН-», «TG:», «ГП_СПД-») — видно, что встанет перед номером; добавлен тип ГП_СПД. Кнопки TG/ПРМОН/ГП_СПД из ряда типов поля убраны — они узнаются по префиксу при вводе, ряд не засоряется'
   ] },
   { v: '2.56.0', date: '24.12.2026', items: [
     '🎚 Новогодняя тема: общий тумблер «🎄 Новогоднее оформление» плюс отдельные переключатели для каждой функции — «❄ Снег», «💡 Гирлянда», «💠 Неоновая рамка», «📋 Плашка До НГ». Общий выключает всё сразу, отдельные гасят только своё. Переключатели есть в настройках панели и в меню 🎨 на странице ТТМ; окно «Звонки» подхватывает само. Настройки синхронизируются между вкладками, открытое меню 🎨 при перестроении не закрывается'

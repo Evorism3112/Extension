@@ -30,16 +30,19 @@ function deep(name, got, want) { eq(name, JSON.stringify(got), JSON.stringify(wa
 eq('типы содержат TG', TTM_ID_TYPES.includes('TG'), true);
 eq('типы содержат ПРМОН', TTM_ID_TYPES.includes('ПРМОН'), true);
 eq('типы содержат Домен', TTM_ID_TYPES.includes('Домен'), true);
+eq('типы содержат ГП_СПД', TTM_ID_TYPES.includes('ГП_СПД'), true);
 
 // Слова-типы
 eq('слово tg', ttmIdTypeFromWord('tg'), 'TG');
 eq('слово тг', ttmIdTypeFromWord('тг'), 'TG');
 eq('слово прмон-', ttmIdTypeFromWord('прмон-'), 'ПРМОН');
+eq('слово гп_спд', ttmIdTypeFromWord('гп_спд'), 'ГП_СПД');
 eq('слово домен', ttmIdTypeFromWord('домен'), 'Домен');
 
 // Префиксные значения одним токеном
 deep('ПРМОН-67924920', ttmIdPrefixed('ПРМОН-67924920'), { type: 'ПРМОН', value: '67924920' });
 deep('TG:534585', ttmIdPrefixed('TG:534585'), { type: 'TG', value: '534585' });
+deep('ГП_СПД-9812246', ttmIdPrefixed('ГП_СПД-9812246'), { type: 'ГП_СПД', value: '9812246' });
 eq('без префикса — null', ttmIdPrefixed('7707083893'), null);
 
 // Разбор строки поля
@@ -60,6 +63,7 @@ deep('круговой рейс', round.map(t => t.type), ['ПРМОН', 'TG', '
 // Префиксы при копировании — формат CEP/СЕР
 eq('копия ПРМОН', TTM_ID_COPY_PREFIX['ПРМОН'] + '67924920', 'ПРМОН-67924920');
 eq('копия TG', TTM_ID_COPY_PREFIX['TG'] + '534585', 'TG:534585');
+eq('копия ГП_СПД', TTM_ID_COPY_PREFIX['ГП_СПД'] + '9812246', 'ГП_СПД-9812246');
 
 // Проводка: колесо по ИНН, watcher на создании ТТ, открытая вкладка переиспользуется
 const ok = (name, cond) => { if (cond) pass++; else fail++; console.log((cond ? 'PASS' : 'FAIL') + ' ' + name); };

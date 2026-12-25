@@ -4810,13 +4810,18 @@ function createSettingsPanel() {
   return panel;
 }
 
-// Блок настроек CEP: URL поиска, теги (дописываются к номеру через запятую, как в
-// примере CEP «ПРМОН-586372, TG:534585») и префиксы подписи (подпись бывает и просто номером)
+// Блок настроек CEP: URL поиска и теги — одним полем-тегами, как ИНН/ЛС в звонке.
+// Тег в понимании оператора = префикс ПЕРЕД номером: «TG:», «ПРМОН-», «ГП_СПД-» и свои
+// (свой префикс дописывается вводом + Enter). Чипы-префиксы без номера; номер для TG берётся
+// из идентификаторов звонка. В запросе CEP тег стоит перед номером («TG:534585, ПРМОН-62436486»)
 function ttmRenderCepSettings(container) {
   if (!container) return;
-  chrome.storage.local.get({ cepSearchUrl: '', cepTags: '', cepPrefixes: 'ПРМОН-' }, (cfg) => {
+  chrome.storage.local.get({ cepSearchUrl: '', cepPrefixes: 'TG:, ПРМОН-, ГП_СПД-' }, (cfg) => {
     const escAttr = (s) => String(s || '').replace(/"/g, '&quot;');
     const inpStyle = 'background:rgba(24,27,32,0.85);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:6px 8px;color:#f8fafc;font-size:12px;width:100%;';
+    const parsePrefixes = (text) => String(text || '').split(/[;,\n]+/).map(x => x.trim()).filter(Boolean);
+    let types = parsePrefixes(cfg.cepPrefixes);
+    if (!types.length) types = ['TG:', 'ПРМОН-', 'ГП_СПД-'];
     container.innerHTML = `
       <div class="ttm-ff-group-title">🔎 CEP — поиск аварии после привязки</div>
       <div style="display:flex;flex-direction:column;gap:8px;padding:2px 4px;">
@@ -4825,33 +4830,42 @@ function ttmRenderCepSettings(container) {
           <input type="text" id="ttm-cep-url" value="${escAttr(cfg.cepSearchUrl)}" placeholder="https://10.144.198.132/cep/prod/#/alarm/search" style="${inpStyle}">
         </div>
         <div style="display:flex;flex-direction:column;gap:3px;">
-          <span style="font-size:10px;color:#94a3b8;">Теги — дописываются к номеру через запятую (можно несколько)</span>
-          <input type="text" id="ttm-cep-tags" value="${escAttr(cfg.cepTags)}" placeholder="например TG:534585, РСПД" style="${inpStyle}">
+          <span style="font-size:10px;color:#94a3b8;">Теги CEP — префиксы перед номером (кнопка типа + Enter; свой префикс — ввод + Enter, ✕ — убрать)</span>
+          <input type="text" id="ttm-cep-prefixes" value="${escAttr(types.join(', '))}">
         </div>
-        <div style="display:flex;flex-direction:column;gap:3px;">
-          <span style="font-size:10px;color:#94a3b8;">Префиксы подписи через запятую (подпись бывает и просто номером)</span>
-          <input type="text" id="ttm-cep-prefixes" value="${escAttr(cfg.cepPrefixes)}" placeholder="ПРМОН-" style="${inpStyle}">
-        </div>
-        <div style="font-size:10.5px;color:#94a3b8;line-height:1.45;">После «Связать с СИ» расширение открывает CEP и ищет аварию: сначала просто номер, затем номер с префиксами подписи; к каждому варианту дописываются теги («номер, теги»). Поиск перебирает варианты, пока не найдёт.</div>
+        <div style="font-size:10.5px;color:#94a3b8;line-height:1.45;">После «Связать с СИ» расширение открывает CEP и ищет аварию: тег стоит перед номером («TG:534585, ПРМОН-62436486»). Префиксы подписи (ПРМОН-, ГП_СПД- и свои) подставляются перед номером аварии и перед номерами ПРМОН/ГП_СПД из звонка; номер для TG берётся из идентификаторов звонка. Поиск перебирает варианты, пока не найдёт.</div>
         <div id="ttm-cep-status" style="font-size:10.5px;color:#7cbf95;min-height:13px;"></div>
       </div>
     `;
+    const flash = () => {
+      const st = document.getElementById('ttm-cep-status');
+      if (st) { st.textContent = '✅ Сохранено'; setTimeout(() => { st.textContent = ''; }, 1500); }
+    };
     let cepTimer = null;
     const saveCepCfg = () => {
       clearTimeout(cepTimer);
       cepTimer = setTimeout(() => {
+        const list = parsePrefixes(document.getElementById('ttm-cep-prefixes').value);
         chrome.storage.local.set({
           cepSearchUrl: (document.getElementById('ttm-cep-url').value || '').trim(),
-          cepTags: (document.getElementById('ttm-cep-tags').value || '').trim(),
-          cepPrefixes: (document.getElementById('ttm-cep-prefixes').value || '').trim()
-        }, () => {
-          const st = document.getElementById('ttm-cep-status');
-          if (st) { st.textContent = '✅ Сохранено'; setTimeout(() => { st.textContent = ''; }, 1500); }
-        });
+          cepPrefixes: list.join(', ')
+        }, flash);
+        // появился/убран тип префикса — пересобираем блок, чтобы он был в кнопках типов
+        if (list.some(p => !types.includes(p)) || types.some(p => !list.includes(p))) ttmRenderCepSettings(container);
       }, 400);
     };
-    ['ttm-cep-url', 'ttm-cep-tags', 'ttm-cep-prefixes'].forEach(id => {
+    ['ttm-cep-url', 'ttm-cep-prefixes'].forEach(id => {
       document.getElementById(id).addEventListener('input', saveCepCfg);
+    });
+
+    // Теги — поле-теги как ИНН/ЛС: чипы-префиксы («TG:», «ПРМОН-», свои), кнопка типа + Enter —
+    // добавить чип, ввод своего префикса + Enter — новый тип, ✕ — убрать
+    ttmMountIdTags(document.getElementById('ttm-cep-prefixes'), {
+      types,
+      emptyValue: true,
+      parse: (text) => parsePrefixes(text).map(p => ({ type: p, value: '' })),
+      format: (tags) => tags.map(t => t.type).join(', '),
+      placeholder: 'тег-префикс… Enter — добавить'
     });
   });
 }
@@ -8122,10 +8136,18 @@ async function ttmMacroLinkGpSi() {
     else ttmMacroToast('⚠️ ' + ((res && res.message) || 'Не нашёл открытую карточку СЕР — открой её и повтори'), true, 8000);
   });
 
-  // 5) CEP: открываем поиск аварии и ищем по номеру/подписи (префиксы и теги — в ⚙ → CEP)
+  // 5) CEP: открываем поиск аварии и ищем по номеру/подписи (префиксы и теги — в ⚙ → CEP).
+  //    TG/ПРМОН из идентификаторов звонка едут вместе с номером: TG — тегом, ПРМОН — вариантом поиска
   if (FEATURE_FLAGS.cepAutoSearch) {
     if (acc) {
-      chrome.runtime.sendMessage({ action: 'cepSearchFromTtm', acc, tt }, (res) => {
+      let idText = '';
+      if (document.getElementById('ttm-calls-panel') && typeof callsGetValues === 'function') idText = callsGetValues().identifier || '';
+      else {
+        const d = await chrome.storage.local.get({ callDraft: null });
+        idText = (d.callDraft && d.callDraft.identifier) || '';
+      }
+      const cepIds = ttmCepFromIdTags(idText);
+      chrome.runtime.sendMessage({ action: 'cepSearchFromTtm', acc, tt, callTags: cepIds.tags, callNumbers: cepIds.numbers }, (res) => {
         if (chrome.runtime.lastError) { ttmMacroToast('⚠️ CEP: фон недоступен: ' + chrome.runtime.lastError.message, true); return; }
         if (res && res.ok) ttmMacroToast('🔎 CEP: открыт поиск аварии ' + acc, false, 6000);
         else ttmMacroToast('⚠️ ' + ((res && res.message) || 'Не удалось открыть CEP'), true, 8000);
