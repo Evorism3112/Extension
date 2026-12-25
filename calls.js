@@ -126,7 +126,8 @@ function wireAddressSuggest(inputId, suggestId) {
       const mySeq = ++seq;
       chrome.runtime.sendMessage({ action: 'suggestAddress', query: q }).then(r => {
         if (mySeq !== seq) return;
-        const list = ((r && r.suggestions) || []).filter(s => norm(s) !== norm(q)).slice(0, 3);
+        // исправления Яндекса — в порядке ввода оператора, а не в порядке сервиса
+        const list = ((r && r.suggestions) || []).map(s => callsReorderAddressLike(s, input.value)).filter(s => norm(s) !== norm(q)).slice(0, 3);
         if (!list.length) { hide(); return; }
         box.innerHTML = '';
         box.style.display = 'flex';

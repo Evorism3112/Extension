@@ -13,7 +13,8 @@ function extract(name) {
   return m[0];
 }
 const norm = src.match(/const ttmNorm = .*/);
-vm.runInThisContext([norm[0], extract('callsMaskPhone'), extract('callsSmartParse'), extract('callsSuggestCategory'), extract('ttmRegIssueFor'), extract('ttmRegServiceFor')].join('\n\n'));
+const issueTypes = src.match(/const TTM_REG_ISSUE_TYPES = [\s\S]*?\n};/);
+vm.runInThisContext([norm[0], issueTypes[0], extract('ttmCustomIssueFor'), extract('callsMaskPhone'), extract('callsSmartParse'), extract('callsSuggestCategory'), extract('ttmRegIssueFor'), extract('ttmRegServiceFor')].join('\n\n'));
 
 let pass = 0, fail = 0;
 function eq(name, got, want) {

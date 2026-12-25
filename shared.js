@@ -772,7 +772,10 @@ function ttmParseGrafanaTermination(text) {
 // ============ Идентификаторы клиента тегами: ИНН / ЛС / Логин / ПП / Договор / IP ============
 // В форме видно теги, а в само поле (то, что уходит в комментарий и историю) пишется строка
 // «ИНН 7707083893; ЛС 510012345678; Логин ivanov». Старые записи без подписей тоже разбираются
-const TTM_ID_TYPES = ['ИНН', 'ЛС', 'Логин', 'ПП', 'Договор', 'IP'];
+const TTM_ID_TYPES = ['ИНН', 'ЛС', 'Логин', 'ПП', 'Договор', 'IP', 'TG', 'ПРМОН', 'Домен'];
+
+// Префикс при копировании значения тега: в CEP/СЕР ищут «ПРМОН-67924920» и «TG:534585»
+const TTM_ID_COPY_PREFIX = { 'ПРМОН': 'ПРМОН-', 'TG': 'TG:' };
 
 function ttmIdTypeFromWord(w) {
   const t = String(w || '').toLowerCase().replace(/[.:№#]/g, '');
@@ -782,14 +785,26 @@ function ttmIdTypeFromWord(w) {
   if (t === 'пп') return 'ПП';
   if (t === 'договор' || t === 'дог' || t === 'д-р') return 'Договор';
   if (t === 'ip' || t === 'айпи' || t === 'ип') return 'IP';
+  if (t === 'tg' || t === 'тг') return 'TG';
+  if (t === 'прмон' || t === 'прмон-') return 'ПРМОН';
+  if (t === 'домен' || t === 'domain') return 'Домен';
   return null;
 }
 
+// «ПРМОН-67924920» / «TG:534585» одним токеном — узнаём с префиксом, значение храним без него
+function ttmIdPrefixed(w) {
+  const m = String(w || '').match(/^(прмон|тг|tg)[:\-\s]*(\d+)$/i);
+  if (!m) return null;
+  return { type: /прмон/i.test(m[1]) ? 'ПРМОН' : 'TG', value: m[2] };
+}
+
 // Тип без подписи — по самому значению: цифры с верной контрольной суммой ИНН → ИНН,
-// прочие цифры → ЛС, четыре группы через точку → IP, с буквами → логин
+// прочие цифры → ЛС, четыре группы через точку → IP, имя с точками (домен ВАТС) → Домен,
+// прочие буквы → логин
 function ttmIdGuessType(value) {
   const v = String(value || '').trim();
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return 'IP';
+  if (/^[a-z0-9][a-z0-9-]*(\.[a-z0-9-]+)+$/i.test(v) && /[a-z]/i.test(v)) return 'Домен';
   const digits = v.replace(/[\s-]/g, '');
   if (/^\d+$/.test(digits)) return ttmInnValid(digits) ? 'ИНН' : 'ЛС';
   return 'Логин';
@@ -809,6 +824,8 @@ function ttmParseIdTags(text) {
       if (t) { pendingType = t; return; }
       const clean = w.replace(/^[:№#]+/, '');
       if (!clean) return;
+      const pref = ttmIdPrefixed(clean);
+      if (pref) { tags.push(pref); pendingType = null; return; }
       tags.push({ type: pendingType || ttmIdGuessType(clean), value: clean });
       pendingType = null;
     });
@@ -931,6 +948,21 @@ const TTM_PHONE_TAG_OPTS = {
   hover: ttmPhoneOperatorHover
 };
 
+// Клик колесом по ИНН-тегу: кладём pendingInnSearch и открываем создание ТТ (как 🔍 по адресу).
+// Уже открытая вкладка создания переиспользуется: watcher переключит «Искать по» на ИНН и впишет его
+function ttmOpenInnSearch(inn, anchor) {
+  const digits = String(inn || '').replace(/\D/g, '');
+  if (!digits) return;
+  const origin = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? location.origin : 'https://www.ttm.rt.ru';
+  chrome.storage.local.set({ pendingInnSearch: { inn: digits, at: Date.now() } }, () => {
+    chrome.runtime.sendMessage({ action: 'openTicketTab', url: origin + '/#/tickets/createticket', prefer: '/tickets/createticket' }).catch(() => {});
+  });
+  if (anchor) {
+    ttmTagTipShow(anchor, '🔎 Открываю создание ТТ — поиск по ИНН ' + ttmEsc(digits));
+    setTimeout(ttmTagTipHide, 1500);
+  }
+}
+
 // Поле-теги поверх обычного input (сам input прячется, но остаётся источником значения —
 // черновик, история, шаблон комментария работают как раньше). Ввод: значение → Enter, запятая,
 // точка с запятой или пробел. Можно сначала сказать тип: «лс 123…», «логин ivanov», или нажать
@@ -1017,14 +1049,23 @@ function ttmMountIdTags(inputEl, opts) {
       const chip = document.createElement('span');
       const ti = types.indexOf(t.type);
       chip.className = 'ttm-tag ttm-tag-' + (ti >= 0 ? ti : 0);
-      chip.innerHTML = `${types.length > 1 ? `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(t.type)}</button>` : ''}<span class="ttm-tag-val" title="Клик — скопировать · ПКМ — редактировать">${ttmEsc(t.value)}</span><button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
+      const valTitle = 'Клик — скопировать' + (TTM_ID_COPY_PREFIX[t.type] ? ' ' + TTM_ID_COPY_PREFIX[t.type] + t.value : '')
+        + ' · ПКМ — редактировать' + (t.type === 'ИНН' ? ' · колесо — создать ТТ по ИНН' : '');
+      chip.innerHTML = `${types.length > 1 ? `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(t.type)}</button>` : ''}<span class="ttm-tag-val" title="${ttmEsc(valTitle)}">${ttmEsc(t.value)}</span><button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
       const valEl = chip.querySelector('.ttm-tag-val');
       valEl.addEventListener('click', () => {
-        navigator.clipboard.writeText(t.value).then(() => {
+        navigator.clipboard.writeText((TTM_ID_COPY_PREFIX[t.type] || '') + t.value).then(() => {
           valEl.textContent = '✓ скопировано';
           chip.classList.add('ttm-tag-copied');
           setTimeout(() => { valEl.textContent = t.value; chip.classList.remove('ttm-tag-copied'); }, 900);
         }).catch(() => {});
+      });
+      // Клик колесом по ИНН — создать ТТ и искать по этому ИНН (открытая вкладка создания подхватится)
+      chip.addEventListener('mousedown', (e) => { if (e.button === 1 && t.type === 'ИНН') e.preventDefault(); });
+      valEl.addEventListener('auxclick', (e) => {
+        if (e.button !== 1 || t.type !== 'ИНН') return;
+        e.preventDefault();
+        ttmOpenInnSearch(t.value, chip);
       });
       const typeBtn = chip.querySelector('.ttm-tag-type');
       if (typeBtn) typeBtn.addEventListener('click', () => {
@@ -1442,23 +1483,28 @@ function callsRegionToMrf(regionName) {
 function callsNormalizeAddressForSearch(addr) {
   let s = String(addr || '').replace(/ё/g, 'е').replace(/Ё/g, 'Е').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
   if (!s) return '';
+  // дробь дома: «4 / 1» → «4/1» — иначе токены разъезжаются и дом оказывается в середине улицы
+  s = s.replace(/(\d+)\s*\/\s*(\d+)/g, '$1/$2');
   // корпус/строение при доме: «87к1», «87 к1», «87 стр1», «87к1с2» → «87»
   s = s.replace(/(\d+)\s*(?:к|корп|корпус|стр|строение|с)\.?\s*\d+(?:\s*(?:к|корп|корпус|стр|строение|с)\.?\s*\d+)*/gi, '$1');
   // квартира: «12 кв 5» / «12 квартира 5» → «12» (\b не работает с кириллицей — без него)
   s = s.replace(/(?:кв|квартира)\.?\s*\d+/gi, '').replace(/\s+/g, ' ').trim();
+  // буква дома отдельно («дом 5 а») — приклеиваем к цифре, иначе она уезжает в улицу («а 5»)
+  s = s.replace(/(\d+)\s+([а-яa-z])(?=\s|$)/gi, '$1$2');
 
-  // дом: сначала ищем «д. 12»/«дом 12», иначе первое число в строке
+  // дом: сначала ищем «д. 12»/«дом 12» (с буквой и дробью: «5а», «4/1»), иначе первое число в строке
   let house = '', houseFirst = false;
-  const hm = s.match(/(?:^|\s)(?:д|дом)\.?\s*(\d+[а-яa-z]?)(?=\s|$)/i);
+  const hm = s.match(/(?:^|\s)(?:д|дом)\.?\s*(\d+(?:\/\d+)?[а-яa-z]?)(?=\s|$)/i);
   if (hm) {
     house = hm[1];
     houseFirst = hm.index === 0;
     s = (s.slice(0, hm.index) + ' ' + s.slice(hm.index + hm[0].length)).replace(/\s+/g, ' ').trim();
   } else {
     const toks = s.split(' ');
-    const i = toks.findIndex(t => /^\d+[а-яa-z]?$/i.test(t));
+    const i = toks.findIndex(t => /^\d+(?:\/\d+)?[а-яa-z]?$/i.test(t));
     if (i >= 0) { house = toks[i]; houseFirst = i === 0; toks.splice(i, 1); s = toks.join(' '); }
   }
+  house = house.toLowerCase();
 
   // город: словарь в любом месте строки, иначе «г. X»/«город X», иначе по позиции —
   // строка начиналась с дома («дом улица город») — город последний, иначе первый
@@ -1502,6 +1548,45 @@ function callsNormalizeAddressForSearch(addr) {
   const types = new Set(['шоссе', 'шосе', 'шос', 'улица', 'ул', 'проспект', 'пр-т', 'просп', 'пр', 'переулок', 'пер', 'бульвар', 'б-р', 'площадь', 'пл', 'тупик', 'тракт', 'проезд', 'пр-д', 'набережная', 'наб', 'аллея', 'линия', 'км', 'километр', 'микрорайон', 'мкр', 'квартал', 'кв-л', 'деревня', 'дер', 'село', 'поселок', 'пос', 'станица', 'ст-ца', 'хутор', 'аул', 'разъезд', 'рзд', 'станция', 'ст', 'слобода', 'городок', 'г', 'гор', 'город', 'д', 'дом', 'область', 'край', 'республика', 'автономный', 'округ', 'ао', 'район', 'р-н', 'городской', 'муниципальный']);
   const street = s.split(' ').filter(tok => tok && !types.has(tok.toLowerCase().replace(/\.$/, ''))).join(' ');
   return [city, street, house].filter(Boolean).join(' ');
+}
+
+// Подсказка Яндекса приходит в порядке сервиса (город улица дом, иногда с регионом).
+// Исправления опечаток применяем, но части выстраиваем в порядке ввода оператора:
+// «дом улица город» так и останется. Регион/страну из подсказки убираем — в адресе звонка они ни к чему
+function callsReorderAddressLike(suggestion, original) {
+  const parts = String(suggestion || '').split(',').map(p => p.trim()).filter(Boolean);
+  if (parts.length < 2) return String(suggestion || '').trim();
+  const norm = (t) => String(t || '').toLowerCase().replace(/ё/g, 'е').replace(/\s*\/\s*/g, '/').replace(/[^a-zа-я0-9/]+/gi, ' ').trim();
+  const isRegion = (p) => /^(россия|.*область|.*край|республика\s.*|.*район|.*округ)$/i.test(p);
+  const kept = parts.filter(p => !isRegion(p));
+  if (!kept.length) return String(suggestion || '').trim();
+  const origTokens = norm(original).split(' ').filter(Boolean);
+  const nums = (t) => (t.match(/\d+/g) || []).join('/');
+  const lev = (a, b) => {
+    if (a === b) return 0;
+    if (Math.abs(a.length - b.length) > 2) return 3;
+    let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const cur = [i];
+      for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = cur;
+    }
+    return prev[b.length];
+  };
+  // позиция части в вводе: точное слово, номер дома или исправленное опечаткой слово (до 2 букв разницы)
+  const pos = (p) => {
+    let best = Infinity;
+    norm(p).split(' ').forEach(w => {
+      if (!w) return;
+      origTokens.forEach((o, i) => {
+        if (o === w || (nums(w) && nums(w) === nums(o)) || (w.length >= 5 && o.length >= 5 && lev(w, o) <= 2)) best = Math.min(best, i);
+      });
+    });
+    return best;
+  };
+  return kept.map((p, i) => ({ p, i, k: pos(p) }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map(x => x.p).join(', ');
 }
 
 // ============ Новогоднее оформление: снег и гирлянда в панели и окне ============
@@ -1637,6 +1722,14 @@ function callsNyApply(root, header, opts) {
 }
 
 const TTM_CHANGELOG = [
+  { v: '2.57.0', date: '26.12.2026', items: [
+    'Свои причины поломки в «Звонках»: кнопка ＋ у кнопок «Сути проблемы» открывает редактор — своя формулировка («Тишина в трубке», «Потеря пакетов») с привязкой к стандартному «Типу обращения» ТТМ. Клик (ЛКМ) по своей кнопке ставит твой текст в «Суть проблемы», а на регистрации ТТ выбирается привязанный тип, а не угадывается по словам. ПКМ по своей кнопке — сразу её правка; «Сохранить» закрывает редактор. Причины хранятся по категориям: Интернет, VPN, Телефон/ВАТС. Тумблер «Свои причины поломки» в ⚙ → «Функции и автоматизация»',
+    'Адаптивный список кнопок «Сути проблемы»: чем чаще нажимаешь кнопку, тем выше она стоит — частые причины поднимаются наверх, и стандартные названия ТТМ, и свои причины. Счётчики общие для всех вкладок',
+    'Кнопка … перед ＋: на виду только шесть частых кнопок «Сути проблемы» (выбранная видна всегда), весь список причин — под …, повторный клик сворачивает. Ряд кнопок больше не разрастается на пол-экрана',
+    'Адрес в «Звонках» больше не ломается при поиске услуги (🔍): дробь дома «4 / 1» собирается в «4/1», отдельная буква приклеивается к дому («дом 5 а» → «5а», а не «а 5» в улице), порядок «город улица дом» соблюдается. Подсказки ✏️ (Яндекс) исправляют опечатки, но части адреса сохраняют в твоём порядке («дом улица город» так и останется); регион/страна из подсказки не подставляются',
+    'Новые теги в «ИНН / ЛС / Логин / ПП / Договор / IP»: TG («TG:534585»), ПРМОН («ПРМОН-67924920») и Домен для ВАТС («vats.example.ru»). Узнаются с префиксом и без, по слову-подписи и по значению; клик по тегу копирует в формате CEP/СЕР — «TG:534585», «ПРМОН-67924920»',
+    'Клик колесом по ИНН-тегу: открывается создание ТТ (уже открытая вкладка создания переиспользуется, новая не плодится), «Искать по» переключается на ИНН — даже если там стоял адрес, — вписывается кликнутый ИНН и нажимается «Найти». Как поиск по CMS/адресу, клиента выбирает оператор'
+  ] },
   { v: '2.56.0', date: '24.12.2026', items: [
     '🎚 Новогодняя тема: общий тумблер «🎄 Новогоднее оформление» плюс отдельные переключатели для каждой функции — «❄ Снег», «💡 Гирлянда», «💠 Неоновая рамка», «📋 Плашка До НГ». Общий выключает всё сразу, отдельные гасят только своё. Переключатели есть в настройках панели и в меню 🎨 на странице ТТМ; окно «Звонки» подхватывает само. Настройки синхронизируются между вкладками, открытое меню 🎨 при перестроении не закрывается'
   ] },

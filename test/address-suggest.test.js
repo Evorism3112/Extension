@@ -6,6 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const bg = fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8');
 const content = fs.readFileSync(path.join(__dirname, '..', 'content.js'), 'utf8');
+const calls = fs.readFileSync(path.join(__dirname, '..', 'calls.js'), 'utf8');
+const shared = fs.readFileSync(path.join(__dirname, '..', 'shared.js'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
 
 let passed = 0, failed = 0;
@@ -30,6 +32,21 @@ if (parse) {
   check('hl-куски склеены в строку', res.every(s => typeof s === 'string' && !s.includes('hl')));
   check('мусорный ответ → пусто', parse('not jsonp').length === 0 && parse('').length === 0);
 }
+
+// Порядок частей: исправления Яндекса применяются, но порядок ввода оператора сохраняется
+const reorderSrc = shared.slice(shared.indexOf('function callsReorderAddressLike'), shared.indexOf('// ============ Новогоднее оформление'));
+let reorder = null;
+try { reorder = new Function(reorderSrc + '\nreturn callsReorderAddressLike;')(); } catch (e) { console.log('ошибка извлечения:', e.message); }
+check('reorder извлекается', !!reorder);
+if (reorder) {
+  check('дом улица город — порядок ввода сохранён (с опечаткой)', reorder('Москва, Щёлковское шоссе, 87к1', '87к1 Щилковское шоссе Москва') === '87к1, Щёлковское шоссе, Москва');
+  check('регион/страна не подставляются', reorder('Россия, Московская область, Москва, Тверская, 5', '5 Тверская Москва') === '5, Тверская, Москва');
+  check('одна часть — без изменений', reorder('Москва', 'Москва') === 'Москва');
+  check('несовпавшая часть — в конце', reorder('Москва, Ленина, 5', 'Ленина 5') === 'Ленина, 5, Москва');
+  check('дробь дома матчится с пробелами', reorder('Москва, Серова, 4/1', '4 / 1 Серова Москва') === '4/1, Серова, Москва');
+}
+check('панель: подсказки в порядке ввода', content.includes('callsReorderAddressLike(s, input.value)'));
+check('окно: подсказки в порядке ввода', calls.includes('callsReorderAddressLike(s, input.value)'));
 
 // Панель: подсказки на всех полях, клик подставляет адрес
 check('подсказки навешаны на 3 поля адреса', content.includes("callsWireAddressSuggest('cf-address', 'cf-addr-suggest1')") && content.includes("callsWireAddressSuggest('cf-address2', 'cf-addr-suggest2')") && content.includes("callsWireAddressSuggest('cf-address3', 'cf-addr-suggest3')"));

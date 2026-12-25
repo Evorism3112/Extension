@@ -464,14 +464,16 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 // ============ Клик по системному уведомлению — открывает соответствующий тикет ============
 
-function openOrFocusTicketTab(targetUrl) {
+function openOrFocusTicketTab(targetUrl, preferPattern) {
   const match = (targetUrl || '').match(/;id=(\d+)/);
   const ticketId = match ? match[1] : null;
 
   chrome.tabs.query({ url: TTM_TAB_PATTERNS }, (tabs) => {
+    // prefer — переиспользовать открытую вкладку с этим фрагментом URL (например создание ТТ),
+    // а не плодить новые: поиск по ИНН из звонка должен подхватиться уже открытой формой
     const existing = ticketId
       ? tabs.find(t => t.url && t.url.includes(`;id=${ticketId}`))
-      : null;
+      : (preferPattern ? tabs.find(t => t.url && t.url.includes(preferPattern)) : null);
 
     if (existing) {
       chrome.tabs.update(existing.id, { active: true });
@@ -2103,7 +2105,7 @@ function handleRuntimeMessage(request, sender, sendResponse) {
   }
 
   if (request.action === 'openTicketTab') {
-    openOrFocusTicketTab(request.url);
+    openOrFocusTicketTab(request.url, request.prefer);
     sendResponse({ status: 'ok' });
     return true;
   }

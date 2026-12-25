@@ -32,6 +32,7 @@ const DEFAULT_FEATURE_FLAGS = {
   callsSmartPaste: true,      // Умная вставка: строка «ФИО +7… доб.…, ООО…, г.…» разбирается по полям
   callsPhoneMask: true,       // Маска +7 (XXX) XXX-XX-XX при вводе номеров, ✓ при 11 цифрах
   callsIssueSuggest: true,    // Подсказка категории и «Типа обращения» по тексту сути проблемы
+  callsCustomIssues: true,    // Свои причины поломки с привязкой к «Типу обращения» ТТМ, адаптивный список
   callsVipBadge: true,        // VIP-бейдж в шапке панели звонков, если ТТ помечен VIP в мониторинге
   regIssueAuto: true,         // «Причина обращения» на регистрации ТТ — сама из панели «Звонки»
   addrAutoFill: true,         // Блок после адреса на создании ТТ (Интернет) — сам, без F2
@@ -89,6 +90,7 @@ const FEATURE_ITEMS_META = [
       { key: 'callsSmartPaste', title: 'Умная вставка в звонок', desc: 'Кнопка 📋 у номера ТТ: вставь строку «ФИО +7… доб.…, ООО…, г.…» — имя, номер, добавочный, организация и адрес разложатся по пустым полям' },
       { key: 'callsPhoneMask', title: 'Маска телефонного номера', desc: 'Номера форматируются в +7 (XXX) XXX-XX-XX прямо при вводе, зелёная рамка и ✓ когда все 11 цифр на месте' },
       { key: 'callsIssueSuggest', title: 'Подсказка категории из сути', desc: 'По тексту «Сути проблемы» подсвечивает подходящую категорию и предлагает «Тип обращения» — клик по подсказке применяет категорию' },
+      { key: 'callsCustomIssues', title: 'Свои причины поломки', desc: 'Кнопка ＋ у кнопок «Сути проблемы»: своя формулировка («Тишина в трубке», «Потеря пакетов») с привязкой к стандартному «Типу обращения» ТТМ — на регистрации выбирается привязанный тип. Список адаптивный: часто нажимаемые кнопки поднимаются наверх' },
       { key: 'callsVipBadge', title: 'VIP-бейдж в звонках', desc: 'Если введённый ТТ помечен VIP в журнале мониторинга — золотой бейдж в шапке панели «Звонки»' },
       { key: 'regIssueAuto', title: 'Причина обращения из звонка', desc: 'На регистрации ТТ сама ставит Тип услуги, Вид услуги и Тип обращения по категории и «Сути проблемы» — только в пустые поля' },
       { key: 'addrAutoFill', title: 'Автозаполнение после адреса', desc: 'Как только на создании ТТ (Интернет) появился адрес — сама заполняет технологию «Оптика», интерфейс «GigabitEthernet», единицы «Кб/с», тип канала «Основной», скорость / CE / PE — прочерк (тот же макрос, что F2 → «Форма тикета»)' },
@@ -129,6 +131,8 @@ function applyFeatureFlags(raw) {
     document.querySelectorAll('#ttm-calls-panel .ttm-phone-ok').forEach(el => el.classList.remove('ttm-phone-ok'));
     document.querySelectorAll('#ttm-calls-panel .ttm-phone-check').forEach(el => { el.textContent = ''; });
   }
+  if (FEATURE_FLAGS.callsCustomIssues === false) document.getElementById('cf-issue-editor')?.classList.remove('on');
+  if (typeof callsRenderIssueChips === 'function') callsRenderIssueChips();
   if (typeof callsUpdateIssueSuggest === 'function') callsUpdateIssueSuggest();
   if (typeof callsCheckVipBadge === 'function') callsCheckVipBadge();
 }
@@ -1395,6 +1399,24 @@ function createCallsPanel() {
     .ttm-qchip{background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.12);color:#c9cfd6;border-radius:12px;padding:4px 10px;font:500 12.5px inherit;font-family:inherit;cursor:pointer;max-width:100%;white-space:normal;text-align:left;line-height:1.3}
     .ttm-qchip:hover{border-color:rgba(91,141,239,0.6);color:#fff}
     .ttm-qchip.active{border-color:#5b8def;background:rgba(91,141,239,0.16);color:#fff}
+    .ttm-qchip-own{border-color:rgba(201,162,74,0.55);color:#e8d5a4}
+    .ttm-qchip-add{color:#9db8f5;border-style:dashed;padding:4px 9px}
+    .ttm-qchip-more{color:#98a1ac;padding:4px 9px}
+    .ttm-qchip-extra{display:none}
+    #cf-issue-chips.expanded .ttm-qchip-extra{display:inline-block}
+    .ttm-qchip-extra.active{display:inline-block}
+    .ttm-issue-editor-list{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
+    .ttm-issue-editor-list:empty{display:none}
+    .ttm-issue-editor-item{display:flex;align-items:center;gap:6px;font-size:12px;color:#c9cfd6}
+    .ttm-issue-editor-item .ttm-issue-editor-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ttm-issue-editor-item .ttm-issue-editor-link{color:#98a1ac;font-size:11px;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .ttm-issue-editor-item button{background:none;border:none;color:#9db8f5;cursor:pointer;font-size:13px;padding:2px 4px}
+    .ttm-issue-editor-item button:hover{color:#fff}
+    .ttm-issue-editor-item button.ttm-issue-editor-del{color:#d48a8a}
+    .ttm-issue-editor-form input,.ttm-issue-editor-form select{width:100%;background:rgba(24,27,32,0.78);border:1px solid rgba(255,255,255,0.12);border-radius:7px;color:#f8fafc;font:12px 'Segoe UI',Arial,sans-serif;padding:6px 8px;outline:none;box-sizing:border-box}
+    .ttm-issue-editor-form input:focus,.ttm-issue-editor-form select:focus{border-color:#5b8def}
+    .ttm-issue-editor-form select option,.ttm-issue-editor-form select optgroup{background:#181b20;color:#f8fafc}
+    .ttm-issue-editor-row{display:flex;gap:6px;margin-top:6px}
     .ttm-time-row{display:flex;flex-direction:column;gap:5px}
     .ttm-yn-label{display:flex !important;align-items:center;justify-content:space-between;gap:8px}
     .ttm-yn{display:inline-flex;border:1px solid rgba(255,255,255,0.14);border-radius:7px;overflow:hidden;flex-shrink:0;text-transform:none}
@@ -1674,6 +1696,24 @@ function createCallsPanel() {
             <input type="text" id="cf-issue" list="cf-dl-issue">
             <datalist id="cf-dl-issue"></datalist>
             <div class="ttm-quick-chips" id="cf-issue-chips"></div>
+            <div class="ttm-paste-box ttm-issue-editor" id="cf-issue-editor">
+              <div class="ttm-issue-editor-list" id="cf-issue-editor-list"></div>
+              <div class="ttm-issue-editor-form">
+                <input type="text" id="cf-issue-custom-text" placeholder="Своя формулировка, например: Тишина в трубке">
+                <div class="ttm-issue-editor-row">
+                  <select id="cf-issue-custom-group" title="Категория, в которой показывать причину">
+                    <option value="internet">Интернет / ТВ / другое</option>
+                    <option value="vpn">VPN</option>
+                    <option value="phone">Телефон / ВАТС</option>
+                  </select>
+                  <select id="cf-issue-custom-type" title="Какой «Тип обращения» выбрать в ТТМ"></select>
+                </div>
+                <div class="ttm-paste-actions">
+                  <button type="button" class="ttm-calls-btn ttm-calls-btn-primary" id="cf-issue-custom-save">Сохранить</button>
+                  <button type="button" class="ttm-calls-btn" id="cf-issue-custom-cancel">Отмена</button>
+                </div>
+              </div>
+            </div>
             <div class="ttm-issue-suggest" id="cf-issue-suggest" title="Клик — применить предложенную категорию"></div>
           </div>
           <div class="ttm-calls-field ttm-calls-cat-phone" data-wz="2" style="display:none;">
@@ -2067,7 +2107,9 @@ function createCallsPanel() {
 
   callsWireSmartForm(panel);
 
-  chrome.storage.local.get({ callLog: [], callDraft: null }, (data) => {
+  chrome.storage.local.get({ callLog: [], callDraft: null, callsCustomIssues: [], callsIssueUse: {} }, (data) => {
+    CALLS_ISSUE_CUSTOM = data.callsCustomIssues || [];
+    CALLS_ISSUE_USE = data.callsIssueUse || {};
     callsRenderHistory(data.callLog || []);
     callsRenderAutocomplete(data.callLog || []);
     if (data.callDraft) {
@@ -2154,7 +2196,8 @@ function callsWireAddressSuggest(inputId, suggestId) {
       const mySeq = ++seq;
       chrome.runtime.sendMessage({ action: 'suggestAddress', query: q }).then(r => {
         if (mySeq !== seq) return; // ввод уже сменился — ответ устарел
-        const list = ((r && r.suggestions) || []).filter(s => norm(s) !== norm(q)).slice(0, 3);
+        // исправления Яндекса — в порядке ввода оператора, а не в порядке сервиса
+        const list = ((r && r.suggestions) || []).map(s => callsReorderAddressLike(s, input.value)).filter(s => norm(s) !== norm(q)).slice(0, 3);
         if (!list.length) { hide(); return; }
         box.innerHTML = '';
         box.style.display = 'flex';
@@ -2378,6 +2421,13 @@ function callsUpdatePreview() {
 
 let CALLS_ISSUE_TOP = { internet: [], vpn: [], phone: [] };
 let CALLS_LOG_CACHE = [];
+// Свои причины поломки: [{ text, ttmType, group }] — group: internet | vpn | phone.
+// ttmType пустой — тип ТТМ угадывается по ключевым словам, как для свободного текста
+let CALLS_ISSUE_CUSTOM = [];
+// Счётчики кликов по кнопкам «Сути проблемы» для адаптивного порядка: { 'internet|текст': { n, last } }
+let CALLS_ISSUE_USE = {};
+// Сколько кнопок «Сути проблемы» видно сразу (частые); остальные — под кнопкой «…»
+const CALLS_ISSUE_MAIN_LIMIT = 6;
 // Для Интернета и VPN кнопки называются как пункты «Тип обращения» в ТТМ — тогда на регистрации
 // ТТ он выбирается сам без угадывания
 const CALLS_ISSUE_DEFAULTS = {
@@ -2411,7 +2461,8 @@ function callsSetField(id, value) {
   el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-// Частые формулировки «Сути проблемы» из своей же истории (минимум 2 раза), добиваем стандартными
+// Частые формулировки «Сути проблемы» из своей же истории (минимум 2 раза) —
+// добавляются к стандартным кнопкам и своим причинам, если их там ещё нет
 function callsComputeIssueTop(log) {
   const counts = { internet: new Map(), vpn: new Map(), phone: new Map() };
   (log || []).forEach(r => {
@@ -2426,14 +2477,29 @@ function callsComputeIssueTop(log) {
   });
   const out = {};
   ['internet', 'vpn', 'phone'].forEach(g => {
-    // сначала названия ТТМ (для телефонии — частые свои), потом до двух своих частых формулировок
     const own = [...counts[g].values()].filter(e => e.n >= 2).sort((a, b) => b.n - a.n).map(e => e.v);
-    const list = [...CALLS_ISSUE_DEFAULTS[g]];
-    const seen = new Set(list.map(x => x.toLowerCase()));
-    own.filter(x => !seen.has(x.toLowerCase())).slice(0, g === 'phone' ? 3 : 2).forEach(x => list.push(x));
-    out[g] = list;
+    const seen = new Set(CALLS_ISSUE_DEFAULTS[g].map(x => x.toLowerCase()));
+    out[g] = own.filter(x => !seen.has(x.toLowerCase())).slice(0, g === 'phone' ? 3 : 2);
   });
   return out;
+}
+
+// Список кнопок «Сути проблемы»: стандартные ТТМ → свои причины → частые из истории.
+// Сортировка по кликам (частые наверх), при равных кликах исходный порядок сохраняется.
+// useByLower — счётчики группы: { 'текст lower': { n, last } }
+function callsMergeIssueList(defaults, custom, own, useByLower) {
+  const seen = new Set();
+  const list = [];
+  [...defaults, ...custom, ...own].forEach(v => {
+    const k = String(v).toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    list.push(v);
+  });
+  return list
+    .map((v, i) => ({ v, i, n: (useByLower[String(v).toLowerCase()] || {}).n || 0 }))
+    .sort((a, b) => b.n - a.n || a.i - b.i)
+    .map(x => x.v);
 }
 
 function callsRenderIssueChips() {
@@ -2441,10 +2507,131 @@ function callsRenderIssueChips() {
   if (!box) return;
   const t = callsIssueGroup(document.getElementById('cf-info')?.value || '');
   if (t === 'entry') { box.innerHTML = ''; return; }
-  const list = (CALLS_ISSUE_TOP[t] && CALLS_ISSUE_TOP[t].length) ? CALLS_ISSUE_TOP[t] : CALLS_ISSUE_DEFAULTS[t];
+  const customOn = FEATURE_FLAGS.callsCustomIssues !== false;
+  const custom = customOn ? CALLS_ISSUE_CUSTOM.filter(c => c.group === t) : [];
+  const useByLower = {};
+  Object.keys(CALLS_ISSUE_USE).forEach(k => {
+    const sep = k.indexOf('|');
+    if (sep > 0 && k.slice(0, sep) === t) useByLower[k.slice(sep + 1)] = CALLS_ISSUE_USE[k];
+  });
+  const list = callsMergeIssueList(CALLS_ISSUE_DEFAULTS[t], custom.map(c => c.text), CALLS_ISSUE_TOP[t] || [], useByLower);
   const cur = (document.getElementById('cf-issue')?.value || '').trim().toLowerCase();
-  const html = list.map(v => `<button type="button" class="ttm-qchip${v.toLowerCase() === cur ? ' active' : ''}" data-issue="${ttmEsc(v)}" title="${ttmEsc(v)}">${ttmEsc(v)}</button>`).join('');
-  if (box.innerHTML !== html) box.innerHTML = html;
+  const expanded = box.classList.contains('expanded');
+  const html = list.map((v, i) => {
+    const own = custom.find(c => c.text.toLowerCase() === v.toLowerCase());
+    // сверх лимита — только под «…» (активная кнопка видна всегда, даже если редкая)
+    const extra = customOn && i >= CALLS_ISSUE_MAIN_LIMIT ? ' ttm-qchip-extra' : '';
+    const cls = 'ttm-qchip' + (own ? ' ttm-qchip-own' : '') + extra + (v.toLowerCase() === cur ? ' active' : '');
+    const title = own ? 'Своя причина' + (own.ttmType ? ' → ТТМ: ' + own.ttmType : ' (тип по ключевым словам)') + ' · ПКМ — изменить' : v;
+    return `<button type="button" class="${cls}" data-issue="${ttmEsc(v)}" title="${ttmEsc(title)}">${ttmEsc(v)}</button>`;
+  }).join('');
+  const more = customOn ? `<button type="button" class="ttm-qchip ttm-qchip-more" id="cf-issue-more" title="${expanded ? 'Свернуть список причин' : 'Весь список причин'}">${expanded ? '⌃' : '…'}</button>` : '';
+  const add = customOn ? '<button type="button" class="ttm-qchip ttm-qchip-add" id="cf-issue-add" title="Свои причины поломки: добавить / изменить / удалить">＋</button>' : '';
+  if (box.innerHTML !== html + more + add) box.innerHTML = html + more + add;
+}
+
+// Клик по кнопке «Сути проблемы» — счётчик для адаптивного порядка (частые наверх).
+// Кэш обновляется сразу, запись — через общую блокировку; storage.onChanged сверит кэш с хранилищем
+function callsIssueUseBump(group, text) {
+  const k = group + '|' + String(text).toLowerCase();
+  const e = CALLS_ISSUE_USE[k] || { n: 0, last: 0 };
+  CALLS_ISSUE_USE[k] = { n: e.n + 1, last: Date.now() };
+  callsRenderIssueChips();
+  ttmLockedUpdate({ callsIssueUse: {} }, (data) => {
+    const use = { ...(data.callsIssueUse || {}) };
+    const cur = use[k] || { n: 0, last: 0 };
+    use[k] = { n: cur.n + 1, last: Date.now() };
+    return { set: { callsIssueUse: use } };
+  });
+}
+
+// ============ Редактор своих причин поломки (кнопка ＋ у чипов «Сути проблемы») ============
+let CALLS_ISSUE_EDIT_IDX = -1; // индекс редактируемой причины в CALLS_ISSUE_CUSTOM, -1 — новая
+
+function callsIssueEditorTypes() {
+  const sel = document.getElementById('cf-issue-custom-type');
+  if (!sel) return;
+  const opt = (t) => `<option value="${ttmEsc(t)}">${ttmEsc(t)}</option>`;
+  // vpn-список ТТМ — надмножество интернетного, телефония — свои стандартные кнопки
+  sel.innerHTML = '<option value="">— не привязывать —</option>'
+    + '<optgroup label="ТТМ: Интернет / VPN">' + TTM_REG_ISSUE_TYPES.vpn.map(opt).join('') + '</optgroup>'
+    + '<optgroup label="ТТМ: телефония">' + CALLS_ISSUE_DEFAULTS.phone.map(opt).join('') + '</optgroup>';
+}
+
+function callsRenderIssueEditor() {
+  const list = document.getElementById('cf-issue-editor-list');
+  if (!list) return;
+  const t = callsIssueGroup(document.getElementById('cf-info')?.value || '');
+  list.innerHTML = CALLS_ISSUE_CUSTOM.map((c, i) => ({ c, i })).filter(x => x.c.group === t).map(({ c, i }) => `
+    <div class="ttm-issue-editor-item">
+      <span class="ttm-issue-editor-name" title="${ttmEsc(c.text)}">${ttmEsc(c.text)}</span>
+      <span class="ttm-issue-editor-link" title="${ttmEsc(c.ttmType || 'без привязки')}">→ ${ttmEsc(c.ttmType || 'по ключевым словам')}</span>
+      <button type="button" data-edit="${i}" title="Изменить">✎</button>
+      <button type="button" class="ttm-issue-editor-del" data-del="${i}" title="Удалить">✕</button>
+    </div>`).join('');
+}
+
+function callsToggleIssueEditor(open) {
+  const box = document.getElementById('cf-issue-editor');
+  if (!box) return;
+  const on = open != null ? open : !box.classList.contains('on');
+  box.classList.toggle('on', on);
+  if (!on) return;
+  CALLS_ISSUE_EDIT_IDX = -1;
+  document.getElementById('cf-issue-custom-text').value = '';
+  document.getElementById('cf-issue-custom-group').value = callsIssueGroup(document.getElementById('cf-info')?.value || '');
+  callsIssueEditorTypes();
+  document.getElementById('cf-issue-custom-type').value = '';
+  callsRenderIssueEditor();
+  document.getElementById('cf-issue-custom-text').focus();
+}
+
+function callsIssueEditorEdit(idx) {
+  const c = CALLS_ISSUE_CUSTOM[idx];
+  if (!c) return;
+  CALLS_ISSUE_EDIT_IDX = idx;
+  document.getElementById('cf-issue-custom-text').value = c.text;
+  document.getElementById('cf-issue-custom-group').value = c.group;
+  callsIssueEditorTypes();
+  document.getElementById('cf-issue-custom-type').value = c.ttmType || '';
+  document.getElementById('cf-issue-custom-text').focus();
+}
+
+function callsIssueEditorSave() {
+  const text = document.getElementById('cf-issue-custom-text').value.trim();
+  if (!text) { callsShowStatus('⚠️ Впиши свою формулировку причины', 'err'); return; }
+  const group = document.getElementById('cf-issue-custom-group').value;
+  const ttmType = document.getElementById('cf-issue-custom-type').value;
+  const idx = CALLS_ISSUE_EDIT_IDX;
+  ttmLockedUpdate({ callsCustomIssues: [] }, (data) => {
+    const list = (data.callsCustomIssues || []).slice();
+    const entry = { text, ttmType, group };
+    if (idx >= 0 && list[idx]) list[idx] = entry;
+    else {
+      const dup = list.findIndex(c => c.group === group && c.text.toLowerCase() === text.toLowerCase());
+      if (dup >= 0) list[dup] = entry; else list.push(entry);
+    }
+    CALLS_ISSUE_CUSTOM = list;
+    return { set: { callsCustomIssues: list }, after: () => { callsRenderIssueChips(); callsRenderIssueEditor(); } };
+  });
+  CALLS_ISSUE_EDIT_IDX = -1;
+  document.getElementById('cf-issue-custom-text').value = '';
+  document.getElementById('cf-issue-custom-type').value = '';
+  callsShowStatus('✅ Своя причина сохранена: ' + text + (ttmType ? ' → ' + ttmType : ''), '');
+  callsToggleIssueEditor(false); // сохранил — редактор закрылся, список кнопок уже обновлён
+}
+
+function callsIssueEditorDelete(idx) {
+  ttmLockedUpdate({ callsCustomIssues: [] }, (data) => {
+    const list = (data.callsCustomIssues || []).filter((_, i) => i !== idx);
+    CALLS_ISSUE_CUSTOM = list;
+    return { set: { callsCustomIssues: list }, after: () => { callsRenderIssueChips(); callsRenderIssueEditor(); } };
+  });
+  if (CALLS_ISSUE_EDIT_IDX === idx) {
+    CALLS_ISSUE_EDIT_IDX = -1;
+    document.getElementById('cf-issue-custom-text').value = '';
+    document.getElementById('cf-issue-custom-type').value = '';
+  }
 }
 
 function callsQuickTime(kind) {
@@ -2892,7 +3079,10 @@ function callsUpdateIssueSuggest() {
     chip.classList.toggle('ttm-suggest', !!cat && cur !== cat && chip.getAttribute('data-cat') === cat);
   });
   const group = callsIssueGroup(cur || cat);
-  const issueType = (group === 'internet' || group === 'vpn') ? ttmRegIssueFor(text, group) : '';
+  // для телефонии ТТМ не выбирает «Тип обращения» сам — показываем только привязку своей причины
+  const issueType = (group === 'internet' || group === 'vpn')
+    ? ttmRegIssueFor(text, group, CALLS_ISSUE_CUSTOM)
+    : ttmCustomIssueFor(text, group, CALLS_ISSUE_CUSTOM);
   const parts = [];
   if (issueType) parts.push('→ Тип обращения: ' + issueType);
   if (cat && cur !== cat) parts.push('категория «' + cat + '»?');
@@ -2925,15 +3115,45 @@ function callsWireSmartForm(panel) {
   const form = document.getElementById('cf-tab-form');
 
   document.getElementById('cf-issue-chips').addEventListener('click', (e) => {
+    if (e.target.closest('#cf-issue-add')) { callsToggleIssueEditor(); return; }
+    if (e.target.closest('#cf-issue-more')) {
+      document.getElementById('cf-issue-chips').classList.toggle('expanded');
+      callsRenderIssueChips();
+      return;
+    }
     const b = e.target.closest('[data-issue]');
     if (!b) return;
     const chip = b.dataset.issue;
     const cur = document.getElementById('cf-issue').value.trim();
     const all = Object.values(CALLS_ISSUE_DEFAULTS).concat(Object.values(CALLS_ISSUE_TOP)).flat().map(x => String(x).toLowerCase());
+    CALLS_ISSUE_CUSTOM.forEach(c => all.push(c.text.toLowerCase()));
     // Пусто или там другой чип — заменяем; если человек уже что-то дописал — ставим чип в начало
     const next = (!cur || all.includes(cur.toLowerCase())) ? chip : `${chip}, ${cur}`;
     callsSetField('issue', next);
+    callsIssueUseBump(callsIssueGroup(document.getElementById('cf-info')?.value || ''), chip);
     callsTimerStart();
+  });
+  // ПКМ по своей причине — сразу её правка в редакторе (стандартные кнопки не трогаем)
+  document.getElementById('cf-issue-chips').addEventListener('contextmenu', (e) => {
+    const b = e.target.closest('[data-issue]');
+    if (!b) return;
+    const t = callsIssueGroup(document.getElementById('cf-info')?.value || '');
+    const idx = CALLS_ISSUE_CUSTOM.findIndex(c => c.group === t && c.text.toLowerCase() === b.dataset.issue.toLowerCase());
+    if (idx < 0) return;
+    e.preventDefault();
+    callsToggleIssueEditor(true);
+    callsIssueEditorEdit(idx);
+  });
+  document.getElementById('cf-issue-custom-cancel').addEventListener('click', () => callsToggleIssueEditor(false));
+  document.getElementById('cf-issue-custom-save').addEventListener('click', callsIssueEditorSave);
+  document.getElementById('cf-issue-custom-text').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); callsIssueEditorSave(); }
+  });
+  document.getElementById('cf-issue-editor-list').addEventListener('click', (e) => {
+    const ed = e.target.closest('[data-edit]');
+    if (ed) { callsIssueEditorEdit(Number(ed.dataset.edit)); return; }
+    const del = e.target.closest('[data-del]');
+    if (del) callsIssueEditorDelete(Number(del.dataset.del));
   });
   document.getElementById('cf-time-quick').addEventListener('click', (e) => {
     const b = e.target.closest('[data-time]');
@@ -3984,6 +4204,7 @@ function callsRenderFavorites() {
 function callsRenderAutocomplete(log) {
   const issueSet = new Set();
   log.forEach(r => { if (r.issue) issueSet.add(r.issue); });
+  CALLS_ISSUE_CUSTOM.forEach(c => { if (c.text) issueSet.add(c.text); });
   const dl = document.getElementById('cf-dl-issue');
   if (dl) dl.innerHTML = Array.from(issueSet).slice(0, 200).map(v => `<option value="${ttmEsc(v)}">`).join('');
   CALLS_ISSUE_TOP = callsComputeIssueTop(log);
@@ -6328,6 +6549,17 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     const log = changes.callLog.newValue || [];
     callsRenderHistory(log);
     callsRenderAutocomplete(log);
+  }
+
+  // Свои причины и счётчики кликов могли поменяться в другой вкладке — список кнопок общий
+  if (changes.callsCustomIssues || changes.callsIssueUse) {
+    if (changes.callsCustomIssues) CALLS_ISSUE_CUSTOM = changes.callsCustomIssues.newValue || [];
+    if (changes.callsIssueUse) CALLS_ISSUE_USE = changes.callsIssueUse.newValue || {};
+    if (document.getElementById('ttm-calls-panel')) {
+      callsRenderIssueChips();
+      callsRenderIssueEditor();
+      callsUpdateIssueSuggest();
+    }
   }
 
   if (changes.favoriteTickets) {
@@ -10031,6 +10263,60 @@ window.addEventListener('hashchange', () => checkPendingAddressSearch());
 setInterval(() => checkPendingAddressSearch(), 2000);
 checkPendingAddressSearch();
 
+// ============ Отложенный поиск по ИНН (клик колесом по ИНН-тегу в звонке) ============
+// Как поиск по CMS/адресу: на создании ТТ выбираем «Искать по: ИНН» (заменяя текущий атрибут,
+// например адрес), вписываем ИНН и жмём «Найти» — клиента выбирает оператор
+let ttmPendingInnBusy = false;
+function checkPendingInnSearch() {
+  if (ttmPendingInnBusy || !IS_TOP_FRAME || !isTtmSite()) return;
+  if (!/#\/tickets\/createticket/.test(location.hash)) return;
+  ttmPendingInnBusy = true;
+  chrome.storage.local.get({ pendingInnSearch: null }, (d) => {
+    const p = d.pendingInnSearch;
+    if (!p || !p.inn || Date.now() - (p.at || 0) > 60000) { ttmPendingInnBusy = false; return; }
+    chrome.storage.local.remove('pendingInnSearch');
+    ttmFillInnSearch(p.inn).finally(() => { ttmPendingInnBusy = false; });
+  });
+}
+
+async function ttmFillInnSearch(inn) {
+  const input = await ttmMacroWaitFor(() => {
+    const el = document.querySelector(TTM_SEL_CMS_INPUT);
+    return el && el.offsetParent !== null ? el : null;
+  }, 20000);
+  if (!input) {
+    ttmMacroToast(`⚠️ Не нашёл поле поиска на «Создании ТТ». ИНН ${inn} — впиши вручную`, true, 10000);
+    return;
+  }
+  await ttmWaitUiSettled(document.body, { quietMs: 400, timeout: 5000 });
+
+  const attr = await ttmSelectMatOption(TTM_SEL_CMS_ATTR, { match: ['ИНН'], search: 'ИНН', label: '', timeout: 5000 });
+  if (!attr.ok) {
+    ttmMacroToast(`⚠️ Не смог выбрать «ИНН» в «Искать по». ИНН ${inn} — проверь вручную`, true, 10000);
+    return;
+  }
+
+  const field = document.querySelector(TTM_SEL_CMS_INPUT) || input;
+  field.focus();
+  ttmMacroFillControl(field, inn);
+  field.dispatchEvent(new Event('blur', { bubbles: true }));
+
+  const btn = await ttmMacroWaitFor(() => {
+    const b = document.querySelector(TTM_SEL_CMS_BTN);
+    return ttmBtnReady(b) ? b : null;
+  }, 5000);
+  if (!btn) {
+    ttmMacroToast(`ИНН ${inn} вписан, но кнопка «Найти» не активна — нажми вручную`, true, 9000);
+    return;
+  }
+  await ttmMacroSleep(300);
+  btn.click();
+  ttmMacroToast(`🔎 Ищу клиента по ИНН: ${inn}…`, false, 4000);
+}
+window.addEventListener('hashchange', () => checkPendingInnSearch());
+setInterval(() => checkPendingInnSearch(), 2000);
+checkPendingInnSearch();
+
 if (IS_TOP_FRAME && isTtmSite()) {
   document.addEventListener('keydown', (e) => {
     // Пока открыто окошко - остальные горячие клавиши макросов не работают
@@ -10123,17 +10409,35 @@ function ttmRegServiceFor(cat) {
   }
 }
 
-// «Суть проблемы» → пункт «Тип обращения» ТТМ
-function ttmRegIssueFor(issueText, group) {
+// Стандартные пункты «Тип обращения» ТТМ (vpn-список — надмножество интернетного).
+// Используются и для угадывания по тексту, и как варианты привязки своих причин в редакторе
+const TTM_REG_ISSUE_TYPES = {
+  internet: ['Недоступность услуги (пост фактум)', 'Недоступность услуги', 'Уменьшение скорости', 'Ухудшение QoS',
+    'Физическое повреждение линии', 'Физическая неисправность оборудования', 'Предиктив/деградация канала', 'КРП'],
+  vpn: ['Недоступность услуги (пост фактум)', 'Недоступность услуги', 'Уменьшение скорости', 'Скорость не соответствует заявленной',
+    'Периодические прерывания', 'Потеря пакетов', 'Ухудшение QoS', 'Накопление ошибок на порту',
+    'Физическое повреждение линии', 'Физическая неисправность оборудования', 'Выяснение причин недоступности',
+    'Запрос консультационного характера', 'Предиктив/деградация канала', 'КРП']
+};
+
+// Своя причина поломки с привязкой к типу ТТМ: текст начинается с её формулировки
+// (длинные формулировки проверяются раньше коротких). Без привязки — пустая строка
+function ttmCustomIssueFor(issueText, group, custom) {
   const t = ttmNorm(issueText);
   if (!t) return '';
-  const known = group === 'vpn'
-    ? ['Недоступность услуги (пост фактум)', 'Недоступность услуги', 'Уменьшение скорости', 'Скорость не соответствует заявленной',
-      'Периодические прерывания', 'Потеря пакетов', 'Ухудшение QoS', 'Накопление ошибок на порту',
-      'Физическое повреждение линии', 'Физическая неисправность оборудования', 'Выяснение причин недоступности',
-      'Запрос консультационного характера', 'Предиктив/деградация канала', 'КРП']
-    : ['Недоступность услуги (пост фактум)', 'Недоступность услуги', 'Уменьшение скорости', 'Ухудшение QoS',
-      'Физическое повреждение линии', 'Физическая неисправность оборудования', 'Предиктив/деградация канала', 'КРП'];
+  const own = (custom || [])
+    .filter(c => c.group === group && c.ttmType && t.startsWith(ttmNorm(c.text)))
+    .sort((a, b) => ttmNorm(b.text).length - ttmNorm(a.text).length)[0];
+  return own ? own.ttmType : '';
+}
+
+// «Суть проблемы» → пункт «Тип обращения» ТТМ
+function ttmRegIssueFor(issueText, group, custom) {
+  const t = ttmNorm(issueText);
+  if (!t) return '';
+  const linked = ttmCustomIssueFor(issueText, group, custom);
+  if (linked) return linked;
+  const known = TTM_REG_ISSUE_TYPES[group] || TTM_REG_ISSUE_TYPES.internet;
   // текст начинается с названия пункта ТТМ — берём его (длинные названия проверяются раньше коротких)
   const direct = known.find(k => t.startsWith(ttmNorm(k)));
   if (direct) return direct;
@@ -10182,7 +10486,7 @@ async function ttmRegIssueAutofill() {
   if (v.ticket && ticket && v.ticket !== ticket) return;
   const svc = ttmRegServiceFor(v.info);
   if (!svc) return;
-  const issueName = svc.skipIssue ? '' : ttmRegIssueFor(v.issue, svc.group);
+  const issueName = svc.skipIssue ? '' : ttmRegIssueFor(v.issue, svc.group, CALLS_ISSUE_CUSTOM);
 
   const needType = !ttmRegIssueDone.type && ttmMatSelectIsEmpty(TTM_SEL_ISSUE_TYPE);
   const typeNow = () => ttmMatSelectValue(TTM_SEL_ISSUE_TYPE);
