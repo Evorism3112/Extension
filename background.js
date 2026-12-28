@@ -528,79 +528,16 @@ function cloudPbxRelayPost(path, body) {
 }
 
 // ---- Релей без скрипта: общий файл на диске (File System Access API) ----
-// Оба браузера выбирают один и тот же файл в настройках — проверки и результаты ходят
-// через него, Python не нужен. Handle хранится в IndexedDB фона; разрешение на запись
-// спрашивается в настройках (нужен жест пользователя). Нет файла — релей-скрипт по HTTP.
-function cpxOpenDb() {
-  return new Promise((res, rej) => {
-    const r = indexedDB.open('ttm-cloudpbx-relay', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('kv');
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  });
-}
+// File System Access — оконный API, service worker им не умеет. Поэтому чтение/запись
+// файла делает контент-скрипт (там же выбирается файл и даётся разрешение), а фон только
+// пересылает ему операции. Нет файла/вкладки — релей-скрипт по HTTP.
+const CPX_FILE_TAB_PATTERNS = ['https://rt.ru/*', 'https://www.ttm.rt.ru/*', 'https://rt.company.ru/*', 'http://localhost/*', 'http://127.0.0.1/*'];
 
-async function cpxGetHandle() {
-  try {
-    const db = await cpxOpenDb();
-    return await new Promise((res, rej) => {
-      const t = db.transaction('kv').objectStore('kv').get('relayFile');
-      t.onsuccess = () => res(t.result || null);
-      t.onerror = () => rej(t.error);
-    });
-  } catch (e) { return null; }
-}
-
-async function cpxSetHandle(h) {
-  const db = await cpxOpenDb();
-  return new Promise((res, rej) => {
-    const t = db.transaction('kv', 'readwrite').objectStore('kv').put(h, 'relayFile');
-    t.onsuccess = () => res(true);
-    t.onerror = () => rej(t.error);
-  });
-}
-
-async function cpxFileRead() {
-  const h = await cpxGetHandle();
-  if (!h) return null;
-  const perm = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
-  if (perm !== 'granted') return { noperm: true };
-  let text;
-  try { text = await (await h.getFile()).text(); } catch (e) { return null; }
-  if (!text.trim()) return { checks: {}, workers: {} }; // новый пустой файл — фон создаст структуру сам
-  try {
-    const j = JSON.parse(text);
-    return j && typeof j === 'object' ? j : null;
-  } catch (e) { return null; } // файл в момент записи другим браузером — пропускаем такт, не затираем
-}
-
-async function cpxFileWrite(s) {
-  const h = await cpxGetHandle();
-  if (!h) return false;
-  try { const w = await h.createWritable(); await w.write(JSON.stringify(s)); await w.close(); return true; }
-  catch (e) { return false; }
-}
-
-// Единый API релея: файловый режим (если выбран файл) или HTTP-скрипт
 async function cpxRelayOp(op, arg) {
-  const h = await cpxGetHandle();
-  if (h) {
-    const s = await cpxFileRead();
-    if (s === null) return null; // файл занят записью другого браузера — следующий такт
-    if (s.noperm) return { noperm: true };
-    let r = cloudPbxRelayStateOp(s, op, arg || {}, Date.now());
-    if (r.dirty) {
-      // оба браузера пишут один файл: перечитываем свежее состояние и применяем операцию
-      // к нему прямо перед записью — иначе такт другого браузера потерялся бы
-      const fresh = await cpxFileRead();
-      if (fresh && !fresh.noperm) {
-        r = cloudPbxRelayStateOp(fresh, op, arg || {}, Date.now());
-        await cpxFileWrite(fresh);
-      } else {
-        await cpxFileWrite(s);
-      }
-    }
-    return r.out;
+  const tabs = await chrome.tabs.query({ url: CPX_FILE_TAB_PATTERNS });
+  for (const t of tabs) {
+    const resp = await chrome.tabs.sendMessage(t.id, { action: 'cpxFileOp', op, arg }).catch(() => null);
+    if (resp && !resp.nofile) return resp; // контент-скрипт без файла ответит nofile — пробуем HTTP
   }
   if (op === 'pending') return cloudPbxRelayGet('/pending?worker=' + encodeURIComponent(arg.worker));
   if (op === 'check') return cloudPbxRelayPost('/check', arg);
@@ -781,21 +718,8 @@ function cloudPbxOnTabResult(req, tabId) {
 
 // Исполнитель релея (второй браузер): забирает проверки из релея и выполняет под своим
 // логином — сначала фоновым запросом, при неудаче скрытыми вкладками; результат — в релей
-async function cloudPbxWorkerTick() {
-  if (!CLOUDPBX_RELAY_WORKER) return;
-  // опрос = heartbeat: релей видит, какие браузеры подключены, и отдаёт только их проверки
-  const d = await cpxRelayOp('pending', { worker: cloudPbxBrowserName() });
-  if (!d || !Array.isArray(d.checks)) return;
-  for (const c of d.checks) {
-    const number = cloudPbxNormalizeNumber(c.number);
-    if (!number || cloudPbxWorkerBusy.has(number) || cloudPbxDelegated.has(number)) continue;
-    const st = await chrome.storage.local.get({ cloudPbxTabState: null });
-    if (st.cloudPbxTabState && st.cloudPbxTabState.number === number) continue;
-    cloudPbxWorkerBusy.add(number);
-    cloudPbxWorkerRun(number).finally(() => cloudPbxWorkerBusy.delete(number));
-  }
-}
-
+// Цикл исполнителя (опрос файла/релея) живёт в контент-скрипте — там оконный File System
+// Access; сюда приходит команда на выполнение конкретной проверки
 async function cloudPbxWorkerRun(number) {
   const results = await Promise.all(CLOUDPBX_MANAGERS.map(o => cloudPbxFetchSearch(o, number)));
   const foundIdx = results.findIndex(r => r.ok && r.found);
@@ -807,8 +731,6 @@ async function cloudPbxWorkerRun(number) {
   if (!failedOrigins.length) { cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'relay' }, true); return; }
   cloudPbxOpenTabs(number, failedOrigins, true);
 }
-
-setInterval(cloudPbxWorkerTick, 5000);
 
 chrome.notifications.onClicked.addListener((notificationId) => {
   if (notificationId === 'ttm-whatsnew') {
@@ -2457,32 +2379,14 @@ function handleRuntimeMessage(request, sender, sendResponse) {
     return true;
   }
 
-  // Релей-файл: выбор/статус/разрешение/сброс (handle приходит из настроек — там жест пользователя)
-  if (request.action === 'cloudPbxSetRelayFile') {
-    cpxSetHandle(request.handle).then(ok => sendResponse({ ok })).catch(() => sendResponse({ ok: false }));
-    return true;
-  }
-  if (request.action === 'cloudPbxGetRelayFile') {
-    cpxGetHandle().then(h => sendResponse({ handle: h || null }));
-    return true;
-  }
-  if (request.action === 'cloudPbxRelayFileStatus') {
-    cpxGetHandle().then(async h => {
-      if (!h) return sendResponse({ hasFile: false });
-      const perm = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
-      sendResponse({ hasFile: true, name: h.name, perm });
-    });
-    return true;
-  }
-  if (request.action === 'cloudPbxClearRelayFile') {
-    (async () => {
-      const db = await cpxOpenDb();
-      await new Promise((res, rej) => {
-        const t = db.transaction('kv', 'readwrite').objectStore('kv').delete('relayFile');
-        t.onsuccess = res; t.onerror = rej;
-      });
-      sendResponse({ ok: true });
-    })().catch(() => sendResponse({ ok: false }));
+  // Исполнитель релея: контент-скрипт нашёл проверку в файле/релее — выполняем её
+  if (request.action === 'cloudPbxWorkerRun') {
+    const number = cloudPbxNormalizeNumber(request.number);
+    if (number && !cloudPbxWorkerBusy.has(number) && !cloudPbxDelegated.has(number)) {
+      cloudPbxWorkerBusy.add(number);
+      cloudPbxWorkerRun(number).finally(() => cloudPbxWorkerBusy.delete(number));
+    }
+    sendResponse({ status: 'ok' });
     return true;
   }
 

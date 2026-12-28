@@ -163,6 +163,93 @@ function syncFeatureTogglesUI() {
   });
 }
 
+// ============ Релей-файл: оконный File System Access ============
+// Service worker не умеет File System Access — файл читаем/пишем здесь, в окне страницы
+// (тут же выбирается файл и даётся разрешение). Фон пересылает операции сообщением cpxFileOp.
+// Handle хранится в IndexedDB страницы; общий файл выбран в обоих браузерах.
+let cpxFileHandle = null;
+function cpxPageDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('ttm-cloudpbx-relay-page', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function cpxLoadHandle() {
+  try {
+    const db = await cpxPageDb();
+    cpxFileHandle = await new Promise((res, rej) => {
+      const t = db.transaction('kv').objectStore('kv').get('relayFile');
+      t.onsuccess = () => res(t.result || null);
+      t.onerror = () => rej(t.error);
+    });
+  } catch (e) { cpxFileHandle = null; }
+  return cpxFileHandle;
+}
+async function cpxStoreHandle(h) {
+  cpxFileHandle = h;
+  const db = await cpxPageDb();
+  return new Promise((res, rej) => {
+    const t = db.transaction('kv', 'readwrite').objectStore('kv').put(h, 'relayFile');
+    t.onsuccess = () => res(true);
+    t.onerror = () => rej(t.error);
+  });
+}
+async function cpxClearHandle() {
+  cpxFileHandle = null;
+  const db = await cpxPageDb();
+  return new Promise((res, rej) => {
+    const t = db.transaction('kv', 'readwrite').objectStore('kv').delete('relayFile');
+    t.onsuccess = () => res(true);
+    t.onerror = () => rej(t.error);
+  });
+}
+async function cpxRead() {
+  const h = cpxFileHandle;
+  if (!h) return null;
+  const perm = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
+  if (perm !== 'granted') return { noperm: true };
+  let text;
+  try { text = await (await h.getFile()).text(); } catch (e) { return null; }
+  if (!text.trim()) return { checks: {}, workers: {} }; // новый пустой файл — создаём структуру сами
+  try { const j = JSON.parse(text); return j && typeof j === 'object' ? j : null; } catch (e) { return null; }
+}
+async function cpxWrite(s) {
+  const h = cpxFileHandle;
+  if (!h) return false;
+  try { const w = await h.createWritable(); await w.write(JSON.stringify(s)); await w.close(); return true; } catch (e) { return false; }
+}
+async function cpxOp(op, arg) {
+  if (!cpxFileHandle) return { nofile: true };
+  const s = await cpxRead();
+  if (s === null) return null; // файл в момент чужой записи — пропускаем такт
+  if (s.noperm) return { noperm: true };
+  let r = cloudPbxRelayStateOp(s, op, arg || {}, Date.now());
+  if (r.dirty) {
+    const fresh = await cpxRead(); // оба браузера пишут файл — применяем к свежему состоянию
+    if (fresh && !fresh.noperm) { r = cloudPbxRelayStateOp(fresh, op, arg || {}, Date.now()); await cpxWrite(fresh); }
+    else await cpxWrite(s);
+  }
+  return r.out;
+}
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || msg.action !== 'cpxFileOp') return;
+  cpxOp(msg.op, msg.arg).then(out => sendResponse(out || { nofile: true }));
+  return true;
+});
+// Цикл исполнителя: опрашиваем файл (heartbeat), найденные проверки отдаём фону выполнять
+setInterval(async () => {
+  if (!FEATURE_FLAGS.cloudPbxRelayWorker || !cpxFileHandle) return;
+  const d = await cpxOp('pending', { worker: cloudPbxBrowserName() });
+  if (!d || !Array.isArray(d.checks)) return;
+  for (const c of d.checks) {
+    const number = cloudPbxNormalizeNumber(c.number);
+    if (number) chrome.runtime.sendMessage({ action: 'cloudPbxWorkerRun', number }).catch(() => {});
+  }
+}, 5000);
+cpxLoadHandle();
+
 function renderFeatureTogglesInto(container) {
   if (!container) return;
   container.innerHTML = `
@@ -292,17 +379,18 @@ function renderFeatureTogglesInto(container) {
   browserSel.addEventListener('change', () => chrome.storage.local.set({ cloudPbxBrowserTarget: browserSel.value }));
   fillBrowsers();
 
-  // Релей без скрипта: общий файл на диске, выбранный в ОБОИХ браузерах (File System Access).
-  // Проверки и результаты ходят через файл — cloudpbx-relay.py не нужен
+  // Релей без скрипта: общий файл на диске. Первый браузер «Создать», второй «Открыть»
+  // (showOpenFilePicker не просит перезаписать существующий файл). Python не нужен
   const fileRow = document.createElement('label');
   fileRow.className = 'ttm-ff-row';
   fileRow.innerHTML = `
     <div class="ttm-ff-info">
       <div class="ttm-ff-name">📁 Релей без скрипта (общий файл) <span class="ttm-ff-state" id="cf-cloudpbx-file-state"></span></div>
-      <div class="ttm-ff-desc">Вместо cloudpbx-relay.py: выбери один и тот же файл в обоих браузерах — проверки ходят через него, Python не нужен. ✕ — вернуться к скрипту</div>
+      <div class="ttm-ff-desc">Первый браузер: «Создать» файл (например на рабочем столе). Второй браузер: «Открыть» тот же файл — перезаписи не будет. Проверки ходят через файл, Python не нужен. ✕ — вернуться к скрипту</div>
     </div>
-    <span style="display:flex;align-items:center;gap:6px;">
-      <button type="button" class="ttm-calls-btn" id="cf-cloudpbx-file-pick">📁 Выбрать файл</button>
+    <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+      <button type="button" class="ttm-calls-btn" id="cf-cloudpbx-file-new">🆕 Создать</button>
+      <button type="button" class="ttm-calls-btn" id="cf-cloudpbx-file-open">📂 Открыть</button>
       <button type="button" class="ttm-calls-btn" id="cf-cloudpbx-file-perm" style="display:none;">Разрешить</button>
       <button type="button" class="ttm-calls-btn" id="cf-cloudpbx-file-clear" style="display:none;" title="Вернуться к релею-скрипту">✕</button>
     </span>`;
@@ -310,50 +398,55 @@ function renderFeatureTogglesInto(container) {
   const fileState = fileRow.querySelector('#cf-cloudpbx-file-state');
   const permBtn = fileRow.querySelector('#cf-cloudpbx-file-perm');
   const clearBtn = fileRow.querySelector('#cf-cloudpbx-file-clear');
-  const refreshFileState = () => {
-    chrome.runtime.sendMessage({ action: 'cloudPbxRelayFileStatus' }, (s) => {
-      if (!s || !s.hasFile) {
-        fileState.textContent = 'режим: скрипт';
-        fileState.classList.remove('is-off');
-        permBtn.style.display = 'none'; clearBtn.style.display = 'none';
-        return;
-      }
-      clearBtn.style.display = '';
-      if (s.perm === 'granted') {
-        fileState.textContent = s.name + ' · доступ есть';
-        fileState.classList.remove('is-off');
-        permBtn.style.display = 'none';
-      } else {
-        fileState.textContent = s.name + ' · нужно разрешение';
-        fileState.classList.add('is-off');
-        permBtn.style.display = '';
-      }
-    });
-  };
-  fileRow.querySelector('#cf-cloudpbx-file-pick').addEventListener('click', async () => {
-    if (!window.showSaveFilePicker) {
-      callsShowStatus('⚠️ Браузер не поддерживает выбор файла — используй cloudpbx-relay.py', 'err');
+  const refreshFileState = async () => {
+    if (!cpxFileHandle) await cpxLoadHandle();
+    if (!cpxFileHandle) {
+      fileState.textContent = 'режим: скрипт';
+      fileState.classList.remove('is-off');
+      permBtn.style.display = 'none'; clearBtn.style.display = 'none';
       return;
     }
+    clearBtn.style.display = '';
+    const perm = cpxFileHandle.queryPermission ? await cpxFileHandle.queryPermission({ mode: 'readwrite' }) : 'granted';
+    if (perm === 'granted') {
+      fileState.textContent = cpxFileHandle.name + ' · доступ есть';
+      fileState.classList.remove('is-off');
+      permBtn.style.display = 'none';
+    } else {
+      fileState.textContent = cpxFileHandle.name + ' · нужно разрешение';
+      fileState.classList.add('is-off');
+      permBtn.style.display = '';
+    }
+  };
+  const noPicker = () => callsShowStatus('⚠️ Браузер не поддерживает выбор файла — используй cloudpbx-relay.py', 'err');
+  fileRow.querySelector('#cf-cloudpbx-file-new').addEventListener('click', async () => {
+    if (!window.showSaveFilePicker) return noPicker();
     try {
       const h = await window.showSaveFilePicker({
         suggestedName: 'cloudpbx-relay.json',
         types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
       });
-      // НЕ пишем начальную структуру: второй браузер выбрал бы тот же файл и затёр
-      // данные первого. Пустой новый файл фон сам заполнит при первой операции
-      chrome.runtime.sendMessage({ action: 'cloudPbxSetRelayFile', handle: h }, () => refreshFileState());
-    } catch (e) { /* отмена выбора файла — ничего не делаем */ }
+      await cpxStoreHandle(h); // пустой новый файл заполнится сам при первой операции
+      refreshFileState();
+    } catch (e) { /* отмена — ничего не делаем */ }
   });
-  permBtn.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ action: 'cloudPbxGetRelayFile' }, async (r) => {
-      if (r && r.handle && r.handle.requestPermission) {
-        await r.handle.requestPermission({ mode: 'readwrite' });
-        refreshFileState();
-      }
-    });
+  fileRow.querySelector('#cf-cloudpbx-file-open').addEventListener('click', async () => {
+    if (!window.showOpenFilePicker) return noPicker();
+    try {
+      const hs = await window.showOpenFilePicker({
+        multiple: false,
+        types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+      });
+      if (hs && hs[0]) { await cpxStoreHandle(hs[0]); refreshFileState(); }
+    } catch (e) { /* отмена — ничего не делаем */ }
   });
-  clearBtn.addEventListener('click', () => chrome.runtime.sendMessage({ action: 'cloudPbxClearRelayFile' }, () => refreshFileState()));
+  permBtn.addEventListener('click', async () => {
+    if (cpxFileHandle && cpxFileHandle.requestPermission) {
+      await cpxFileHandle.requestPermission({ mode: 'readwrite' });
+      refreshFileState();
+    }
+  });
+  clearBtn.addEventListener('click', async () => { await cpxClearHandle(); refreshFileState(); });
   refreshFileState();
   callsNySyncSettings();
 }
