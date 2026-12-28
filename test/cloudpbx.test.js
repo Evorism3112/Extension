@@ -107,6 +107,13 @@ check('фон: файловый бэкенд (IndexedDB handle + чтение/з
 check('фон: единый API релея файл-или-скрипт', bg.includes('async function cpxRelayOp') && bg.includes("cpxRelayOp('check'") && bg.includes("cpxRelayOp('pending'") && bg.includes("cpxRelayOp('result-post'"));
 check('фон: обработчики выбора/статуса/сброса файла', bg.includes("request.action === 'cloudPbxSetRelayFile'") && bg.includes("request.action === 'cloudPbxRelayFileStatus'") && bg.includes("request.action === 'cloudPbxClearRelayFile'"));
 check('настройки: кнопка выбора файла релея + разрешение', content.includes('cf-cloudpbx-file-pick') && content.includes('showSaveFilePicker') && content.includes('cf-cloudpbx-file-perm'));
+// v2.60.5: оба браузера пишут один файл — выбор не затирает, чтение терпимое, запись со свежим состоянием
+{
+  const pickSeg = content.slice(content.indexOf('showSaveFilePicker'), content.indexOf('cloudPbxSetRelayFile'));
+  check('выбор файла не затирает содержимое (нет начальной записи)', pickSeg.length > 0 && !pickSeg.includes('createWritable'));
+}
+check('фон: пустой новый файл создаётся фоном, битый JSON не затирается', bg.includes('новый пустой файл — фон создаст структуру сам') && bg.includes('файл в момент записи другим браузером — пропускаем такт, не затираем'));
+check('фон: перед записью перечитывается свежее состояние файла', bg.includes('const fresh = await cpxFileRead();') && bg.includes('cloudPbxRelayStateOp(fresh, op'));
 {
   const now = 1000000;
   let s = { checks: {}, workers: {} };

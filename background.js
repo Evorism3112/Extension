@@ -565,10 +565,13 @@ async function cpxFileRead() {
   if (!h) return null;
   const perm = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
   if (perm !== 'granted') return { noperm: true };
+  let text;
+  try { text = await (await h.getFile()).text(); } catch (e) { return null; }
+  if (!text.trim()) return { checks: {}, workers: {} }; // новый пустой файл — фон создаст структуру сам
   try {
-    const j = JSON.parse(await (await h.getFile()).text());
-    return j && typeof j === 'object' ? j : { checks: {}, workers: {} };
-  } catch (e) { return { checks: {}, workers: {} }; }
+    const j = JSON.parse(text);
+    return j && typeof j === 'object' ? j : null;
+  } catch (e) { return null; } // файл в момент записи другим браузером — пропускаем такт, не затираем
 }
 
 async function cpxFileWrite(s) {
@@ -583,11 +586,21 @@ async function cpxRelayOp(op, arg) {
   const h = await cpxGetHandle();
   if (h) {
     const s = await cpxFileRead();
-    if (s && s.noperm) return { noperm: true };
-    const state = s || { checks: {}, workers: {} };
-    const { out, dirty } = cloudPbxRelayStateOp(state, op, arg || {}, Date.now());
-    if (dirty) await cpxFileWrite(state);
-    return out;
+    if (s === null) return null; // файл занят записью другого браузера — следующий такт
+    if (s.noperm) return { noperm: true };
+    let r = cloudPbxRelayStateOp(s, op, arg || {}, Date.now());
+    if (r.dirty) {
+      // оба браузера пишут один файл: перечитываем свежее состояние и применяем операцию
+      // к нему прямо перед записью — иначе такт другого браузера потерялся бы
+      const fresh = await cpxFileRead();
+      if (fresh && !fresh.noperm) {
+        r = cloudPbxRelayStateOp(fresh, op, arg || {}, Date.now());
+        await cpxFileWrite(fresh);
+      } else {
+        await cpxFileWrite(s);
+      }
+    }
+    return r.out;
   }
   if (op === 'pending') return cloudPbxRelayGet('/pending?worker=' + encodeURIComponent(arg.worker));
   if (op === 'check') return cloudPbxRelayPost('/check', arg);

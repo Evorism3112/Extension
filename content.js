@@ -340,9 +340,8 @@ function renderFeatureTogglesInto(container) {
         suggestedName: 'cloudpbx-relay.json',
         types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
       });
-      const w = await h.createWritable();
-      await w.write(JSON.stringify({ checks: {}, workers: {} }));
-      await w.close();
+      // НЕ пишем начальную структуру: второй браузер выбрал бы тот же файл и затёр
+      // данные первого. Пустой новый файл фон сам заполнит при первой операции
       chrome.runtime.sendMessage({ action: 'cloudPbxSetRelayFile', handle: h }, () => refreshFileState());
     } catch (e) { /* отмена выбора файла — ничего не делаем */ }
   });
