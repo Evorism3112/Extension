@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Мониторинг ТТМ (Панченко Е.И.)",
-  "version": "2.58.0",
-  "version_name": "v 2.58.0",
+  "version": "2.60.0",
+  "version_name": "v 2.60.0",
   "description": "Автосбор и звуковое оповещение о задачах ТТМ с автофильтром.",
   "permissions": [
     "storage",
@@ -25,6 +25,8 @@
     "https://suggest-maps.yandex.ru/*",
     "https://metroethernet.ru/*",
     "https://www.kody.su/*",
+    "https://managerp1.cloudpbx.rt.ru/*",
+    "https://managerp2.cloudpbx.rt.ru/*",
     "http://localhost/*",
     "http://127.0.0.1/*"
   ],
@@ -95,6 +97,29 @@
       ],
       "js": [
         "ser.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://managerp1.cloudpbx.rt.ru/*",
+        "https://managerp2.cloudpbx.rt.ru/*"
+      ],
+      "js": [
+        "shared.js",
+        "cloudpbx.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "cloudpbx.js"
       ],
       "run_at": "document_idle",
       "all_frames": false

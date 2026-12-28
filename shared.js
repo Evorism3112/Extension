@@ -961,8 +961,114 @@ const TTM_PHONE_TAG_OPTS = {
   parse: ttmParsePhoneTags,
   format: ttmFormatPhoneTags,
   placeholder: 'Номер… Enter — добавить',
-  hover: ttmPhoneOperatorHover
+  hover: ttmPhoneOperatorHover,
+  tagAction: { icon: '☁️', title: 'Проверить, ВАТС ли это (CloudPBX)', run: (t, chip) => callsCloudPbxCheck(t.value, chip) }
 };
+
+// ============ CloudPBX: «ВАТС или нет» по проблемному номеру ============
+// Менеджеры CloudPBX (под логином оператора): фильтр «Номер входящей линии» → «Найти» →
+// таблица с колонкой «Домен». Домен найден — номер ВАТС. Сначала фоновый запрос (p1 → p2),
+// при неудаче — вкладка менеджера с автопоиском (cloudpbx.js). Вердикт — в cloudPbxLast
+// (строка под полем «Проблемный номер»), кэш cloudPbxCache на 7 дней.
+const CLOUDPBX_MANAGERS = ['https://managerp1.cloudpbx.rt.ru', 'https://managerp2.cloudpbx.rt.ru'];
+const CLOUDPBX_CACHE_TTL = 7 * 24 * 3600 * 1000;
+
+// Номер входящей линии в менеджере — 10 цифр (4951234567); +7/8 отбрасываем
+function cloudPbxNormalizeNumber(raw) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (d.length === 11 && /^[78]/.test(d)) d = d.slice(1);
+  return d.length === 10 ? d : '';
+}
+
+function cloudPbxCacheFresh(entry, now) {
+  return !!entry && typeof entry.at === 'number' && (now - entry.at) < CLOUDPBX_CACHE_TTL;
+}
+
+// Первая строка выдачи с доменом в первой колонке («Домен»): непустая, без пробелов, с точкой
+function cloudPbxPickDomain(rows) {
+  for (const cells of rows || []) {
+    const d = String((cells && cells[0]) || '').trim();
+    if (d && d.includes('.') && !/\s/.test(d)) return d;
+  }
+  return null;
+}
+
+// Форма фильтра менеджера: подпись «Номер входящей линии» и её input (label[for], соседняя
+// ячейка за подписью или следующий input в строке). Кнопка отправки — «Найти».
+function cloudPbxFindFilterForm(doc) {
+  const lab = Array.from(doc.querySelectorAll('label, td, th, span, div'))
+    .find(el => el.children.length === 0 && /номер\s+входящей\s+линии/i.test((el.textContent || '').trim()));
+  if (!lab) return null;
+  let input = null;
+  if (lab.htmlFor) input = doc.getElementById(lab.htmlFor);
+  if (!input && lab.querySelector) input = lab.querySelector('input[type="text"], input:not([type])');
+  if (!input) {
+    const cell = lab.closest('td, th');
+    const next = cell && cell.nextElementSibling;
+    if (next) input = next.matches('input') ? next : next.querySelector('input[type="text"], input:not([type])');
+  }
+  if (!input) {
+    const row = lab.closest('tr');
+    if (row) input = Array.from(row.querySelectorAll('input[type="text"], input:not([type])'))
+      .find(i => lab.compareDocumentPosition(i) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+  if (!input) return null;
+  const form = input.closest('form');
+  if (!form) return null;
+  const btns = Array.from(form.querySelectorAll('input[type="submit"], button[type="submit"], button:not([type])'));
+  const submit = btns.find(b => /найти/i.test(b.value || b.textContent || '')) || btns[0] || null;
+  return { form, input, submit };
+}
+
+// Выдача менеджера: таблица с заголовком «Домен», строки данных — все tr кроме шапки
+function cloudPbxReadResults(doc) {
+  for (const t of Array.from(doc.querySelectorAll('table'))) {
+    const head = t.querySelector('tr');
+    if (!head || !/домен/i.test(head.textContent || '')) continue;
+    const rows = Array.from(t.querySelectorAll('tr')).slice(1)
+      .map(tr => Array.from(tr.querySelectorAll('td, th')).map(c => (c.textContent || '').trim()))
+      .filter(cells => cells.length && cells.some(c => c));
+    const domain = cloudPbxPickDomain(rows);
+    return { tableFound: true, found: !!domain, domain: domain || '' };
+  }
+  return { tableFound: false, found: false, domain: '' };
+}
+
+function cloudPbxVerdictHtml(r) {
+  if (!r) return '';
+  if (r.pending) return '🔎 CloudPBX: проверяю номер ' + ttmEsc(r.number) + '…';
+  if (r.error) return '⚠️ CloudPBX: ' + ttmEsc(r.error);
+  if (r.found) return '☁️ ВАТС: домен <b>' + ttmEsc(r.domain) + '</b> · ' + ttmEsc(r.manager || '')
+    + (r.source === 'tab' ? ' (вкладка)' : r.source === 'cache' ? ' (кэш)' : '');
+  return '☁️ CloudPBX: номер ' + ttmEsc(r.number) + ' не найден' + (r.manager ? ' · ' + ttmEsc(r.manager) : '');
+}
+
+// Кнопка ☁️ на теге проблемного номера: проверка именно этого номера
+function callsCloudPbxCheck(raw, chip) {
+  const number = cloudPbxNormalizeNumber(raw);
+  if (!number) {
+    if (chip) { ttmTagTipShow(chip, '⚠️ Нужен 10-значный номер (например 4951234567)'); setTimeout(ttmTagTipHide, 2500); }
+    return;
+  }
+  if (chip) { ttmTagTipShow(chip, '🔎 Проверяю ' + ttmEsc(number) + ' в CloudPBX…'); setTimeout(ttmTagTipHide, 2500); }
+  chrome.runtime.sendMessage({ action: 'cloudPbxCheck', number }).catch(() => {});
+}
+
+// Вердикт под полем «Проблемный номер»: показываем, если результат про один из номеров поля
+function cloudPbxBindVerdict(inputEl, verdictEl) {
+  if (!inputEl || !verdictEl) return;
+  const update = (r) => {
+    const nums = ttmParsePhoneTags(inputEl.value).map(t => cloudPbxNormalizeNumber(t.value)).filter(Boolean);
+    if (r && nums.includes(r.number)) { verdictEl.innerHTML = cloudPbxVerdictHtml(r); verdictEl.style.display = ''; }
+    else { verdictEl.innerHTML = ''; verdictEl.style.display = 'none'; }
+  };
+  const refresh = () => chrome.storage.local.get({ cloudPbxLast: null }, d => update(d.cloudPbxLast));
+  refresh();
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.cloudPbxLast) update(changes.cloudPbxLast.newValue);
+  });
+  inputEl.addEventListener('input', refresh);
+}
 
 // Клик колесом по ИНН-тегу: кладём pendingInnSearch и открываем создание ТТ (как 🔍 по адресу).
 // Уже открытая вкладка создания переиспользуется: watcher переключит «Искать по» на ИНН и впишет его
@@ -1074,7 +1180,9 @@ function ttmMountIdTags(inputEl, opts) {
       // кнопка типа показывает префикс копирования («ПРМОН-», «TG:») — видно, что встанет перед номером
       const typeLabel = TTM_ID_COPY_PREFIX[t.type] || t.type;
       // чипы-префиксы без значения («ПРМОН-») показывают только тип — номер не нужен
-      chip.innerHTML = `${types.length > 1 ? `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(typeLabel)}</button>` : ''}${t.value ? `<span class="ttm-tag-val" title="${ttmEsc(valTitle)}">${ttmEsc(t.value)}</span>` : ''}<button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
+      chip.innerHTML = `${types.length > 1 ? `<button type="button" class="ttm-tag-type" title="Сменить тип">${ttmEsc(typeLabel)}</button>` : ''}${t.value ? `<span class="ttm-tag-val" title="${ttmEsc(valTitle)}">${ttmEsc(t.value)}</span>` : ''}${opts.tagAction && t.value ? `<button type="button" class="ttm-tag-act" title="${ttmEsc(opts.tagAction.title || '')}">${opts.tagAction.icon || '☁️'}</button>` : ''}<button type="button" class="ttm-tag-x" title="Убрать">✕</button>`;
+      const actBtn = chip.querySelector('.ttm-tag-act');
+      if (actBtn) actBtn.addEventListener('click', (e) => { e.stopPropagation(); opts.tagAction.run(t, chip); });
       const valEl = chip.querySelector('.ttm-tag-val');
       if (valEl) {
         valEl.addEventListener('click', () => {
@@ -1218,6 +1326,8 @@ function ttmEnsureIdTagsStyle() {
     .ttm-tag-copied .ttm-tag-val{color:#7cbf95}
     .ttm-tag-x{border:none;background:transparent;color:#98a1ac;cursor:pointer;padding:3px 6px 3px 2px;font-size:11px}
     .ttm-tag-x:hover{color:#d46b6b}
+    .ttm-tag-act{border:none;background:transparent;cursor:pointer;padding:3px 2px;font-size:11px;opacity:.7}
+    .ttm-tag-act:hover{opacity:1}
     .ttm-tags-pending{font-size:11.5px;font-weight:600;color:#9db8f5}
     .ttm-tags-input{flex:1;min-width:120px;border:none !important;outline:none;background:transparent !important;color:#e6e8eb;font-size:13px;padding:3px 2px !important;box-shadow:none !important}
     .ttm-tag-edit{border:none;outline:none;background:rgba(91,141,239,0.18);color:#fff;font-family:Consolas,'JetBrains Mono',monospace;font-size:12px;padding:3px 6px;border-radius:4px;max-width:220px}
@@ -1756,6 +1866,16 @@ function callsNyApply(root, header, opts) {
 }
 
 const TTM_CHANGELOG = [
+  { v: '2.60.0', date: '28.12.2026', items: [
+    '☁️ Проверка «ВАТС или нет» по проблемному номеру: кнопка ☁️ на каждом теге «Проблемного номера» в панели и окне «Звонки» проверяет номер в менеджерах CloudPBX (managerp1/p2) по «Номеру входящей линии». Сначала фоновый запрос под твоим логином (p1, пусто — p2); не вышло — открывается вкладка менеджера, номер вписывается в фильтр сам, «Найти» нажимается сам, выдача читается сама. Вердикт под полем: «☁️ ВАТС: домен …» или «номер не найден». Результат кэшируется на 7 дней, категория звонка не меняется'
+  ] },
+  { v: '2.59.1', date: '28.12.2026', items: [
+    'Починка «как почту» при регистрации по письму: после «Сохранить и продолжить» заполнение больше не стартует раньше времени. Раньше ожидание срабатывало на поле комментария, которое есть ещё на текущем шаге, — куратор/канал не успевали появиться, текст письма расходовался в старое поле, и «как почту» заполнялось через раз. Теперь ждём именно поле канала следующего шага (до 20 с), даём форме дорисоваться, заполняем и проверяем канал — до 3 попыток. Если не вышло — предупреждение с подсказкой нажать «Заполнить почта», а не тишина. Работает и при авто-нажатии, и когда «Сохранить и продолжить» жмёшь сам'
+  ] },
+  { v: '2.59.0', date: '28.12.2026', items: [
+    'Комментарий при закрытии по телефону: в окне «✅ Закрытие заявки» (F2 → 1) под именем появилось поле «Комментарий (необязательно)». Твой текст дописывается после стандартной фразы: «8912… - Иван согласовано закрытие заявки. Клиент подтвердил, услуга работает». Пусто — всё как раньше. Enter в имени ведёт в комментарий, Ctrl+Enter — закрыть. Только в телефонном режиме: в «По почте» и в «Обращении клиента» поля нет',
+    'Автоподтверждение (F2 → 1 → 2) теперь выбирает «Результат» = «Автоподтверждение клиентом» вместо «Решение инцидента подтверждено предст. клиента». По телефону комментарий — «8912… - Иван клиент не берет длительное время» (вместо «автоподтверждение»). По почте — только текст письма: брось .msg/.eml или вставь текст, стандартных фраз и запасного текста нет, пустое поле не даёт закрыть. Поля «Комментарий» в окне автоподтверждения нет — оно только у закрытия'
+  ] },
   { v: '2.57.0', date: '26.12.2026', items: [
     'Свои причины поломки в «Звонках»: кнопка ＋ у кнопок «Сути проблемы» открывает редактор — своя формулировка («Тишина в трубке», «Потеря пакетов») с привязкой к стандартному «Типу обращения» ТТМ. Клик (ЛКМ) по своей кнопке ставит твой текст в «Суть проблемы», а на регистрации ТТ выбирается привязанный тип, а не угадывается по словам. ПКМ по своей кнопке — сразу её правка; «Сохранить» закрывает редактор. Причины хранятся по категориям: Интернет, VPN, Телефон/ВАТС. Тумблер «Свои причины поломки» в ⚙ → «Функции и автоматизация»',
     'Адаптивный список кнопок «Сути проблемы»: чем чаще нажимаешь кнопку, тем выше она стоит — частые причины поднимаются наверх, и стандартные названия ТТМ, и свои причины. Счётчики общие для всех вкладок',

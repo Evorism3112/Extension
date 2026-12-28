@@ -20,8 +20,10 @@ check('3 — Клиент не отвечает', /Клиент не отвеч�
 check('обращения клиента в группе нет', !group1.includes('Обращение клиента'));
 check('повторного обращения в группе нет', !group1.includes('Повторное обращение'));
 check('макрос автоподтверждения существует', src.includes('async function ttmMacroAutoConfirm'));
-check('автоподтверждение = сценарий закрытия с фразой «автоподтверждение»',
-  src.includes("phrase: 'автоподтверждение'") && src.includes('async function ttmMacroConfirmClosure(opts = {})'));
+// v2.59.0: фраза автоподтверждения по телефону — «клиент не берет длительное время»,
+// по почте — только текст письма; результат «Автоподтверждение клиентом»
+check('автоподтверждение = сценарий закрытия с фразой «клиент не берет длительное время»',
+  src.includes("phrase: 'клиент не берет длительное время'") && src.includes('async function ttmMacroConfirmClosure(opts = {})'));
 check('закрытие по умолчанию со своей фразой', src.includes("opts.phrase || 'согласовано закрытие заявки'"));
 
 console.log(`\n${passed} passed, ${failed} failed`);

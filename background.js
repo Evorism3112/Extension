@@ -484,6 +484,119 @@ function openOrFocusTicketTab(targetUrl, preferPattern) {
   });
 }
 
+// ============ CloudPBX: «ВАТС или нет» по проблемному номеру ============
+// Сначала фоновый запрос фильтра менеджера (p1 → p2, под cookies оператора). Не вышло
+// (логин/форма/выдача не распознаны) — вкладка менеджера с автопоиском: cloudpbx.js вписывает
+// номер и жмёт «Найти», результат присылает сюда. Вердикт — в cloudPbxLast, кэш на 7 дней.
+const CLOUDPBX_PENDING = 'pendingCloudPbxSearch';
+
+function cloudPbxPublish(r) {
+  chrome.storage.local.set({ cloudPbxLast: { ...r, at: Date.now() } });
+}
+
+function cloudPbxFinish(number, res) {
+  if (res.error) {
+    cloudPbxPublish({ number, error: res.error });
+  } else {
+    const entry = { number, found: !!res.found, domain: res.domain || '', manager: res.manager || '', source: res.source || 'bg', at: Date.now() };
+    cloudPbxPublish(entry);
+    chrome.storage.local.get({ cloudPbxCache: {} }, d => {
+      const c = d.cloudPbxCache || {};
+      c[number] = { found: entry.found, domain: entry.domain, manager: entry.manager, at: entry.at };
+      const keys = Object.keys(c);
+      if (keys.length > 300) keys.sort((a, b) => c[a].at - c[b].at).slice(0, keys.length - 300).forEach(k => delete c[k]);
+      chrome.storage.local.set({ cloudPbxCache: c });
+    });
+  }
+  chrome.storage.local.remove(CLOUDPBX_PENDING);
+}
+
+async function cloudPbxFetchSearch(origin, number) {
+  try {
+    const resp = await fetch(origin + '/admin/', { credentials: 'include' });
+    if (!resp.ok) return { ok: false, err: 'HTTP ' + resp.status };
+    if (new URL(resp.url).origin !== origin) return { ok: false, err: 'редирект на логин' };
+    const doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
+    const f = cloudPbxFindFilterForm(doc);
+    if (!f) return { ok: false, err: 'форма фильтра не найдена' };
+    const data = new URLSearchParams();
+    f.form.querySelectorAll('input[type="hidden"]').forEach(i => { if (i.name) data.append(i.name, i.value || ''); });
+    if (f.input.name) data.append(f.input.name, number);
+    if (f.submit && f.submit.name) data.append(f.submit.name, f.submit.value || 'Найти');
+    const method = (f.form.getAttribute('method') || 'get').toLowerCase();
+    const target = new URL(f.form.getAttribute('action') || resp.url, resp.url);
+    let r2;
+    if (method === 'post') {
+      r2 = await fetch(target, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: data.toString() });
+    } else {
+      target.search = data.toString();
+      r2 = await fetch(target, { credentials: 'include' });
+    }
+    if (!r2.ok) return { ok: false, err: 'HTTP ' + r2.status };
+    if (new URL(r2.url).origin !== origin) return { ok: false, err: 'редирект на логин' };
+    const doc2 = new DOMParser().parseFromString(await r2.text(), 'text/html');
+    const res = cloudPbxReadResults(doc2);
+    if (res.tableFound) return { ok: true, found: res.found, domain: res.domain };
+    if (/не\s+найдено|нет\s+данных|ничего\s+не\s+найдено/i.test((doc2.body && doc2.body.textContent) || '')) return { ok: true, found: false, domain: '' };
+    return { ok: false, err: 'выдача не распознана' };
+  } catch (e) {
+    return { ok: false, err: (e && e.message) || String(e) };
+  }
+}
+
+async function cloudPbxCheck(number) {
+  number = cloudPbxNormalizeNumber(number);
+  if (!number) return;
+  const d = await chrome.storage.local.get({ cloudPbxCache: {} });
+  const hit = (d.cloudPbxCache || {})[number];
+  if (cloudPbxCacheFresh(hit, Date.now())) { cloudPbxPublish({ ...hit, number, source: 'cache' }); return; }
+  cloudPbxPublish({ number, pending: true });
+  for (const origin of CLOUDPBX_MANAGERS) {
+    const res = await cloudPbxFetchSearch(origin, number);
+    const manager = new URL(origin).hostname;
+    if (res.ok) {
+      if (res.found) { cloudPbxFinish(number, { found: true, domain: res.domain, manager, source: 'bg' }); return; }
+      continue; // на этом менеджере пусто — пробуем следующий
+    }
+    console.log('[TTM Background] ☁️ фоновый запрос не вышел (' + res.err + ') — открываю вкладку', origin);
+    cloudPbxOpenTab(number, origin);
+    return;
+  }
+  cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'bg' });
+}
+
+function cloudPbxOpenTab(number, origin) {
+  chrome.storage.local.set({ [CLOUDPBX_PENDING]: { number, origin, stage: 'fill', at: Date.now() } }, () => {
+    chrome.tabs.query({ url: origin + '/*' }, tabs => {
+      if (tabs && tabs[0]) chrome.tabs.update(tabs[0].id, { url: origin + '/admin/', active: true });
+      else chrome.tabs.create({ url: origin + '/admin/', active: true });
+    });
+  });
+}
+
+// Ответ вкладки менеджера: нашёл — вердикт; пусто на p1 — ведём ту же вкладку на p2;
+// ошибка — вердикт с пояснением. Стенд (localhost) — один «менеджер», без перехода на p2
+function cloudPbxOnTabResult(req) {
+  const number = cloudPbxNormalizeNumber(req.number);
+  if (!number) return;
+  const manager = String(req.manager || '');
+  if (req.error) { cloudPbxFinish(number, { error: req.error }); return; }
+  if (req.found) { cloudPbxFinish(number, { found: true, domain: req.domain, manager, source: 'tab' }); return; }
+  const idx = CLOUDPBX_MANAGERS.findIndex(o => new URL(o).hostname === manager);
+  if (idx === -1) { cloudPbxFinish(number, { found: false, manager, source: 'tab' }); return; }
+  const next = CLOUDPBX_MANAGERS[idx + 1];
+  if (next) {
+    chrome.storage.local.set({ [CLOUDPBX_PENDING]: { number, origin: next, stage: 'fill', at: Date.now() } }, () => {
+      chrome.tabs.query({ url: CLOUDPBX_MANAGERS[idx] + '/*' }, tabs => {
+        if (tabs && tabs[0]) chrome.tabs.update(tabs[0].id, { url: next + '/admin/', active: true });
+        else chrome.tabs.create({ url: next + '/admin/', active: true });
+      });
+    });
+    return;
+  }
+  cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'tab' });
+}
+
 chrome.notifications.onClicked.addListener((notificationId) => {
   if (notificationId === 'ttm-whatsnew') {
     chrome.tabs.create({ url: chrome.runtime.getURL('whatsnew.html') });
@@ -2109,6 +2222,20 @@ function handleRuntimeMessage(request, sender, sendResponse) {
 
   if (request.action === 'openTicketTab') {
     openOrFocusTicketTab(request.url, request.prefer);
+    sendResponse({ status: 'ok' });
+    return true;
+  }
+
+  // CloudPBX: проверка «ВАТС или нет» по проблемному номеру (кнопка ☁️ на теге номера)
+  if (request.action === 'cloudPbxCheck') {
+    cloudPbxCheck(String(request.number || ''));
+    sendResponse({ status: 'ok' });
+    return true;
+  }
+
+  // Результат автопоиска из вкладки менеджера (cloudpbx.js)
+  if (request.action === 'cloudPbxTabResult') {
+    cloudPbxOnTabResult(request);
     sendResponse({ status: 'ok' });
     return true;
   }

@@ -156,7 +156,7 @@ function renderClosure(){
   const unitSel=createMatSelect({qa:CQ+'-result-group-0-target-unit-id-select-search',options:['NOC Мониторинг СПД Запад','Архив'],value:'NOC Мониторинг СПД Запад'});
   document.getElementById('unit-slot').appendChild(unitSel.wrap);
   const resSel=createMatSelect({qa:CQ+'-result-group-0-rule-id-select-search',placeholder:'Результат',
-    options:['Решение инцидента подтверждено предст. клиента','Требуется ожидание','Требуется проверка ОП','Клиент не отвечает'],
+    options:['Решение инцидента подтверждено предст. клиента','Автоподтверждение клиентом','Требуется ожидание','Требуется проверка ОП','Клиент не отвечает'],
     onSelect:val=>{
       // ТТМ подставляет «Целевое подразделение» не сразу — эмулируем задержку
       setTimeout(()=>{const w=document.getElementById('unit-wrap');if(w)w.style.display='';log('«Целевое подразделение» подставилось (мок)');},400);

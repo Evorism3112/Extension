@@ -22,15 +22,42 @@ check('письмо, брошенное в окно, само включает �
 check('dragover принимает файлы в любом режиме окна', dlgBody.includes("Array.from(e.dataTransfer.types || []).includes('Files')"));
 check('текст письма больше не снимает автозакрытие', !dlgBody.includes('autoSubmitBox'));
 
+// v2.59.0: поле «Комментарий» в телефонном режиме окна закрытия (в «По почте» и
+// автоподтверждении его нет); комментарий дописывается после стандартной фразы.
+// Автоподтверждение выбирает «Результат» = «Автоподтверждение клиентом»
+check('окно принимает commentField и рисует поле комментария', dlgBody.includes('commentField') && dlgBody.includes('id="ttm-macro-comment"'));
+check('поле комментария только в телефонной панели (до email-панели)', /ttm-macro-phone-pane[\s\S]*?ttm-macro-comment[\s\S]*?ttm-macro-email-pane/.test(dlgBody));
+check('окно возвращает comment из телефонного режима', dlgBody.includes("comment: commentInput ? commentInput.value.trim() : ''"));
+check('Enter в имени ведёт в комментарий, Ctrl+Enter в комментарии — закрыть', dlgBody.includes('else if (commentInput) commentInput.focus();') && /commentInput\.addEventListener\('keydown'[\s\S]{0,220}ctrlKey[\s\S]{0,120}submit\(\)/.test(dlgBody));
+check('закрытие просит поле комментария (кроме автоподтверждения)', src.includes('commentField: opts.commentField !== false'));
+check('комментарий дописывается после стандартной фразы', src.includes('if (answer.comment) text += `. ${answer.comment}`'));
+check('«Результат» закрытия можно переопределить через opts', src.includes("resultOption: opts.resultOption || 'Решение инцидента подтверждено предст. клиента'"));
+const acStart = src.indexOf('async function ttmMacroAutoConfirm');
+const acBody = src.slice(acStart, src.indexOf('function ttmMacroRecordClosedTicket'));
+check('автоподтверждение: окно без поля комментария', acBody.includes('commentField: false'));
+check('автоподтверждение: результат «Автоподтверждение клиентом»', acBody.includes("resultOption: 'Автоподтверждение клиентом'") && acBody.includes("resultSearchText: 'Автоподтверждение'"));
+check('автоподтверждение по телефону: фраза «клиент не берет длительное время»', acBody.includes("phrase: 'клиент не берет длительное время'") && !acBody.includes("phrase: 'автоподтверждение'"));
+check('автоподтверждение по почте: только текст письма (emailTextRequired)', acBody.includes('emailTextRequired: true') && src.includes('emailTextRequired: !!opts.emailTextRequired'));
+check('окно: пустой текст письма не даёт закрыть при emailTextRequired', dlgBody.includes('if (emailTextRequired && !emailText)'));
+check('окно: при emailTextRequired нет пресетов стандартных фраз', dlgBody.includes("${emailTextRequired ? '' : `<div class=\"ttm-macro-presets\">"));
+check('стенд closure-test.html: вариант «Автоподтверждение клиентом» в селекте', stand.includes('Автоподтверждение клиентом'));
+
 // Галочки контактов: быстрее
 check('пауза после последней строки 1.5 с (expectLetter)', src.includes('const idleLimit = expectLetter ? 1500 : 1200'));
 check('общий лимит 12 с', src.includes('const hardLimit = expectLetter ? 12000 : 10000'));
 check('скан контактов чаще (400 мс)', /if \(Date\.now\(\) - lastProgress > idleLimit \|\| Date\.now\(\) - started > hardLimit\) finish\(\);\s*\}, 400\);/.test(src));
 
-// «Как почту»: ожидание комментария, проверка канала, повтор, ручной клик
+// «Как почту»: ожидание следующего шага, проверка канала, повторы, ручной клик.
+// v2.59.1: ждём ИМЕННО поле канала (маркер следующего шага), а не комментарий — он есть
+// ещё на текущем шаге, и заполнение стартовало до перехода, срываясь через раз
 check('функция ttmRegFillAsEmailAfterNext существует', src.includes('async function ttmRegFillAsEmailAfterNext'));
-check('ждём и поле комментария тоже', /ttmRegFillAsEmailAfterNext[\s\S]{0,700}petition-reason-close-comment-input/.test(src));
-check('канал проверяется и заполнение повторяется при неудаче', /ttmRegFillAsEmailAfterNext[\s\S]{0,1400}\/e-\?mail\/i\.test\(chVal\)/.test(src));
+const afStart = src.indexOf('async function ttmRegFillAsEmailAfterNext');
+const afBody = src.slice(afStart, src.indexOf('// Оператор САМ нажал'));
+check('ждём поле канала следующего шага (до 20 с)', /ttmMacroWaitFor\([\s\S]{0,160}ttmSelectTrigger\(TTM_SEL_CHANNEL\)[\s\S]{0,120}20000/.test(afBody));
+check('ожидание больше не срабатывает на поле комментария текущего шага', !afBody.includes('petition-reason-close-comment-input'));
+check('форма ждёт тишины перед заполнением (ttmWaitUiSettled)', afBody.includes('ttmWaitUiSettled'));
+check('канал проверяется, до 3 попыток заполнения', afBody.includes('attempt <= 3') && /e-\?mail\/i\.test\(chVal\)/.test(afBody));
+check('при неудаче предупреждение, а не тишина', afBody.includes('не появился за 20 с') && afBody.includes('не встал — проверь шаг'));
 check('ручной клик «Сохранить и продолжить» тоже заполняет как почту', /e\.isTrusted[\s\S]{0,400}save-and-next-btn[\s\S]{0,500}ttmRegFillAsEmailAfterNext/.test(src));
 check('авто-нажатие помечает кнопку (без двойного запуска)', src.includes("nextBtn.dataset.ttmRegFlow = '1'"));
 

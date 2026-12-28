@@ -1719,6 +1719,7 @@ function createCallsPanel() {
           <div class="ttm-calls-field ttm-calls-cat-phone" data-wz="2" style="display:none;">
             <label>Проблемный номер</label>
             <input type="text" id="cf-phoneproblem">
+            <div id="cf-cloudpbx-verdict" style="display:none;font-size:11.5px;opacity:.9;margin-top:4px;"></div>
           </div>
           <div class="ttm-calls-field ttm-calls-hide-entry" data-wz="2">
             <label>Время возникновения</label>
@@ -2094,8 +2095,9 @@ function createCallsPanel() {
   ttmWireCallerMirror('cf-', () => { callsUpdatePreview(); callsScheduleDraftSave(); });
   ttmMountIdTags(document.getElementById('cf-identifier'));
   // «Проблемный номер» — тегами, как ИНН/ЛС: несколько номеров, ПКМ — правка,
-  // при наведении — оператор и регион (kody.su через фон, с кэшем)
+  // при наведении — оператор и регион (kody.su через фон, с кэшем), ☁️ — проверка ВАТС
   ttmMountIdTags(document.getElementById('cf-phoneproblem'), TTM_PHONE_TAG_OPTS);
+  cloudPbxBindVerdict(document.getElementById('cf-phoneproblem'), document.getElementById('cf-cloudpbx-verdict'));
   // Контактные номера: при наведении — оператор и регион, как на тегах «Проблемного номера»
   ['cf-phone1', 'cf-phone2', 'cf-phone3'].forEach(id => ttmWirePhoneOperatorHover(document.getElementById(id)));
   ttmWireOrgLookup({
@@ -8401,7 +8403,9 @@ async function ttmMacroConfirmClosure(opts = {}) {
     hint: 'Телефон и имя - по телефону. Или вставь текст из письма ниже - по почте',
     knownContacts: known,
     emailField: true,
-    okLabel: 'Закрыть'
+    okLabel: 'Закрыть',
+    commentField: opts.commentField !== false, // автоподтверждение просит окно без поля комментария
+    emailTextRequired: !!opts.emailTextRequired // автоподтверждение по почте - только текст письма
   });
   if (answer === null) return; // отмена - ничего на странице не трогаем
   if (answer.email) return ttmMacroEmailClosure(answer.email, answer.files, answer.autoSubmit); // закрытие по почте
@@ -8421,7 +8425,8 @@ async function ttmMacroConfirmClosure(opts = {}) {
     return;
   }
 
-  const text = phone ? `${ttmMacroPhoneNo7(phone)} - ${name} ${phrase}` : `${name} ${phrase}`;
+  let text = phone ? `${ttmMacroPhoneNo7(phone)} - ${name} ${phrase}` : `${name} ${phrase}`;
+  if (answer.comment) text += `. ${answer.comment}`; // свой комментарий - после стандартной фразы
   ttmMacroFillControl(editor, text);
 
   // "Результат" здесь нужно выбрать явно - в отличие от "Запроса клиента", где он уже стоит по
@@ -8432,8 +8437,8 @@ async function ttmMacroConfirmClosure(opts = {}) {
     cardQa,
     text,
     successText: `✅ ${successLabel}: «${text}»`,
-    resultOption: 'Решение инцидента подтверждено предст. клиента',
-    resultSearchText: 'Решение инцидента подтверждено'
+    resultOption: opts.resultOption || 'Решение инцидента подтверждено предст. клиента',
+    resultSearchText: opts.resultSearchText || 'Решение инцидента подтверждено'
   });
   // Закрытие реально подтверждено («ДА» нажато) - отмечаем для статистики «закрыто»
   if (closed) {
@@ -8449,13 +8454,20 @@ async function ttmMacroConfirmClosure(opts = {}) {
 }
 
 // «Автоподтверждение» (F2 → 1 → 2): тот же сценарий, что у закрытия (телефон/почта,
-// текст из письма, результат, «ВЫПОЛНИТЬ» + «ДА»), только фраза в комментарии —
-// «автоподтверждение» вместо «согласовано закрытие заявки» (v2.35.1)
+// результат, «ВЫПОЛНИТЬ» + «ДА»), но (v2.59.0): «Результат» — «Автоподтверждение клиентом»
+// вместо «Решение инцидента подтверждено…»; по телефону фраза — «клиент не берет
+// длительное время» вместо «автоподтверждение»; по почте — ТОЛЬКО текст письма,
+// без стандартных фраз и запасного текста (пустое поле не даёт закрыть).
+// Поля «Комментарий» в окне нет — оно только у закрытия
 async function ttmMacroAutoConfirm() {
   return ttmMacroConfirmClosure({
-    phrase: 'автоподтверждение',
+    phrase: 'клиент не берет длительное время',
     title: '🤖 Автоподтверждение',
-    successLabel: 'Автоподтверждение выполнено'
+    successLabel: 'Автоподтверждение выполнено',
+    commentField: false,
+    emailTextRequired: true,
+    resultOption: 'Автоподтверждение клиентом',
+    resultSearchText: 'Автоподтверждение'
   });
 }
 
@@ -8987,23 +8999,34 @@ async function ttmRegFinishLetterFlow() {
   }
 }
 
-// Заполнение «как почту» на шаге после «Сохранить и продолжить»: ждём реального появления
-// полей (куратор/подразделение/канал/комментарий), заполняем и ПРОВЕРЯЕМ канал — если E-mail
-// не встал с первого раза (форма ещё дорисовывалась), повторяем один раз (v2.36.0)
+// Заполнение «как почту» на шаге после «Сохранить и продолжить».
+// Ждём ИМЕННО поле канала — маркер следующего шага (v2.59.1). Раньше ожидание срабатывало
+// и на поле комментария, которое есть ещё на ТЕКУЩЕМ шаге: заполнение стартовало до перехода,
+// куратор/канал не находились, текст письма расходовался в старое поле, а единственный повтор
+// через ~2 с не успевал за дорисовкой формы — «как почту» заполнялось через раз.
 async function ttmRegFillAsEmailAfterNext() {
-  await ttmMacroWaitFor(() => document.querySelector(
-    '[data-qa-id="ticket-curator-curator-unit-id-select-search"], [data-qa-id="ticket-curator-curator-id-select-search"], [data-qa-id="petition-reason-delivery-type-select-select-search"], quill-editor[data-qa-id="petition-reason-close-comment-input"]'
-  ), 8000);
-  await ttmMacroSleep(400); // короткий шанс форме дорисоваться
-  await callsFillCuratorAndComment('E-mail');
-  await ttmMacroSleep(1200);
-  const chEl = ttmSelectTrigger(TTM_SEL_CHANNEL);
-  const chVal = chEl ? ttmNorm(ttmTextNoIcons(chEl.querySelector('.mat-select-value, .mat-mdc-select-value') || chEl)) : '';
-  if (!/e-?mail/i.test(chVal)) {
-    console.log('[TTM Content] 🔔 канал не встал с первого раза — повторяю заполнение как почту');
-    await ttmMacroSleep(800);
-    await callsFillCuratorAndComment('E-mail');
+  const stepReady = await ttmMacroWaitFor(() => {
+    const ch = ttmSelectTrigger(TTM_SEL_CHANNEL);
+    return ch && ttmElVisible(ch) ? ch : null;
+  }, 20000);
+  if (!stepReady) {
+    ttmMacroToast('⚠️ Шаг с куратором/каналом не появился за 20 с — нажми «Заполнить почта» вручную', true, 9000);
+    return;
   }
+  await ttmWaitUiSettled(document.body, { quietMs: 300, timeout: 5000 }); // форма дорисовывается не сразу
+  const channelIsEmail = () => {
+    const chEl = ttmSelectTrigger(TTM_SEL_CHANNEL);
+    const chVal = chEl ? ttmNorm(ttmTextNoIcons(chEl.querySelector('.mat-select-value, .mat-mdc-select-value') || chEl)) : '';
+    return /e-?mail/i.test(chVal);
+  };
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await callsFillCuratorAndComment('E-mail');
+    await ttmMacroSleep(1200);
+    if (channelIsEmail()) return;
+    console.log(`[TTM Content] 🔔 канал не встал (попытка ${attempt}) — повторяю заполнение как почту`);
+    await ttmWaitUiSettled(document.body, { quietMs: 300, timeout: 4000 });
+  }
+  ttmMacroToast('⚠️ Канал «E-mail» не встал — проверь шаг и нажми «Заполнить почта» вручную', true, 9000);
 }
 
 // Оператор САМ нажал «Сохранить и продолжить» на регистрации после письма — тоже заполняем
@@ -9421,7 +9444,7 @@ async function ttmMacroWaitFor(getter, timeoutMs) {
 // контакты (панель звонков, сам тикет) - показываем их списком снизу: клик по такому пункту
 // просто подставляет его номер и имя в поля, сам ничего не отправляет - можно поправить перед
 // подтверждением. Возвращает { phone, name } или null при отмене
-function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailField, okLabel }) {
+function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailField, okLabel, commentField, emailTextRequired }) {
   ttmMacroEnsureStyle();
   return new Promise((resolve) => {
     const backdrop = document.createElement('div');
@@ -9448,16 +9471,18 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
           <input type="text" class="ttm-macro-input" id="ttm-macro-name" placeholder="Имя обратившегося (пусто — «Клиент»)" style="margin-top:8px;">
           ${phrase ? `<div class="ttm-macro-sub" style="margin-top:10px;">Текст комментария после имени (можно править):</div>
           <input type="text" class="ttm-macro-input" id="ttm-macro-phrase" style="margin-top:4px;">` : ''}
+          ${commentField ? `<div class="ttm-macro-sub" style="margin-top:10px;">Комментарий (необязательно) — допишется после стандартной фразы:</div>
+          <textarea id="ttm-macro-comment" placeholder="Например: клиент подтвердил, услуга работает" style="margin-top:4px;min-height:50px;"></textarea>` : ''}
           ${knownHtml}
         </div>
         ${emailField ? `
           <div id="ttm-macro-email-pane" style="display:none;">
-            <div class="ttm-macro-sub">Текст комментария (можно оставить стандартный):</div>
-            <textarea id="ttm-macro-email" placeholder="Текст из письма (или оставь пустым для стандартного текста)" style="margin-top:4px;min-height:70px;"></textarea>
-            <div class="ttm-macro-presets">
+            <div class="ttm-macro-sub">${emailTextRequired ? 'Текст письма — он и станет комментарием, без стандартных фраз:' : 'Текст комментария (можно оставить стандартный):'}</div>
+            <textarea id="ttm-macro-email" placeholder="${emailTextRequired ? 'Текст из письма (брось .msg/.eml ниже или вставь Ctrl+V)' : 'Текст из письма (или оставь пустым для стандартного текста)'}" style="margin-top:4px;min-height:70px;"></textarea>
+            ${emailTextRequired ? '' : `<div class="ttm-macro-presets">
               <button type="button" class="ttm-macro-preset-chip" data-text="Согласовано закрытие заявки по почте">Согласовано по почте</button>
               <button type="button" class="ttm-macro-preset-chip" data-text="Клиент подтвердил закрытие инцидента по электронной почте">Клиент подтвердил</button>
-            </div>
+            </div>`}
             <div class="ttm-macro-sub" style="margin-top:10px;">Письмо клиента — прикреплю сам и закрою:</div>
             <label class="ttm-macro-drop" id="ttm-macro-drop" tabindex="0">
               <input type="file" id="ttm-macro-file" multiple style="display:none;">
@@ -9482,6 +9507,7 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
     nameInput.value = first ? first.name : '';
     const phraseInput = backdrop.querySelector('#ttm-macro-phrase');
     if (phraseInput) phraseInput.value = phrase; // всегда стартуем с готового текста
+    const commentInput = backdrop.querySelector('#ttm-macro-comment');
 
     const finish = (result) => { backdrop.remove(); resolve(result); };
     const emailInput = backdrop.querySelector('#ttm-macro-email');
@@ -9587,6 +9613,11 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
       // Режим «По почте» (или вставлен текст в поле письма) — закрытие по почте
       const emailText = emailInput ? emailInput.value.trim() : '';
       if (activeMode === 'email' || emailText) {
+        if (emailTextRequired && !emailText) {
+          ttmMacroToast('⚠️ Нужен текст письма: брось .msg/.eml или вставь текст — стандартной фразы тут нет', true, 8000);
+          if (emailInput) emailInput.focus();
+          return;
+        }
         finish({
           email: emailText || 'Согласовано закрытие заявки по почте',
           files: emailFiles.slice(),
@@ -9600,7 +9631,7 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
         phoneInput.focus();
         return;
       }
-      finish({ phone, name: nameInput.value.trim() || 'Клиент', phrase: phraseInput ? (phraseInput.value.trim() || phrase) : undefined });
+      finish({ phone, name: nameInput.value.trim() || 'Клиент', phrase: phraseInput ? (phraseInput.value.trim() || phrase) : undefined, comment: commentInput ? commentInput.value.trim() : '' });
     };
 
     backdrop.querySelector('.ok').addEventListener('click', submit);
@@ -9612,7 +9643,13 @@ function ttmMacroAskPhoneAndName({ title, hint, knownContacts, phrase, emailFiel
     nameInput.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter') return;
       e.preventDefault(); e.stopPropagation();
-      if (phraseInput) { phraseInput.focus(); phraseInput.select(); } else submit();
+      if (phraseInput) { phraseInput.focus(); phraseInput.select(); }
+      else if (commentInput) commentInput.focus();
+      else submit();
+    });
+    if (commentInput) commentInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); submit(); }
+      else if (e.key === 'Enter') e.stopPropagation(); // Enter тут - перенос строки, не должен дойти до горячих клавиш
     });
     if (emailInput) emailInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); submit(); }

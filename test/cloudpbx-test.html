@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Стенд CloudPBX — менеджер (ВАТС?)</title>
+<style>
+  body{font:13px/1.5 Arial,sans-serif;margin:16px;background:#fff;color:#222}
+  h1{font-size:16px}
+  .filter{border:1px solid #999;padding:10px;max-width:760px}
+  .filter table{border-collapse:collapse}
+  .filter td{padding:3px 8px 3px 0;font-size:12px}
+  .filter input[type=text]{width:180px;font-size:12px}
+  .btns{margin-top:8px}
+  .btns button,.btns input{font-size:12px;margin-right:6px}
+  table.grid{border-collapse:collapse;margin-top:14px;font-size:11px}
+  table.grid th,table.grid td{border:1px solid #bbb;padding:3px 8px}
+  table.grid th{color:#1a3e8c;text-decoration:underline;font-weight:normal}
+  .empty{margin-top:10px;color:#666}
+  .panel{position:fixed;top:10px;right:10px;width:320px;background:#1f2733;color:#e8eef5;border-radius:10px;padding:12px;font-size:12px;box-shadow:0 6px 18px rgba(0,0,0,.4)}
+  .panel h2{font-size:13px;margin:0 0 8px}
+  .panel button{display:block;width:100%;margin:4px 0;padding:6px;font-size:12px;cursor:pointer}
+  .panel .verdict{margin-top:8px;padding:8px;background:#2a3542;border-radius:6px;min-height:18px}
+  .panel .log{margin-top:8px;max-height:140px;overflow:auto;font-size:11px;color:#9fb0c0}
+</style>
+</head>
+<body>
+<h1>Менеджер CloudPBX (мок) — фильтр доменов</h1>
+<div class="filter">
+  <b>Фильтр</b>
+  <form id="filter-form" method="get" action="cloudpbx-test.html">
+    <table>
+      <tr>
+        <td><label for="f-domain">Имя домена:</label></td>
+        <td><input type="text" id="f-domain" name="domain"></td>
+        <td><label for="f-line">Номер входящей линии:</label></td>
+        <td><input type="text" id="f-line" name="line"></td>
+      </tr>
+      <tr>
+        <td><label for="f-account">Номер лицевого счета</label></td>
+        <td><input type="text" id="f-account" name="account"></td>
+        <td><label for="f-inn">ИНН пользователя</label></td>
+        <td><input type="text" id="f-inn" name="inn"></td>
+      </tr>
+      <tr>
+        <td><label for="f-def">Номер FMC DEF</label></td>
+        <td><input type="text" id="f-def" name="def"></td>
+      </tr>
+    </table>
+    <div class="btns">
+      <input type="submit" name="find" value="Найти">
+      <button type="button" id="reset-btn">Сбросить</button>
+      <button type="button" id="excel-btn">Вывести в Excel</button>
+    </div>
+  </form>
+</div>
+<div id="results"></div>
+
+<div class="panel">
+  <h2>☁️ Стенд CloudPBX</h2>
+  <div>Имитация managerp1/p2: «Найти» перезагружает страницу с ?line=… (как postback), выдача рисуется по номеру. Демо: <b>4935143366</b> — ВАТС (домен vats.demo.rt.ru), любой другой — пусто.</div>
+  <button id="check-vats">🔎 Проверить 4935143366 (ВАТС)</button>
+  <button id="check-no">🔎 Проверить 4951234567 (не ВАТС)</button>
+  <div class="verdict" id="verdict">Вердикт (cloudPbxLast): —</div>
+  <div class="log" id="log"></div>
+</div>
+
+<script>
+  const DEMO_LINE = '4935143366';
+  const line = new URLSearchParams(location.search).get('line') || '';
+  const log = (m) => { const l = document.getElementById('log'); l.innerHTML += '<div>' + m + '</div>'; l.scrollTop = l.scrollHeight; };
+
+  // выдача: таблица с колонкой «Домен» как на боевом менеджере
+  const res = document.getElementById('results');
+  if (line) {
+    document.getElementById('f-line').value = line;
+    if (line === DEMO_LINE) {
+      res.innerHTML = '<table class="grid"><tr><th>Домен</th><th>Адм. статус</th><th>Активация</th><th>Фин. состояние</th><th>Номер счета</th><th>Тариф</th><th>Кол-во пользоват.</th><th>Дата созд.</th><th>Нач. грейс-периода</th><th>Оконч. грейс-периода</th><th>Номер ЛС</th></tr>'
+        + '<tr><td>vats.demo.rt.ru</td><td>Активен</td><td>Да</td><td>Оплачен</td><td>123456</td><td>Бизнес</td><td>12</td><td>01.01.2024</td><td>—</td><td>—</td><td>987654</td></tr></table>';
+      log('выдача: домен vats.demo.rt.ru по номеру ' + line);
+    } else {
+      res.innerHTML = '<table class="grid"><tr><th>Домен</th><th>Адм. статус</th><th>Активация</th><th>Фин. состояние</th><th>Номер счета</th><th>Тариф</th><th>Кол-во пользоват.</th><th>Дата созд.</th><th>Нач. грейс-периода</th><th>Оконч. грейс-периода</th><th>Номер ЛС</th></tr></table><div class="empty">Нет данных</div>';
+      log('выдача: пусто по номеру ' + line);
+    }
+  }
+  document.getElementById('reset-btn').addEventListener('click', () => { location.href = 'cloudpbx-test.html'; });
+  document.getElementById('excel-btn').addEventListener('click', () => log('«Вывести в Excel» — мок, ничего не делает'));
+
+  // кнопки стенда кладут pendingCloudPbxSearch, как это делает фон при неудаче фонового запроса
+  const startCheck = (number) => {
+    chrome.storage.local.set({ pendingCloudPbxSearch: { number, origin: location.origin, stage: 'fill', at: Date.now() } }, () => {
+      log('pendingCloudPbxSearch: ' + number + ' (стадия fill) — cloudpbx.js должен вписать номер и нажать «Найти»');
+    });
+  };
+  document.getElementById('check-vats').addEventListener('click', () => startCheck(DEMO_LINE));
+  document.getElementById('check-no').addEventListener('click', () => startCheck('4951234567'));
+
+  const showVerdict = (r) => {
+    const v = document.getElementById('verdict');
+    if (!r) { v.textContent = 'Вердикт (cloudPbxLast): —'; return; }
+    v.textContent = 'Вердикт: ' + (r.pending ? 'проверяю ' + r.number + '…' : r.error ? 'ошибка: ' + r.error : r.found ? '☁️ ВАТС, домен ' + r.domain + ' (' + r.manager + ', ' + r.source + ')' : 'не найден (' + r.manager + ', ' + r.source + ')');
+  };
+  chrome.storage.local.get({ cloudPbxLast: null }, d => showVerdict(d.cloudPbxLast));
+  chrome.storage.onChanged.addListener((ch, area) => {
+    if (area === 'local' && ch.cloudPbxLast) { showVerdict(ch.cloudPbxLast.newValue); log('cloudPbxLast обновлён'); }
+    if (area === 'local' && ch.pendingCloudPbxSearch && ch.pendingCloudPbxSearch.newValue) log('pending: стадия ' + ch.pendingCloudPbxSearch.newValue.stage);
+  });
+</script>
+</body>
+</html>

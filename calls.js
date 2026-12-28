@@ -722,8 +722,9 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   ttmMountIdTags(document.getElementById('f-identifier'));
   // «Проблемный номер» — тегами, как ИНН/ЛС: несколько номеров, ПКМ — правка,
-  // при наведении — оператор и регион (kody.su через фон, с кэшем)
+  // при наведении — оператор и регион (kody.su через фон, с кэшем), ☁️ — проверка ВАТС
   ttmMountIdTags(document.getElementById('f-phoneproblem'), TTM_PHONE_TAG_OPTS);
+  cloudPbxBindVerdict(document.getElementById('f-phoneproblem'), document.getElementById('f-cloudpbx-verdict'));
   // Контактные номера: при наведении — оператор и регион, как на тегах «Проблемного номера»
   ['f-phone1', 'f-phone2', 'f-phone3'].forEach(id => ttmWirePhoneOperatorHover(document.getElementById(id)));
   // Адреса: регион/МРФ, Яндекс.Карты, исправление опечаток и «Услуга по адресу» — как в панели
