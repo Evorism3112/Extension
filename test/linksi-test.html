@@ -330,7 +330,12 @@ function renderCheck(){
   const ep=document.getElementById('d-ep').value==='Да';
   const vip=/vip/i.test(document.getElementById('d-cat').value);
   const sla=(document.getElementById('d-sla').value||'').trim();
-  const expected='ТТ 24208416 // '+org+' '+(ep?'//ЭП есть':'')+(vip?'// VIP':'')+'//Требуется решение СИ//SLA '+sla;
+  const parts=['ТТ 24208416', org];
+  if(ep)parts.push('ЭП есть');
+  parts.push(vip?'VIP':'не VIP');
+  parts.push('Требуется решение СИ');
+  parts.push('SLA '+sla);
+  const expected=parts.join(' // ');
   document.getElementById('check').innerHTML=rows.map(([name,ok,val])=>
     '<div class="row"><span>'+esc(name)+'</span><span class="'+(ok?'ok':'wait')+'">'+(ok?'✓':'…')+'</span></div>'
     +'<div class="row" style="color:#8a94a6;font-size:11px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:230px">'+esc(val)+'</span></div>'

@@ -57,12 +57,17 @@
     n._t = setTimeout(() => { if (n.parentNode) n.parentNode.removeChild(n); }, 4000);
   }
 
+  // Формат: «ТТ <номер> // <Организация> // ЭП есть // VIP // Требуется решение СИ // SLA <время>».
+  // Пробелы до и после каждого // (просьба пользователя). VIP по плашке ТТМ: есть → «VIP»,
+  // нет → «не VIP», не определился (null) → флаг не ставим
   function buildComment(p) {
-    const flags = [];
-    if (p.ep) flags.push('//ЭП есть');
-    if (p.vip) flags.push('// VIP');
-    if (p.needSi) flags.push('//Требуется решение СИ');
-    return 'ТТ ' + p.tt + ' // ' + (p.type || 'РВБ') + ' ' + flags.join('') + '//SLA ' + (p.sla || '');
+    const parts = ['ТТ ' + p.tt, (p.type || 'РВБ')];
+    if (p.ep) parts.push('ЭП есть');
+    if (p.vip === true) parts.push('VIP');
+    else if (p.vip === false) parts.push('не VIP');
+    if (p.needSi) parts.push('Требуется решение СИ');
+    parts.push('SLA ' + (p.sla || ''));
+    return parts.join(' // ');
   }
 
   // Поле номера ТТ появляется ПОСЛЕ отметки чекбокса — ищем новый видимый input рядом с ним
@@ -279,9 +284,26 @@
     for (let i = 0; i < queries.length; i++) {
       toast('CEP: ищу ' + queries[i] + (queries.length > 1 ? ' (вариант ' + (i + 1) + '/' + queries.length + ')' : ''));
       const ok = await cepTryQuery(input, queries[i]);
-      if (ok) { toast('CEP: нашёл по «' + queries[i] + '»'); return; }
+      if (ok) {
+        toast('CEP: нашёл по «' + queries[i] + '» — открываю событие');
+        cepOpenFoundItem();
+        return;
+      }
     }
     toast('CEP: не нашёл аварию ' + p.acc + ' — попробуй вручную');
+  }
+
+  // Авария нашлась — открываем её карточку кнопкой «открыть» (иконка OpenInNewIcon
+  // внутри первого пункта выдачи, сверено по снимку «СЕР список.html»)
+  function cepOpenFoundItem() {
+    const items = cepFoundItems();
+    if (!items.length) return false;
+    const item = items[0];
+    const icon = item.querySelector('svg[data-testid="OpenInNewIcon"]');
+    const btn = icon ? icon.closest('button') : item.querySelector('button');
+    if (btn) { btn.click(); return true; }
+    item.click(); // запас: клик по самому пункту
+    return true;
   }
 
   let cepPendingBusy = false;

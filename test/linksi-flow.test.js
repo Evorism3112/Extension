@@ -56,7 +56,15 @@ check('запасной источник организации — блок «�
 check('VIP — из «Категория клиента» (Стандарт → не VIP)', colBody.includes("sidebarVal('Категория клиента')") && /vip\|вип/i.test(colBody));
 check('SLA — «Осталось SLA», запас «Срок SLA»', colBody.includes("sidebarVal('Осталось SLA')") && colBody.includes("sidebarVal('Срок SLA')"));
 check('макрос шлёт реальные данные, а не хардкод', body.includes('type: serType, sla: serSla, ep: serEp, vip: serVip') && !body.includes("type: 'РВБ', sla: '', ep: true, vip: true"));
-check('ненайденные поля — прежние значения по умолчанию', body.includes("cd.type || 'РВБ'") && body.includes('cd.ep === null ? true : cd.ep') && body.includes('cd.vip === null ? true : cd.vip'));
+check('ненайденные организация/ЭП — значения по умолчанию', body.includes("cd.type || 'РВБ'") && body.includes('cd.ep === null ? true : cd.ep'));
+check('VIP не определился (null) — сохраняем null, флаг не ставим', body.includes('const serVip = cd.vip;'));
+// формат комментария СЕР (v2.60.11): пробелы до/после //, VIP/не VIP явно, null — без флага
+const serSrc = fs.readFileSync(path.join(__dirname, '..', 'ser.js'), 'utf8');
+const bcFn = new Function(serSrc.slice(serSrc.indexOf('function buildComment'), serSrc.indexOf('// Поле номера ТТ появляется')) + '\nreturn buildComment;')();
+check('комментарий: пробелы до и после каждого //', bcFn({ tt: '123', type: 'РВБ', ep: true, vip: true, needSi: true, sla: '1ч' }) === 'ТТ 123 // РВБ // ЭП есть // VIP // Требуется решение СИ // SLA 1ч');
+check('комментарий: VIP явно', bcFn({ tt: '123', type: 'РВБ', vip: true }).includes(' // VIP // '));
+check('комментарий: не VIP явно', bcFn({ tt: '123', type: 'РВБ', vip: false }).includes(' // не VIP // '));
+check('комментарий: VIP не определился — флага нет', !bcFn({ tt: '123', type: 'РВБ', vip: null }).includes('VIP'));
 
 // Стенд
 check('стенд: карточка с результатом и полем «Зависим от СИ» (как в боевом)', stand.includes('result-group-0-rule-id-select-search') && stand.includes('-linked-tt-number-input') && stand.includes('-linked-tt-number-search-btn'));

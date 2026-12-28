@@ -52,7 +52,8 @@ check('лупа боевого CEP: иконка SearchOutlinedIcon (без titl
 // авария: диалог «Групповые события» (выбор кликом по ссылке-номеру, галочки нет)
 check('авария: диалог «Групповые события» распознаётся', src.includes('ttm-ticket-global-problem-list'));
 check('авария: выбор кликом по ссылке-номеру (без галочки)', src.includes('.cdk-column-extGlobalCaseNumber a[mat-dialog-close]') && src.includes('numLink.click()'));
-check('авария: Material-чекбокс жмётся по label, не по скрытому input', src.includes('(label || cb || best.el).click()'));
+check('авария: Material-чекбокс жмётся по label/inner-container/input по очереди', src.includes('label.mat-checkbox-layout') && src.includes('.mat-checkbox-inner-container') && src.includes('for (const t of targets)'));
+check('CEP: после нахождения открывает событие кнопкой OpenInNewIcon', ser.includes('function cepOpenFoundItem') && ser.includes('svg[data-testid="OpenInNewIcon"]') && ser.includes('cepOpenFoundItem()'));
 check('переход на вторую вкладку («По номеру Trouble Ticket\'а»)', ser.includes('cepSwitchToNumberTab') && /по номеру trouble ticket/i.test(ser));
 check('запас: вкладка «по номеру» или просто вторая по порядку', ser.includes("tabs.find(t => /по номеру/i.test") && ser.includes('tabs[1]'));
 check('после переключения ждёт поле номера (плейсхолдер ПРМОН/TG:), не поле ID', ser.includes('/ПРМОН|TG:/.test(input.placeholder'));

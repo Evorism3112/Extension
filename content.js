@@ -8179,16 +8179,19 @@ async function ttmMacroLinkSiViaDialog(cardQa) {
       return !!(inp && (inp.checked || inp.getAttribute('aria-checked') === 'true'));
     };
     if (!isChecked()) {
-      // Material-чекбокс переключается кликом по label (не по скрытому input) — жмём label,
-      // затем сам mat-checkbox; клик по input оставляем последним запасным вариантом
-      const label = cb && cb.querySelector('label.mat-checkbox-layout');
-      (label || cb || best.el).click();
-      if (!(await ttmMacroWaitFor(isChecked, 1200)) && cb) cb.click();
-      if (!(await ttmMacroWaitFor(isChecked, 1200)) && cb) {
-        const inp = cb.querySelector('input[type="checkbox"]');
-        if (inp) inp.click();
+      // Material-чекбокс (сверено по снимку: label > inner-container > скрытый input tabindex=0).
+      // Переключается кликом по label/inner-container, не всегда по самому mat-checkbox —
+      // пробуем по очереди label → inner-container → input, после каждого ждём checked
+      const targets = cb ? [
+        cb.querySelector('label.mat-checkbox-layout'),
+        cb.querySelector('.mat-checkbox-inner-container'),
+        cb.querySelector('input[type="checkbox"]')
+      ].filter(Boolean) : [best.el];
+      for (const t of targets) {
+        t.click();
+        if (await ttmMacroWaitFor(isChecked, 1200)) break;
       }
-      if (!(await ttmMacroWaitFor(isChecked, 2000))) {
+      if (!(await ttmMacroWaitFor(isChecked, 1500))) {
         ttmMacroToast('⚠️ Не удалось отметить ГП/ПР ' + best.num + ' — отметь вручную и повтори', true, 9000);
         return { status: 'cancelled', acc: '' };
       }
@@ -8272,7 +8275,7 @@ async function ttmMacroLinkGpSi() {
   const cd = ttmCollectSerCommentData();
   const serType = cd.type || 'РВБ';
   const serEp = cd.ep === null ? true : cd.ep;
-  const serVip = cd.vip === null ? true : cd.vip;
+  const serVip = cd.vip; // null (не определился) сохраняем — флаг VIP тогда не ставим
   const serSla = cd.sla || '';
   console.log('[TTM Macro] 🔗 данные для СЕР из ТТМ:', { type: serType, ep: serEp, vip: serVip, sla: serSla });
   ttmMacroToast('🔄 Привязка ГП/СИ: «Связать с СИ» + «+» готовы, отправляю в СЕР ТТ ' + tt + (acc ? ' / авария ' + acc : '') + '…', false, 6000);
