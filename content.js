@@ -8119,88 +8119,10 @@ async function ttmMacroLinkSiViaDialog(cardQa) {
   }
   if (!dlg) return { status: 'nodialog', acc: '' };
 
-  const tab = Array.from(dlg.querySelectorAll('.mat-tab-label')).find(t => (t.textContent || '').trim() === 'ГП/ПР');
-  if (tab && !tab.classList.contains('mat-tab-label-active')) tab.click();
-
-  const rows = await ttmMacroWaitFor(() => {
-    const list = Array.from(dlg.querySelectorAll('tr')).filter(r => r.querySelector('.cdk-column-extGlobalCaseNumber'));
-    return list.length ? list : null;
-  }, 10000);
-  if (!rows) {
-    ttmMacroToast('⚠️ Диалог «Связать с СИ»: список ГП/ПР не появился — выбери аварию вручную и повтори', true, 9000);
-    return { status: 'cancelled', acc: '' };
-  }
-  const parseEnd = (txt) => {
-    // разделитель даты и времени бывает разным («23.12.2026 12:04», «23.12.2026, 12:04»,
-    // «23.12.2026 г. 12:04», склеенные span без пробела) — допускаем любой нецифровой зазор
-    const m = String(txt || '').match(/(\d{2})\.(\d{2})\.(\d{4})\D*(\d{1,2}):(\d{2})/);
-    return m ? new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]).getTime() : 0;
-  };
-  const readCand = () => rows.map(r => {
-    const endEl = r.querySelector('.cdk-column-dateEnd');
-    const endTxt = endEl ? endEl.textContent.replace(/\s+/g, ' ').trim() : '';
-    return {
-      el: r,
-      num: (r.querySelector('.cdk-column-extGlobalCaseNumber').textContent || '').trim(),
-      end: parseEnd(endTxt),
-      endTxt
-    };
-  });
-  // дата рисуется через ngIf и может появиться позже самой строки — ждём до 3 с
-  // (разово после клика, не постоянный опрос), иначе все строки окажутся «без дат»
-  let cand = readCand();
-  const dateDeadline = Date.now() + 3000;
-  while (!cand.some(c => c.end) && Date.now() < dateDeadline) {
-    await ttmMacroSleep(200);
-    cand = readCand();
-  }
-  console.log('[TTM Macro] 🔗 ГП/ПР кандидаты:', cand.map(c => ({ num: c.num, end: c.endTxt })));
-  let best = null;
-  const dated = cand.filter(c => c.end);
-  if (dated.length) best = dated.reduce((a, b) => (b.end > a.end ? b : a));
-  else if (cand.length === 1) best = cand[0];
-  if (!best) {
-    ttmMacroToast('⚠️ В списке ГП/ПР несколько строк без дат окончания — выбери вручную и повтори', true, 9000);
-    return { status: 'cancelled', acc: '' };
-  }
-
-  const cb = best.el.querySelector('mat-checkbox');
-  const numLink = best.el.querySelector('.cdk-column-extGlobalCaseNumber a[mat-dialog-close], .cdk-column-extGlobalCaseNumber a');
-  if (!cb && numLink) {
-    // «Групповые события»: галочки нет — авария выбирается кликом по ссылке-номеру
-    // (mat-dialog-close закрывает диалог и привязывает номер). Сверено по снимку «Групповые.html»
-    numLink.click();
-    ttmMacroToast('✅ Авария ' + best.num + ' выбрана' + (best.endTxt ? ' (окончание ' + best.endTxt + ')' : '') + ' — жду номер в «Зависим от СИ»', false, 8000);
-  } else {
-    const isChecked = () => {
-      if (!cb) return false;
-      if (cb.classList.contains('mat-checkbox-checked')) return true;
-      const inp = cb.querySelector('input[type="checkbox"]');
-      return !!(inp && (inp.checked || inp.getAttribute('aria-checked') === 'true'));
-    };
-    if (!isChecked()) {
-      // Material-чекбокс (сверено по снимку: label > inner-container > скрытый input tabindex=0).
-      // Переключается кликом по label/inner-container, не всегда по самому mat-checkbox —
-      // пробуем по очереди label → inner-container → input, после каждого ждём checked
-      const targets = cb ? [
-        cb.querySelector('label.mat-checkbox-layout'),
-        cb.querySelector('.mat-checkbox-inner-container'),
-        cb.querySelector('input[type="checkbox"]')
-      ].filter(Boolean) : [best.el];
-      for (const t of targets) {
-        t.click();
-        if (await ttmMacroWaitFor(isChecked, 1200)) break;
-      }
-      if (!(await ttmMacroWaitFor(isChecked, 1500))) {
-        // авто-галочка не встала — не сдаёмся: оператор отметит сам, заполнит постобработку
-        // и нажмёт «Сохранить», а макрос продолжит (ждёт номер в «Зависим от СИ» ниже)
-        ttmMacroToast('⚠️ Галочка ГП/ПР ' + best.num + ' не встала автоматически — отметь её вручную, заполни «Настройку постобработки» и нажми «Сохранить», продолжу сам', true, 12000);
-      }
-    }
-    if (isChecked()) {
-      ttmMacroToast('✅ ГП/ПР ' + best.num + ' отмечен' + (best.endTxt ? ' (окончание ' + best.endTxt + ')' : '') + '. Заполни «Настройку постобработки» и нажми «Сохранить» — продолжу сам', false, 12000);
-    }
-  }
+  // Галочку/аварию НЕ выбираем автоматически (просьба пользователя): оператор проставляет
+  // аварию сам, заполняет «Настройку постобработки» и жмёт «Сохранить» — макрос продолжает
+  // сам, дождавшись номер в «Зависим от СИ» (цикл ниже)
+  ttmMacroToast('🔗 Проставь аварию сам (галочка/номер), заполни «Настройку постобработки» и нажми «Сохранить» — продолжу сам', false, 12000);
 
   const linkedInput = () => document.querySelector(`[data-qa-id^="${cardQa}-"][data-qa-id$="-linked-tt-number-input"]`)
     || document.querySelector('[data-qa-id$="-linked-tt-number-input"]');

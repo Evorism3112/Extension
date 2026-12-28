@@ -38,11 +38,9 @@ const hBody = src.slice(hStart, start);
 check('хелпер диалога существует (до макроса)', hStart !== -1 && hStart < start);
 check('диалог ищется по компоненту ttm-ticket-edit-link-network-ticket', hBody.includes('ttm-ticket-edit-link-network-ticket'));
 check('запас: диалог открывает кнопка поиска у «Зависим от СИ»', hBody.includes('-linked-tt-number-search-btn'));
-check('переход на вкладку «ГП/ПР»', hBody.includes("=== 'ГП/ПР'") && hBody.includes('mat-tab-label'));
-check('строки ГП/ПР ищутся по cdk-column-extGlobalCaseNumber', hBody.includes('cdk-column-extGlobalCaseNumber'));
-check('выбор строки по самой поздней «Дата окончания» (cdk-column-dateEnd)', hBody.includes('cdk-column-dateEnd') && hBody.includes('b.end > a.end'));
-check('даты могут дорисовываться позже строк — разовое ожидание до 3 с', hBody.includes('dateDeadline') && hBody.includes('!cand.some(c => c.end)'));
-check('отметка чекбокса строки с проверкой checked', hBody.includes('mat-checkbox-checked') && hBody.includes('input[type="checkbox"]'));
+// v2.60.14: авто-выбор строки/галочки убран — оператор проставляет аварию сам и жмёт «Сохранить»
+check('аварию НЕ выбираем автоматически (нет авто-галочки/клике по строке)', !hBody.includes('mat-checkbox-checked') && !hBody.includes('b.end > a.end'));
+check('просим проставить аварию вручную и «Сохранить» — продолжаем', hBody.includes('Проставь аварию сам'));
 check('номер берётся из «Зависим от СИ» после «Сохранить»', hBody.includes('-linked-tt-number-input'));
 check('закрытие без сохранения / таймаут прерывают привязку', hBody.includes('закрыт без сохранения') && hBody.includes("'cancelled'"));
 check('макрос ждёт хелпер и прерывается при отмене', body.includes('await ttmMacroLinkSiViaDialog(cardQa)') && body.includes("link.status === 'cancelled'"));
@@ -76,7 +74,7 @@ check('ser: комментарий пишется ПОСЛЕ отметки CLI 
 check('ser: после заполнения убирает pendingSerComment', serSrc.includes("chrome.storage.local.remove('pendingSerComment')"));
 check('ser: поле ТТ не путается с textarea комментария', serSrc.includes("if (el.tagName === 'TEXTAREA') continue;"));
 check('ТТМ: тост для отложенного заполнения (на карточке аварии)', src.includes('res.ok && res.pending') && src.includes('встанет на карточке аварии'));
-check('галочка не встала автоматически — ждём ручного «Сохранить», не отменяем', src.includes('отметь её вручную, заполни «Настройку постобработки» и нажми «Сохранить», продолжу сам') && !src.includes('отметь вручную и повтори'));
+check('галочку не выбираем автоматически — просим проставить аварию вручную и «Сохранить», продолжаем', src.includes('Проставь аварию сам (галочка/номер), заполни «Настройку постобработки» и нажми «Сохранить» — продолжу сам'));
 
 // Стенд
 check('стенд: карточка с результатом и полем «Зависим от СИ» (как в боевом)', stand.includes('result-group-0-rule-id-select-search') && stand.includes('-linked-tt-number-input') && stand.includes('-linked-tt-number-search-btn'));

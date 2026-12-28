@@ -136,14 +136,60 @@
   // комментарий писался на исходной карточке СЕР, где формы ещё нет — и не вставлялся
   function checkPendingSerComment() {
     if (serCommentBusy) return;
+    // на overview аварии ждём ЛИСТОВУЮ (без дочерних ссылок) — комментарий пишем там,
+    // куда ведёт цепочка подразделений (Сеть доступа → Транспорт → Ядро → …)
+    if (isAlarmOverviewPage() && findChildAlarmLink()) return;
     chrome.storage.local.get({ pendingSerComment: null }, async (d) => {
       const p = d.pendingSerComment;
       if (!p || !p.tt || Date.now() - (p.at || 0) > 5 * 60 * 1000) return;
       if (!findCli() || !findCommentTextarea()) return;
+      if (isAlarmOverviewPage()) selectRoditelPoint(); // точка «Родитель», если есть
       await linkSi(p);
     });
   }
   setInterval(checkPendingSerComment, 1500);
+
+  // Карточка аварии CEP (#/alarm/<uuid>/overview): переходим по дочерним авариям — ссылкам
+  // <a href="#/alarm/<uuid>/overview">Сеть доступа</a> (подпись бывает Сеть доступа/Транспорт/
+  // Ядро), пока не дойдём до листовой. Там форма комментария и точка «Родитель»
+  function isAlarmOverviewPage() {
+    return /#\/alarm\/[^/]+\/overview/.test(location.hash);
+  }
+  function findChildAlarmLink() {
+    const curM = location.hash.match(/#\/alarm\/([^/]+)\/overview/);
+    const links = Array.from(document.querySelectorAll('a[href*="#/alarm/"][href*="/overview"]'));
+    return links.find(a => {
+      const m = (a.getAttribute('href') || '').match(/#\/alarm\/([^/]+)\/overview/);
+      return m && (!curM || m[1] !== curM[1]); // не ссылка на саму себя
+    }) || null;
+  }
+  let alarmDrillBusy = false;
+  let alarmDrillSteps = 0;
+  async function processAlarmDrillDown() {
+    if (alarmDrillBusy || !isAlarmOverviewPage() || alarmDrillSteps >= 15) return;
+    const link = findChildAlarmLink();
+    if (!link) return; // листовая — комментарий заполнит checkPendingSerComment
+    alarmDrillBusy = true;
+    alarmDrillSteps++;
+    try {
+      link.click();
+      await new Promise(r => setTimeout(r, 1500)); // React дорисовывает overview дочерней
+    } finally {
+      alarmDrillBusy = false;
+    }
+  }
+  setInterval(processAlarmDrillDown, 2000);
+
+  // Точка «Родитель» (просьба «если можешь — поставь именно точку Родитель»): кликабельный
+  // элемент с подписью «Родитель» рядом с формой. Best-effort: нет такого элемента — пропускаем
+  function selectRoditelPoint() {
+    const leaves = Array.from(document.querySelectorAll('label, button, [role="radio"], [role="option"], li, span, div, p'));
+    const el = leaves.find(e => e.childElementCount === 0 && /^Родитель$/i.test((e.textContent || '').trim()));
+    if (!el) return false;
+    const target = el.closest('label, button, [role="radio"], [role="option"], li') || el;
+    target.click();
+    return true;
+  }
 
   // ---- Панель запуска на карточке СЕР ----
   function buildPanel() {
