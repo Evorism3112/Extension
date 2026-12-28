@@ -4962,7 +4962,7 @@ function ttmRenderCepSettings(container) {
           <span style="font-size:10px;color:#94a3b8;">Теги CEP — префиксы перед номером (кнопка типа + Enter; свой префикс — ввод + Enter, ✕ — убрать)</span>
           <input type="text" id="ttm-cep-prefixes" value="${escAttr(types.join(', '))}">
         </div>
-        <div style="font-size:10.5px;color:#94a3b8;line-height:1.45;">После «Связать с СИ» расширение открывает CEP и ищет аварию: тег стоит перед номером («TG:534585, ПРМОН-62436486»). Префиксы подписи (ПРМОН-, ГП_СПД- и свои) подставляются перед номером аварии и перед номерами ПРМОН/ГП_СПД из звонка; номер для TG берётся из идентификаторов звонка. Поиск перебирает варианты, пока не найдёт.</div>
+        <div style="font-size:10.5px;color:#94a3b8;line-height:1.45;">После «Связать с СИ» расширение открывает CEP и ищет аварию, перебирая номер аварии с каждым префиксом ПО ОЧЕРЕДИ отдельными поисками: ПРМОН-номер → TG:номер → ГП_СПД-номер → голый номер (префиксы не смешиваются в один запрос). Номера ПРМОН/ГП_СПД из звонка пробуются следом, TG-тег звонка — запасной вариант. Каждый поиск запускается нажатием лупы. Порядок и свои префиксы — в поле ниже.</div>
         <div id="ttm-cep-status" style="font-size:10.5px;color:#7cbf95;min-height:13px;"></div>
       </div>
     `;
@@ -8106,7 +8106,9 @@ function ttmCollectSerCommentData() {
 // 'nodialog' — диалог не открылся (другая разметка сайта — запасной поиск в карточке)
 async function ttmMacroLinkSiViaDialog(cardQa) {
   const findDlg = () => {
-    const el = document.querySelector('ttm-ticket-edit-link-network-ticket');
+    // два вида диалога: «Связать с СИ» (строки с чекбоксом) и «Групповые события»
+    // (ttm-ticket-global-problem-list — выбор кликом по ссылке-номеру, сверено по снимку)
+    const el = document.querySelector('ttm-ticket-edit-link-network-ticket, ttm-ticket-editor-global-problem, ttm-ticket-global-problem-list');
     return el && el.getClientRects().length ? el : null;
   };
   let dlg = await ttmMacroWaitFor(findDlg, 2500);
@@ -8163,21 +8165,36 @@ async function ttmMacroLinkSiViaDialog(cardQa) {
   }
 
   const cb = best.el.querySelector('mat-checkbox');
-  const isChecked = () => {
-    if (!cb) return false;
-    if (cb.classList.contains('mat-checkbox-checked')) return true;
-    const inp = cb.querySelector('input[type="checkbox"]');
-    return !!(inp && (inp.checked || inp.getAttribute('aria-checked') === 'true'));
-  };
-  if (!isChecked()) {
-    const target = (cb && (cb.querySelector('input[type="checkbox"]') || cb.querySelector('label.mat-checkbox-layout') || cb)) || best.el;
-    target.click();
-    if (!(await ttmMacroWaitFor(isChecked, 2000))) {
-      ttmMacroToast('⚠️ Не удалось отметить ГП/ПР ' + best.num + ' — отметь вручную и повтори', true, 9000);
-      return { status: 'cancelled', acc: '' };
+  const numLink = best.el.querySelector('.cdk-column-extGlobalCaseNumber a[mat-dialog-close], .cdk-column-extGlobalCaseNumber a');
+  if (!cb && numLink) {
+    // «Групповые события»: галочки нет — авария выбирается кликом по ссылке-номеру
+    // (mat-dialog-close закрывает диалог и привязывает номер). Сверено по снимку «Групповые.html»
+    numLink.click();
+    ttmMacroToast('✅ Авария ' + best.num + ' выбрана' + (best.endTxt ? ' (окончание ' + best.endTxt + ')' : '') + ' — жду номер в «Зависим от СИ»', false, 8000);
+  } else {
+    const isChecked = () => {
+      if (!cb) return false;
+      if (cb.classList.contains('mat-checkbox-checked')) return true;
+      const inp = cb.querySelector('input[type="checkbox"]');
+      return !!(inp && (inp.checked || inp.getAttribute('aria-checked') === 'true'));
+    };
+    if (!isChecked()) {
+      // Material-чекбокс переключается кликом по label (не по скрытому input) — жмём label,
+      // затем сам mat-checkbox; клик по input оставляем последним запасным вариантом
+      const label = cb && cb.querySelector('label.mat-checkbox-layout');
+      (label || cb || best.el).click();
+      if (!(await ttmMacroWaitFor(isChecked, 1200)) && cb) cb.click();
+      if (!(await ttmMacroWaitFor(isChecked, 1200)) && cb) {
+        const inp = cb.querySelector('input[type="checkbox"]');
+        if (inp) inp.click();
+      }
+      if (!(await ttmMacroWaitFor(isChecked, 2000))) {
+        ttmMacroToast('⚠️ Не удалось отметить ГП/ПР ' + best.num + ' — отметь вручную и повтори', true, 9000);
+        return { status: 'cancelled', acc: '' };
+      }
     }
+    ttmMacroToast('✅ ГП/ПР ' + best.num + ' отмечен' + (best.endTxt ? ' (окончание ' + best.endTxt + ')' : '') + '. Заполни «Настройку постобработки» и нажми «Сохранить» — продолжу сам', false, 12000);
   }
-  ttmMacroToast('✅ ГП/ПР ' + best.num + ' отмечен' + (best.endTxt ? ' (окончание ' + best.endTxt + ')' : '') + '. Заполни «Настройку постобработки» и нажми «Сохранить» — продолжу сам', false, 12000);
 
   const linkedInput = () => document.querySelector(`[data-qa-id^="${cardQa}-"][data-qa-id$="-linked-tt-number-input"]`)
     || document.querySelector('[data-qa-id$="-linked-tt-number-input"]');

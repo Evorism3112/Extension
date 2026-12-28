@@ -207,6 +207,15 @@
     return [];
   }
 
+  // Кнопка-лупа поиска CEP. Боевой CEP — MUI IconButton с иконкой SearchOutlinedIcon
+  // БЕЗ title/aria-label (сверено по «СЕР список.html»), старый селектор её не находил
+  // и поиск не запускался. Стенд — button[title="Искать"]
+  function findCepSearchButton() {
+    const icon = document.querySelector('svg[data-testid="SearchOutlinedIcon"], svg[data-testid="SearchIcon"]');
+    if (icon) { const b = icon.closest('button'); if (b) return b; }
+    return document.querySelector('button[title="Искать"], button[aria-label="Искать"], button[title="Найти"], button[aria-label="Найти"], button[aria-label*="search" i]');
+  }
+
   async function cepTryQuery(input, query) {
     // «Ничего не найдено» могло остаться от прошлого варианта — не считаем его отказом,
     // пока оно не исчезло (новый поиск ещё не отрисовался)
@@ -214,7 +223,7 @@
     setReactValue(input, query);
     input.focus();
     cepEnter(input);
-    const goBtn = document.querySelector('button[title="Искать"], button[aria-label="Искать"], button[title="Найти"]');
+    const goBtn = findCepSearchButton();
     if (goBtn) goBtn.click();
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
@@ -230,26 +239,26 @@
     return false;
   }
 
-  // extraNumbers — номера ПРМОН/ГП_СПД из идентификаторов звонка: пробуются отдельными
-  // вариантами наравне с номером аварии. Тег (TG:номер из звонка) стоит ПЕРЕД номером
+  // Перебор ПО ОЧЕРЕДИ (просьба пользователя): номер аварии с каждым префиксом отдельным
+  // поиском — ПРМОН-номер → TG:номер → ГП_СПД-номер → голый номер. Префиксы не смешиваются
+  // в один запрос. extraNumbers (номера ПРМОН/ГП_СПД из звонка) — теми же префиксами следом;
+  // TG-тег из звонка своим номером — запасной вариант в конце
   function cepQueries(acc, tg, prefixes, extraNumbers) {
     const bases = [String(acc || '').trim()]
       .concat((extraNumbers || []).map(n => String(n).trim()))
       .filter(Boolean);
     const tag = /^TG:\d+$/i.test(String(tg || '').trim()) ? String(tg).trim() : '';
     if (!bases.length && !tag) return [];
-    // TG: — не префикс подписи: он встаёт перед номером со своим номером из звонка
-    const prefs = [''].concat(String(prefixes || '').split(',').map(s => s.trim())
-      .filter(p => p && p.toUpperCase() !== 'TG:'));
+    const order = ['ПРМОН-', 'TG:', 'ГП_СПД-'];
+    const custom = String(prefixes || '').split(',').map(s => s.trim()).filter(p => p && !order.includes(p));
+    const prefs = order.concat(custom);
     const out = [];
-    if (tag) out.push(tag);
-    for (const base of bases) {
-      for (const p of prefs) {
-        const v = p + base;
-        const q = tag ? tag + ', ' + v : v;
-        if (!out.includes(q)) out.push(q);
-      }
+    const push = q => { if (q && !out.includes(q)) out.push(q); };
+    for (const b of bases) {
+      for (const p of prefs) push(p + b);
+      push(b);
     }
+    push(tag);
     return out;
   }
 
