@@ -2288,8 +2288,12 @@ function handleRuntimeMessage(request, sender, sendResponse) {
     return true;
   }
   if (request.action === 'serLinkFromTtm') {
-    // Привязка ГП/СИ, запущенная из ТТМ: находим открытую карточку СЕР (ser.js отвечает
-    // на serPing только там, где есть чекбокс «Клиентский инцидент») и передаём заполнение.
+    // Привязка ГП/СИ из ТТМ. Комментарий пишется на карточке АВАРИИ СЕР, которая открывается
+    // после CEP-поиска, — кладём данные в pendingSerComment, ser.js заполнит их, когда там
+    // появится форма комментария. Плюс пробуем заполнить сразу, если форма уже открыта.
+    chrome.storage.local.set({ pendingSerComment: {
+      tt: request.tt, type: request.type, sla: request.sla, ep: request.ep, vip: request.vip, needSi: request.needSi, at: Date.now()
+    } });
     chrome.tabs.query({}, async (tabs) => {
       const cand = (tabs || []).filter(t => /10\.144\.198\.132|\.rt\.ru|localhost|127\.0\.0\.1/.test(t.url || ''));
       for (const t of cand) {
@@ -2303,7 +2307,9 @@ function handleRuntimeMessage(request, sender, sendResponse) {
           return;
         }
       }
-      sendResponse({ ok: false, message: 'Не нашёл открытую карточку СЕР — открой её и повтори' });
+      // формы комментария ещё нет (карточка аварии откроется после CEP) — задание сохранено,
+      // ser.js заполнит его, когда форма появится; не считаем это ошибкой
+      sendResponse({ ok: true, pending: true });
     });
     return true;
   }

@@ -65,6 +65,17 @@ check('комментарий: пробелы до и после каждого 
 check('комментарий: VIP явно', bcFn({ tt: '123', type: 'РВБ', vip: true }).includes(' // VIP // '));
 check('комментарий: не VIP явно', bcFn({ tt: '123', type: 'РВБ', vip: false }).includes(' // не VIP // '));
 check('комментарий: VIP не определился — флага нет', !bcFn({ tt: '123', type: 'РВБ', vip: null }).includes('VIP'));
+// v2.60.12: комментарий пишется на карточке АВАРИИ СЕР (отложенное задание pendingSerComment),
+// а не на исходной карточке, где формы ещё нет; комментарий ПОСЛЕ отметки CLI (React не сбрасывает)
+const bgSrc = fs.readFileSync(path.join(__dirname, '..', 'background.js'), 'utf8');
+check('фон: кладёт данные комментария в pendingSerComment', bgSrc.includes('pendingSerComment: {') && bgSrc.includes('tt: request.tt'));
+check('фон: нет формы — не ошибка, задание заполнится на карточке аварии', bgSrc.includes('ok: true, pending: true'));
+check('ser: отложенное заполнение checkPendingSerComment + опрос', serSrc.includes('function checkPendingSerComment') && serSrc.includes('setInterval(checkPendingSerComment, 1500)'));
+check('ser: ждёт форму комментария (CLI + textarea) до 10 с', serSrc.includes('for (let i = 0; i < 40 && (!cli || !ta); i++)'));
+check('ser: комментарий пишется ПОСЛЕ отметки CLI и перепроверяется', serSrc.indexOf('cli.input.click()') < serSrc.indexOf('setReactValue(ta, comment)') && serSrc.includes('ta.value !== comment'));
+check('ser: после заполнения убирает pendingSerComment', serSrc.includes("chrome.storage.local.remove('pendingSerComment')"));
+check('ser: поле ТТ не путается с textarea комментария', serSrc.includes("if (el.tagName === 'TEXTAREA') continue;"));
+check('ТТМ: тост для отложенного заполнения (на карточке аварии)', src.includes('res.ok && res.pending') && src.includes('встанет на карточке аварии'));
 
 // Стенд
 check('стенд: карточка с результатом и полем «Зависим от СИ» (как в боевом)', stand.includes('result-group-0-rule-id-select-search') && stand.includes('-linked-tt-number-input') && stand.includes('-linked-tt-number-search-btn'));

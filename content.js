@@ -8281,7 +8281,8 @@ async function ttmMacroLinkGpSi() {
   ttmMacroToast('🔄 Привязка ГП/СИ: «Связать с СИ» + «+» готовы, отправляю в СЕР ТТ ' + tt + (acc ? ' / авария ' + acc : '') + '…', false, 6000);
   chrome.runtime.sendMessage({ action: 'serLinkFromTtm', tt, acc, type: serType, sla: serSla, ep: serEp, vip: serVip, needSi: true }, (res) => {
     if (chrome.runtime.lastError) { ttmMacroToast('⚠️ Фон недоступен: ' + chrome.runtime.lastError.message, true); return; }
-    if (res && res.ok) ttmMacroToast('✅ СЕР заполнен: комментарий + «Клиентский инцидент» + ТТ ' + tt + '. «ВЫПОЛНИТЬ» в ТТМ нажми сам', false, 7000);
+    if (res && res.ok && res.pending) ttmMacroToast('🔄 СЕР: комментарий (ТТ ' + tt + ') встанет на карточке аварии, когда она откроется после CEP. «ВЫПОЛНИТЬ» в ТТМ нажми сам', false, 8000);
+    else if (res && res.ok) ttmMacroToast('✅ СЕР заполнен: комментарий + «Клиентский инцидент» + ТТ ' + tt + '. «ВЫПОЛНИТЬ» в ТТМ нажми сам', false, 7000);
     else ttmMacroToast('⚠️ ' + ((res && res.message) || 'Не нашёл открытую карточку СЕР — открой её и повтори'), true, 8000);
   });
 

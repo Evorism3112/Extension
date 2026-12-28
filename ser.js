@@ -76,6 +76,7 @@
     const inputs = scope.querySelectorAll('input[type="text"], input:not([type]), textarea');
     for (const el of inputs) {
       if (before.has(el)) continue;
+      if (el.tagName === 'TEXTAREA') continue; // поле ТТ — input, не textarea комментария
       if (el.type === 'checkbox' || el.getAttribute('aria-hidden') === 'true' || el.readOnly) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 && r.height === 0) continue;
@@ -84,30 +85,65 @@
     return null;
   }
 
+  let serCommentBusy = false;
   async function linkSi(p) {
-    const cli = findCli();
-    if (!cli) { toast('СЕР: не нашёл чекбокс «Клиентский инцидент»'); return false; }
-    const ta = findCommentTextarea();
-    if (!ta) { toast('СЕР: не нашёл поле комментария'); return false; }
-    setReactValue(ta, buildComment(p));
+    if (serCommentBusy) return false;
+    serCommentBusy = true;
+    try {
+      // ждём форму комментария (CLI + textarea): на карточке аварии она дорисовывается не сразу
+      let cli = null, ta = null;
+      for (let i = 0; i < 40 && (!cli || !ta); i++) {
+        cli = findCli();
+        ta = findCommentTextarea();
+        if (!cli || !ta) await new Promise(r => setTimeout(r, 250));
+      }
+      if (!cli) { toast('СЕР: не нашёл чекбокс «Клиентский инцидент»'); return false; }
+      if (!ta) { toast('СЕР: не нашёл поле комментария'); return false; }
 
-    const before = new Set(document.querySelectorAll('input, textarea'));
-    if (!cli.input.checked) cli.input.click();
+      const before = new Set(document.querySelectorAll('input, textarea'));
+      // сначала отмечаем «Клиентский инцидент» — React перерисовывает форму, и комментарий,
+      // написанный ДО отметки, сбрасывался. Пишем комментарий ПОСЛЕ отметки и перепроверяем
+      if (!cli.input.checked) cli.input.click();
+      await new Promise(r => setTimeout(r, 400));
+      ta = findCommentTextarea() || ta;
+      const comment = buildComment(p);
+      setReactValue(ta, comment);
 
-    // ждём появления поля ТТ (React дорисовывает его после отметки)
-    let ttField = null;
-    for (let i = 0; i < 20 && !ttField; i++) {
-      await new Promise(r => setTimeout(r, 250));
-      ttField = findTtField(cli, before);
+      // поле ТТ появляется после отметки CLI (React дорисовывает)
+      let ttField = null;
+      for (let i = 0; i < 20 && !ttField; i++) {
+        await new Promise(r => setTimeout(r, 250));
+        ttField = findTtField(cli, before);
+      }
+      if (ttField) setReactValue(ttField, String(p.tt));
+
+      // React мог сбросить комментарий при перерисовке — проверяем и дописываем
+      ta = findCommentTextarea() || ta;
+      if (ta && ta.value !== comment) setReactValue(ta, comment);
+
+      toast(ttField
+        ? 'СЕР: комментарий + «Клиентский инцидент» + номер ТТ ' + p.tt
+        : 'СЕР: комментарий и чекбокс готовы, но поле номера ТТ не появилось — впиши ' + p.tt + ' вручную');
+      chrome.storage.local.remove('pendingSerComment');
+      return true;
+    } finally {
+      serCommentBusy = false;
     }
-    if (ttField) {
-      setReactValue(ttField, String(p.tt));
-      toast('СЕР: комментарий + «Клиентский инцидент» + номер ТТ ' + p.tt);
-    } else {
-      toast('СЕР: комментарий и чекбокс готовы, но поле номера ТТ не появилось — впиши ' + p.tt + ' вручную');
-    }
-    return true;
   }
+
+  // Отложенное заполнение: данные комментария из ТТМ кладутся в pendingSerComment и пишутся,
+  // когда открывается карточка аварии СЕР с формой комментария (после CEP-поиска). Раньше
+  // комментарий писался на исходной карточке СЕР, где формы ещё нет — и не вставлялся
+  function checkPendingSerComment() {
+    if (serCommentBusy) return;
+    chrome.storage.local.get({ pendingSerComment: null }, async (d) => {
+      const p = d.pendingSerComment;
+      if (!p || !p.tt || Date.now() - (p.at || 0) > 5 * 60 * 1000) return;
+      if (!findCli() || !findCommentTextarea()) return;
+      await linkSi(p);
+    });
+  }
+  setInterval(checkPendingSerComment, 1500);
 
   // ---- Панель запуска на карточке СЕР ----
   function buildPanel() {
