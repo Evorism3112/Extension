@@ -24,6 +24,12 @@ check('офлайн-запас только после отказа онлайн
 check('htmlweb URL', bg.includes('https://htmlweb.ru/json/mnp/phone/'));
 check('таймаут запроса (не вешает подсказку)', bg.includes('function fetchPhoneTimeout') && bg.includes('AbortController'));
 check('источник помечается (htmlweb/kody/def)', bg.includes("source: 'htmlweb'") && bg.includes("source: 'kody'") && bg.includes("source: 'def'"));
+// v2.60.1: онлайн-источникам номер уходит с кодом страны — 10 цифр без 7/8 kody определял криво
+check('нормализация: 10 цифр → 7+10', body.includes("if (digits.length === 10) digits = '7' + digits;"));
+check('нормализация: 8 → 7', body.includes("digits[0] === '8') digits = '7' + digits.slice(1)"));
+check('не 11 цифр после нормализации → invalid', body.includes("if (digits.length !== 11) return { status: 'invalid' };"));
+check('kody HTML: number=+<11 цифр с 7>', bg.includes("body: 'number=' + encodeURIComponent('+' + digits)"));
+check('кэш v2: старые записи без версии игнорируются', body.includes('cached.v === 2') && body.includes('const stored = { ...result, v: 2, at: Date.now() };'));
 
 // Функциональный прогон: вытаскиваем самодостаточные функции из фона и исполняем
 const brandSrc = bg.slice(bg.indexOf('function phoneBrandName'), bg.indexOf('async function lookupPhoneKodyApi'));

@@ -32,8 +32,8 @@
       <tr>
         <td><label for="f-domain">Имя домена:</label></td>
         <td><input type="text" id="f-domain" name="domain"></td>
-        <td><label for="f-line">Номер входящей линии:</label></td>
-        <td><input type="text" id="f-line" name="line"></td>
+        <td><label for="domain_extnum">Номер входящей линии:</label></td>
+        <td class="filter_item" id="td_domain_extnum"><input type="text" id="domain_extnum" name="domain_extnum" class="filter_item"></td>
       </tr>
       <tr>
         <td><label for="f-account">Номер лицевого счета</label></td>
@@ -57,7 +57,7 @@
 
 <div class="panel">
   <h2>☁️ Стенд CloudPBX</h2>
-  <div>Имитация managerp1/p2: «Найти» перезагружает страницу с ?line=… (как postback), выдача рисуется по номеру. Демо: <b>4935143366</b> — ВАТС (домен vats.demo.rt.ru), любой другой — пусто.</div>
+  <div>Имитация managerp1/p2: «Найти» перезагружает страницу с ?domain_extnum=… (как postback), выдача рисуется по номеру. Демо: <b>4935143366</b> — ВАТС (домен vats.demo.rt.ru), любой другой — пусто.</div>
   <button id="check-vats">🔎 Проверить 4935143366 (ВАТС)</button>
   <button id="check-no">🔎 Проверить 4951234567 (не ВАТС)</button>
   <div class="verdict" id="verdict">Вердикт (cloudPbxLast): —</div>
@@ -66,13 +66,13 @@
 
 <script>
   const DEMO_LINE = '4935143366';
-  const line = new URLSearchParams(location.search).get('line') || '';
+  const line = new URLSearchParams(location.search).get('domain_extnum') || '';
   const log = (m) => { const l = document.getElementById('log'); l.innerHTML += '<div>' + m + '</div>'; l.scrollTop = l.scrollHeight; };
 
   // выдача: таблица с колонкой «Домен» как на боевом менеджере
   const res = document.getElementById('results');
   if (line) {
-    document.getElementById('f-line').value = line;
+    document.getElementById('domain_extnum').value = line;
     if (line === DEMO_LINE) {
       res.innerHTML = '<table class="grid"><tr><th>Домен</th><th>Адм. статус</th><th>Активация</th><th>Фин. состояние</th><th>Номер счета</th><th>Тариф</th><th>Кол-во пользоват.</th><th>Дата созд.</th><th>Нач. грейс-периода</th><th>Оконч. грейс-периода</th><th>Номер ЛС</th></tr>'
         + '<tr><td>vats.demo.rt.ru</td><td>Активен</td><td>Да</td><td>Оплачен</td><td>123456</td><td>Бизнес</td><td>12</td><td>01.01.2024</td><td>—</td><td>—</td><td>987654</td></tr></table>';
@@ -85,9 +85,9 @@
   document.getElementById('reset-btn').addEventListener('click', () => { location.href = 'cloudpbx-test.html'; });
   document.getElementById('excel-btn').addEventListener('click', () => log('«Вывести в Excel» — мок, ничего не делает'));
 
-  // кнопки стенда кладут pendingCloudPbxSearch, как это делает фон при неудаче фонового запроса
+  // кнопки стенда кладут pendingCloudPbxSearch (карта origin → запись), как фон при неудаче запроса
   const startCheck = (number) => {
-    chrome.storage.local.set({ pendingCloudPbxSearch: { number, origin: location.origin, stage: 'fill', at: Date.now() } }, () => {
+    chrome.storage.local.set({ pendingCloudPbxSearch: { [location.origin]: { number, stage: 'fill', at: Date.now() } } }, () => {
       log('pendingCloudPbxSearch: ' + number + ' (стадия fill) — cloudpbx.js должен вписать номер и нажать «Найти»');
     });
   };
@@ -102,7 +102,7 @@
   chrome.storage.local.get({ cloudPbxLast: null }, d => showVerdict(d.cloudPbxLast));
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area === 'local' && ch.cloudPbxLast) { showVerdict(ch.cloudPbxLast.newValue); log('cloudPbxLast обновлён'); }
-    if (area === 'local' && ch.pendingCloudPbxSearch && ch.pendingCloudPbxSearch.newValue) log('pending: стадия ' + ch.pendingCloudPbxSearch.newValue.stage);
+    if (area === 'local' && ch.pendingCloudPbxSearch) { const p = (ch.pendingCloudPbxSearch.newValue || {})[location.origin]; if (p) log('pending: стадия ' + p.stage); }
   });
 </script>
 </body>

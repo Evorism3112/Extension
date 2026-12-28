@@ -551,50 +551,59 @@ async function cloudPbxCheck(number) {
   const hit = (d.cloudPbxCache || {})[number];
   if (cloudPbxCacheFresh(hit, Date.now())) { cloudPbxPublish({ ...hit, number, source: 'cache' }); return; }
   cloudPbxPublish({ number, pending: true });
-  for (const origin of CLOUDPBX_MANAGERS) {
-    const res = await cloudPbxFetchSearch(origin, number);
-    const manager = new URL(origin).hostname;
-    if (res.ok) {
-      if (res.found) { cloudPbxFinish(number, { found: true, domain: res.domain, manager, source: 'bg' }); return; }
-      continue; // на этом менеджере пусто — пробуем следующий
-    }
-    console.log('[TTM Background] ☁️ фоновый запрос не вышел (' + res.err + ') — открываю вкладку', origin);
-    cloudPbxOpenTab(number, origin);
+  // ищем сразу на обоих менеджерах параллельно
+  const results = await Promise.all(CLOUDPBX_MANAGERS.map(o => cloudPbxFetchSearch(o, number)));
+  const foundIdx = results.findIndex(r => r.ok && r.found);
+  if (foundIdx >= 0) {
+    cloudPbxFinish(number, { found: true, domain: results[foundIdx].domain, manager: new URL(CLOUDPBX_MANAGERS[foundIdx]).hostname, source: 'bg' });
     return;
   }
-  cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'bg' });
+  const failedOrigins = CLOUDPBX_MANAGERS.filter((o, i) => !results[i].ok);
+  if (!failedOrigins.length) { cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'bg' }); return; }
+  failedOrigins.forEach((o, i) => console.log('[TTM Background] ☁️ фоновый запрос не вышел (' + results[CLOUDPBX_MANAGERS.indexOf(o)].err + ') — открываю вкладку', o));
+  cloudPbxOpenTabs(number, failedOrigins);
 }
 
-function cloudPbxOpenTab(number, origin) {
-  chrome.storage.local.set({ [CLOUDPBX_PENDING]: { number, origin, stage: 'fill', at: Date.now() } }, () => {
-    chrome.tabs.query({ url: origin + '/*' }, tabs => {
-      if (tabs && tabs[0]) chrome.tabs.update(tabs[0].id, { url: origin + '/admin/', active: true });
-      else chrome.tabs.create({ url: origin + '/admin/', active: true });
+// Вкладки менеджеров с автопоиском — сразу на всех сайтах, где фоновый запрос не вышел.
+// pendingCloudPbxSearch — карта origin → {number, stage, at}: каждая вкладка ведёт свою запись
+function cloudPbxOpenTabs(number, origins) {
+  const entries = {};
+  origins.forEach(o => { entries[o] = { number, stage: 'fill', at: Date.now() }; });
+  chrome.storage.local.set({
+    [CLOUDPBX_PENDING]: entries,
+    cloudPbxTabState: { number, expected: origins.map(o => new URL(o).hostname), results: {}, at: Date.now() }
+  }, () => {
+    origins.forEach(origin => {
+      chrome.tabs.query({ url: origin + '/*' }, tabs => {
+        if (tabs && tabs[0]) chrome.tabs.update(tabs[0].id, { url: origin + '/admin/', active: true });
+        else chrome.tabs.create({ url: origin + '/admin/', active: true });
+      });
     });
   });
 }
 
-// Ответ вкладки менеджера: нашёл — вердикт; пусто на p1 — ведём ту же вкладку на p2;
-// ошибка — вердикт с пояснением. Стенд (localhost) — один «менеджер», без перехода на p2
+// Ответ вкладки менеджера. Домен найден на любом — сразу вердикт ВАТС. Пусто/ошибка —
+// копим в cloudPbxTabState; когда ответили все ожидаемые сайты: ошибка где-то — вердикт
+// «не удалось проверить», иначе «не найден». Стенд (localhost) — один сайт, без ожидания p2
 function cloudPbxOnTabResult(req) {
   const number = cloudPbxNormalizeNumber(req.number);
   if (!number) return;
   const manager = String(req.manager || '');
-  if (req.error) { cloudPbxFinish(number, { error: req.error }); return; }
-  if (req.found) { cloudPbxFinish(number, { found: true, domain: req.domain, manager, source: 'tab' }); return; }
-  const idx = CLOUDPBX_MANAGERS.findIndex(o => new URL(o).hostname === manager);
-  if (idx === -1) { cloudPbxFinish(number, { found: false, manager, source: 'tab' }); return; }
-  const next = CLOUDPBX_MANAGERS[idx + 1];
-  if (next) {
-    chrome.storage.local.set({ [CLOUDPBX_PENDING]: { number, origin: next, stage: 'fill', at: Date.now() } }, () => {
-      chrome.tabs.query({ url: CLOUDPBX_MANAGERS[idx] + '/*' }, tabs => {
-        if (tabs && tabs[0]) chrome.tabs.update(tabs[0].id, { url: next + '/admin/', active: true });
-        else chrome.tabs.create({ url: next + '/admin/', active: true });
-      });
-    });
+  if (req.found) {
+    chrome.storage.local.remove('cloudPbxTabState');
+    cloudPbxFinish(number, { found: true, domain: req.domain, manager, source: 'tab' });
     return;
   }
-  cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'tab' });
+  chrome.storage.local.get({ cloudPbxTabState: null }, d => {
+    let st = d.cloudPbxTabState;
+    if (!st || st.number !== number) st = { number, expected: [manager], results: {}, at: Date.now() };
+    st.results[manager] = { found: false, domain: '', error: req.error || '' };
+    if (!st.expected.every(m => st.results[m])) { chrome.storage.local.set({ cloudPbxTabState: st }); return; }
+    chrome.storage.local.remove('cloudPbxTabState');
+    const errs = st.expected.filter(m => st.results[m].error);
+    if (errs.length) cloudPbxFinish(number, { error: 'не удалось проверить: ' + errs.join(', ') });
+    else cloudPbxFinish(number, { found: false, manager: st.expected.join('+'), source: 'tab' });
+  });
 }
 
 chrome.notifications.onClicked.addListener((notificationId) => {
@@ -1642,20 +1651,25 @@ async function lookupOui(mac) {
 // учёта переноса номера). Кэш по последним 10 цифрам — оператор у номера меняется редко
 async function lookupPhoneOperator(phone) {
   let digits = String(phone || '').replace(/\D/g, '');
-  if (digits.length === 11 && (digits[0] === '8' || digits[0] === '7')) digits = '7' + digits.slice(1);
-  if (digits.length < 10) return { status: 'invalid' };
+  if (digits.length === 11 && digits[0] === '8') digits = '7' + digits.slice(1);
+  // онлайн-источникам (kody.su, htmlweb) нужен полный номер с кодом страны:
+  // 10 цифр без 7/8 kody иногда определяет криво (+912… вместо +7912…)
+  if (digits.length === 10) digits = '7' + digits;
+  if (digits.length !== 11) return { status: 'invalid' };
   const key = digits.slice(-10);
 
   const { phoneOperatorCache = {}, kodyApiKey = 'test' } = await chrome.storage.local.get({ phoneOperatorCache: {}, kodyApiKey: 'test' });
   const cached = phoneOperatorCache[key];
-  if (cached && Date.now() - cached.at < PHONE_OP_CACHE_TTL) return { status: 'ok', ...cached, cached: true };
+  // v2 — запрос с кодом страны. Записи без версии могли закэшировать неверный ответ
+  // («Испания» и т.п.) на номер без 7/8 — игнорируем их и перезапрашиваем правильно
+  if (cached && cached.v === 2 && Date.now() - cached.at < PHONE_OP_CACHE_TTL) return { status: 'ok', ...cached, cached: true };
 
   let result = await lookupPhoneHtmlweb(digits);
   if (!result) result = await lookupPhoneKodyApi(digits, kodyApiKey);
   if (!result) result = await lookupPhoneKodyHtml(digits);
 
   if (result && result.operator) {
-    const stored = { ...result, at: Date.now() };
+    const stored = { ...result, v: 2, at: Date.now() };
     const entries = Object.entries({ ...phoneOperatorCache, [key]: stored })
       .sort((a, b) => (b[1].at || 0) - (a[1].at || 0)).slice(0, 300);
     chrome.storage.local.set({ phoneOperatorCache: Object.fromEntries(entries) });

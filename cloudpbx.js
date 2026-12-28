@@ -39,21 +39,31 @@
     }, 300);
   });
 
+  // pending — карта origin → запись: на обоих менеджерах поиск идёт параллельно,
+  // каждая вкладка читает и обновляет только свою запись
+  const dropPending = async () => {
+    const d = await chrome.storage.local.get({ [PENDING]: {} });
+    const map = d[PENDING] || {};
+    delete map[location.origin];
+    if (Object.keys(map).length) chrome.storage.local.set({ [PENDING]: map });
+    else chrome.storage.local.remove(PENDING);
+  };
+
   const finish = (p, res) => {
     banner(res.found
       ? '☁️ ТТМ: ВАТС — домен <b>' + res.domain + '</b>'
       : '☁️ ТТМ: номер ' + p.number + ' в CloudPBX не найден');
     report({ number: p.number, manager: location.hostname, found: res.found, domain: res.domain });
-    chrome.storage.local.remove(PENDING);
+    dropPending();
     setTimeout(() => { const b = document.getElementById('ttm-cloudpbx-banner'); if (b) b.remove(); }, 8000);
   };
 
   async function tick() {
     if (busy) return;
-    const d = await chrome.storage.local.get({ [PENDING]: null });
-    const p = d[PENDING];
-    if (!p || p.origin !== location.origin) return;
-    if (Date.now() - p.at > 5 * 60 * 1000) { chrome.storage.local.remove(PENDING); return; }
+    const d = await chrome.storage.local.get({ [PENDING]: {} });
+    const p = (d[PENDING] || {})[location.origin];
+    if (!p) return;
+    if (Date.now() - p.at > 5 * 60 * 1000) { dropPending(); return; }
     if (p.stage === 'fill') {
       const f = cloudPbxFindFilterForm(document);
       if (!f) return; // форма ещё не прогрузилась — следующий тик
@@ -63,7 +73,7 @@
       setter.call(f.input, p.number);
       f.input.dispatchEvent(new Event('input', { bubbles: true }));
       f.input.dispatchEvent(new Event('change', { bubbles: true }));
-      await chrome.storage.local.set({ [PENDING]: { ...p, stage: 'read', at: Date.now() } });
+      await chrome.storage.local.set({ [PENDING]: { ...(d[PENDING] || {}), [location.origin]: { ...p, stage: 'read', at: Date.now() } } });
       if (f.submit) f.submit.click();
       // AJAX-вариант (страница не перезагрузилась) — ждём выдачу сами; при полном postback
       // страница умрёт и новый запуск подхватит стадию read
@@ -77,7 +87,7 @@
       if (res) finish(p, res);
       else {
         report({ number: p.number, manager: location.hostname, error: 'выдача не появилась за 15 с — проверь вручную' });
-        chrome.storage.local.remove(PENDING);
+        dropPending();
       }
       busy = false;
     }

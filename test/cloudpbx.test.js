@@ -70,17 +70,20 @@ check('фон: обработчик cloudPbxCheck', bg.includes("request.action 
 check('фон: обработчик cloudPbxTabResult', bg.includes("request.action === 'cloudPbxTabResult'"));
 check('фон: запрос с cookies оператора', bg.includes("fetch(origin + '/admin/', { credentials: 'include' })"));
 check('фон: разбор формы и выдачи общими хелперами', bg.includes('cloudPbxFindFilterForm(doc)') && bg.includes('cloudPbxReadResults(doc2)'));
-check('фон: при неудаче запроса — вкладка', /if \(res\.ok\) \{[\s\S]{0,220}continue;[\s\S]{0,220}cloudPbxOpenTab\(number, origin\)/.test(bg));
-check('фон: перебор менеджеров p1→p2', bg.includes('for (const origin of CLOUDPBX_MANAGERS)'));
-check('фон: пусто на p1 — вкладка едет на p2', bg.includes('const next = CLOUDPBX_MANAGERS[idx + 1]'));
+check('фон: запрос сразу на обоих менеджерах параллельно', bg.includes('Promise.all(CLOUDPBX_MANAGERS.map(o => cloudPbxFetchSearch(o, number)))'));
+check('фон: вердикт ВАТС, если домен найден на любом из двух', bg.includes('const foundIdx = results.findIndex(r => r.ok && r.found)'));
+check('фон: при неудаче запроса — вкладки сразу на обоих сайтах', bg.includes('cloudPbxOpenTabs(number, failedOrigins)'));
+check('фон: ждём ответы всех ожидаемых вкладок (cloudPbxTabState)', bg.includes('st.expected.every(m => st.results[m])'));
 check('фон: кэш 7 дней и вердикт в cloudPbxLast', bg.includes('cloudPbxCacheFresh(hit, Date.now())') && bg.includes('cloudPbxLast'));
+check('shared: точное поле боевого менеджера domain_extnum', shared.includes("getElementById('domain_extnum')") && shared.includes('input[name="domain_extnum"]'));
 
 // cloudpbx.js: стадии fill/read, автопоиск, ответ фону
 check('cloudpbx: стадия fill вписывает номер и жмёт «Найти»', cpbx.includes("p.stage === 'fill'") && cpbx.includes('f.submit.click()'));
 check('cloudpbx: стадия read переживает postback', cpbx.includes("p.stage === 'read'"));
 check('cloudpbx: номер через native setter + input/change', cpbx.includes('HTMLInputElement.prototype') && cpbx.includes("new Event('input', { bubbles: true })"));
 check('cloudpbx: ответ фону cloudPbxTabResult', cpbx.includes("action: 'cloudPbxTabResult'"));
-check('cloudpbx: работает только на своём origin из pending', cpbx.includes('p.origin !== location.origin'));
+check('cloudpbx: своя запись в карте pending по origin', cpbx.includes('(d[PENDING] || {})[location.origin]'));
+check('cloudpbx: обновляет только свою запись карты (параллельные вкладки)', cpbx.includes('[location.origin]: { ...p, stage:'));
 check('cloudpbx: без формы фильтра инертен', /stage === 'fill'\) \{\s*const f = cloudPbxFindFilterForm\(document\);\s*if \(!f\) return;/.test(cpbx));
 
 // Панель и окно: кнопка ☁️ на теге + вердикт под полем
@@ -90,10 +93,10 @@ check('панель: вердикт под полем + привязка', conte
 check('окно: вердикт под полем + привязка', callsHtml.includes('id="f-cloudpbx-verdict"') && callsJs.includes("cloudPbxBindVerdict(document.getElementById('f-phoneproblem')"));
 
 // Стенд
-check('стенд: подпись «Номер входящей линии» и input name=line', stand.includes('Номер входящей линии:') && stand.includes('name="line"'));
+check('стенд: подпись «Номер входящей линии» и точное поле domain_extnum', stand.includes('Номер входящей линии:') && stand.includes('name="domain_extnum"'));
 check('стенд: таблица с колонкой «Домен»', stand.includes('<th>Домен</th>'));
 check('стенд: демо-номер ВАТС', stand.includes('4935143366') && stand.includes('vats.demo.rt.ru'));
-check('стенд: кнопки кладут pendingCloudPbxSearch', stand.includes('pendingCloudPbxSearch') && stand.includes("stage: 'fill'"));
+check('стенд: кнопки кладут pending картой по origin', stand.includes('pendingCloudPbxSearch') && stand.includes('[location.origin]: { number'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
