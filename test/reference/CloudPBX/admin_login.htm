@@ -1,0 +1,58 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
+<!-- saved from url=(0056)https://managerp1.cloudpbx.rt.ru/admin/users/admin_login -->
+<html style="height:100%;"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+		
+		<link rel="stylesheet" type="text/css" href="./admin_login_files/login.css">
+	<script>
+		function getCaptcha(captcha_src){
+			var img = document.getElementById('captcha_image');
+			//$$('captcha_image').src = captcha_src + "?rand=" + Math.random();
+			img.src = captcha_src + "?rand=" + Math.random();
+		}
+	</script>
+	</head>
+	
+	
+	
+	<body onload="document.forms[0].login.focus();">
+		<table width="100%" height="100%" border="0"><tbody><tr>
+				<td id="error_td" height="40%" style="text-align:center;">
+					<div id="error_div" style="width:275px;">&nbsp;</div>
+				</td>
+			</tr>
+			<tr>
+				<td id="container">
+					<form method="post" id="login_form" name="login_form" class="login_form">
+						<table id="login_form_table">									
+						
+							<tbody><tr>
+								<td width="85px;">Логин:</td>
+								<td><input class="editBox" name="login" id="login" value=""></td>
+							</tr>
+							<tr>
+								<td>Пароль:</td>
+								<td><input class="editBox" type="password" name="password" id="password"></td>
+							</tr>
+																												
+																
+							
+							<tr>
+								<td>&nbsp;</td>
+								<td style="text-align:left;"><input type="submit" id="btn" value="Вход"></td>
+							</tr>							
+							
+							<tr>
+								<td>
+								</td><td></td>
+							</tr>
+						</tbody></table>
+					</form>
+				</td>
+			</tr>
+			<tr>
+				<td style="text-align:center;" height="50%">&nbsp;</td>
+			</tr>
+		</tbody></table>
+	
+
+<div id="ttm-cloudpbx-banner" style="position: fixed; top: 10px; right: 10px; z-index: 99999; background: rgb(31, 39, 51); color: rgb(232, 238, 245); padding: 8px 12px; border-radius: 8px; font: 12px / 1.5 sans-serif; box-shadow: rgba(0, 0, 0, 0.35) 0px 4px 14px; max-width: 340px;">🔎 ТТМ: менеджер просит «Вход» — жму…</div></body></html>

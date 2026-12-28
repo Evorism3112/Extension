@@ -575,8 +575,9 @@ async function cloudPbxFetchSearch(origin, number) {
     let baseUrl = resp.url;
     let doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
     let f = cloudPbxFindFilterForm(doc);
+    if (!f && cloudPbxIsLoginPage(doc)) return { ok: false, err: 'нужен логин менеджера' };
     if (!f) {
-      // промежуточная страница «Вход»: жмём кнопку (отправляем её форму) и читаем следующую
+      // промежуточная страница «Вход» (без полей логина): жмём кнопку и читаем следующую
       const entry = cloudPbxEntryButton(doc);
       const entryForm = entry && entry.closest('form');
       if (entryForm) {
@@ -599,7 +600,7 @@ async function cloudPbxFetchSearch(origin, number) {
         }
       }
     }
-    if (!f) return { ok: false, err: 'форма фильтра не найдена' };
+    if (!f) return { ok: false, err: cloudPbxIsLoginPage(doc) ? 'нужен логин менеджера' : 'форма фильтра не найдена' };
     const data = new URLSearchParams();
     f.form.querySelectorAll('input[type="hidden"]').forEach(i => { if (i.name) data.append(i.name, i.value || ''); });
     if (f.input.name) data.append(f.input.name, number);

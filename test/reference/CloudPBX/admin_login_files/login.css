@@ -1,0 +1,77 @@
+*{
+	font-family: tahoma;
+	font-size: 12px;
+	color: #080E22;
+}
+
+body{
+	height:100%;
+}
+
+td#container{
+	text-align:center;
+}
+
+table#login_form_table{
+	margin:10px;
+	height:125px;
+}
+
+form.login_form{
+	background: url(../images/login_bg.jpg);
+	background-repeat: no-repeat;
+	background-position:center center;
+	width:275px;
+	text-align:left;
+	margin:0 auto;
+	height:145px;
+	padding:0px;
+}
+
+form.captcha_login_form{
+	background: url(../images/login_bg_captcha.png);
+	background-repeat: no-repeat;
+	background-position:center center;
+	width:305px;
+	text-align:left;
+	margin:0 auto;
+	height:265px;
+	padding:0px;
+}
+
+
+td#error_td{
+	vertical-align:bottom;
+	color:red;
+	text-align:center;
+}
+
+div#error_div{
+	margin:0 auto;
+	color:red;
+	text-align:left;
+}
+
+input.editBox{
+	font-size:100%;
+	padding: 4px 0 0 3px;
+	text-align:left;
+	display: inline;
+	width: 170px;
+	height: 20px;
+	border: solid 1px #111562;
+}
+
+input#btn{
+	margin: 0 0 0 0px;
+	width: 108px;
+	height: 27px;
+}
+
+div.loginLabel{
+	width: 83px;
+	text-align: right;
+	vertical-align: middle;
+	padding: 5px 0px 0px 0px;
+	float: left;
+}

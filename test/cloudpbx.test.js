@@ -118,6 +118,14 @@ check('shared: пустой файл создаётся, битый JSON не з
 check('менеджер: панель настройки релея (файл + исполнитель) без ТТМ', cpbx.includes('ttm-cpx-relay-panel') && cpbx.includes('ttm-cpx-worker') && cpbx.includes('showOpenFilePicker'));
 check('менеджер: «Вход» не чаще раза в 5 с (защита от моргания)', cpbx.includes("sessionStorage.getItem('ttmCpxEntryAt')") && cpbx.includes('Date.now() - last > 5000'));
 check('менеджер: «Вход» через requestSubmit без двойной отправки', cpbx.includes('form.requestSubmit(entry)') && !/entry\.click\(\);\s*const form = entry\.closest/.test(cpbx));
+// v2.60.8: страница ЛОГИНА (login_form + password) — не жать пустую форму, просить вход вручную
+check('shared: распознавание страницы логина', shared.includes('function cloudPbxIsLoginPage') && shared.includes('input[type="password"]'));
+check('менеджер: на странице логина не жмёт «Вход», просит войти вручную', cpbx.includes('cloudPbxIsLoginPage(document)') && cpbx.includes('войди вручную, проверка продолжится сама'));
+check('фон: страницу логина не отправляет (нужен логин менеджера)', bg.includes('cloudPbxIsLoginPage(doc)') && bg.includes('нужен логин менеджера'));
+{
+  const loginHtml = fs.readFileSync(path.join(__dirname, 'reference', 'CloudPBX', 'admin_login.htm'), 'utf8');
+  check('реальный снимок: форма login_form с паролем и кнопкой Вход', loginHtml.includes('id="login_form"') && loginHtml.includes('type="password"') && loginHtml.includes('id="btn" value="Вход"'));
+}
 check('shared: перед записью перечитывается свежее состояние файла', shared.includes('const fresh = await cpxRead();') && shared.includes('cloudPbxRelayStateOp(fresh, op'));
 {
   const now = 1000000;
@@ -151,7 +159,7 @@ check('cloudpbx: номер через native setter + input/change', cpbx.inclu
 check('cloudpbx: ответ фону cloudPbxTabResult', cpbx.includes("action: 'cloudPbxTabResult'"));
 check('cloudpbx: своя запись в карте pending по origin', cpbx.includes('(d[PENDING] || {})[location.origin]'));
 check('cloudpbx: обновляет только свою запись карты (параллельные вкладки)', cpbx.includes('[location.origin]: { ...p, stage:'));
-check('cloudpbx: без формы фильтра и без «Вход» инертен', /stage === 'fill'\) \{[\s\S]{0,900}return; \/\/ форма ещё не прогрузилась/.test(cpbx));
+check('cloudpbx: без формы фильтра и без «Вход» инертен', /stage === 'fill'\) \{[\s\S]{0,1400}return; \/\/ форма ещё не прогрузилась/.test(cpbx));
 // v2.60.3: промежуточная страница «Вход» (input#btn) проходится автоматически
 check('shared: хелпер кнопки «Вход»', shared.includes('function cloudPbxEntryButton'));
 check('фон: страница «Вход» отправляется и читается следующая', bg.includes('const entry = cloudPbxEntryButton(doc)') && bg.includes("if (entry.name) ed.append(entry.name, entry.value || 'Вход')"));
