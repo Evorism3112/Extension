@@ -107,6 +107,13 @@ const FEATURE_ITEMS_META = [
       { key: 'toolbarButtons', title: 'Кнопки 🔔/📞/⭐ в тулбаре ТТМ', desc: 'Показывать колокольчик, звонок, звёздочку и mute в шапке ТТМ (кнопка ⚙️ остаётся)' },
       { key: 'edgeLauncher', title: 'Выезжающий язычок у края экрана', desc: '📞/🔔/⚙ у края экрана: наведи — выедет, клик по кнопке — откроется панель (повторный клик — закроет); наведение панели не открывает. Язычок перетаскивается вверх/вниз и к другому краю (двойной клик — сброс). Работает, даже если после обновления сайта кнопок в шапке нет' }
     ]
+  },
+  {
+    group: '☁️ CloudPBX — проверка ВАТС',
+    items: [
+      { key: 'cloudPbxRelayWorker', defOff: true, title: 'Исполнитель релея (второй браузер)', desc: 'Этот браузер забирает проверки из релея (cloudpbx-relay.py) и выполняет их под своим логином менеджера. Включи во втором браузере (например Яндекс), где залогинен менеджер; в основном браузере не нужно' },
+      { key: 'cloudPbxKeepTab', defOff: true, title: 'Оставлять вкладку менеджера', desc: 'Не закрывать созданную для проверки вкладку после чтения выдачи. По умолчанию вкладки скрытые (фокус не уходит) и закрываются сами; своя открытая вкладка не трогается' }
+    ]
   }
 ];
 
@@ -144,9 +151,10 @@ function saveFeatureFlag(key, value) {
 }
 
 function syncFeatureTogglesUI() {
+  const defOff = new Set(FEATURE_ITEMS_META.flatMap(g => g.items.filter(i => i.defOff).map(i => i.key)));
   document.querySelectorAll('.ttm-ff-checkbox[data-ff-key]').forEach(cb => {
     const key = cb.getAttribute('data-ff-key');
-    cb.checked = FEATURE_FLAGS[key] !== false;
+    cb.checked = defOff.has(key) ? FEATURE_FLAGS[key] === true : FEATURE_FLAGS[key] !== false;
     const badge = cb.closest('.ttm-ff-row')?.querySelector('.ttm-ff-state');
     if (badge) {
       badge.textContent = cb.checked ? 'ВКЛ' : 'ВЫКЛ';
@@ -167,7 +175,7 @@ function renderFeatureTogglesInto(container) {
         <div class="ttm-ff-group">
           <div class="ttm-ff-group-title">${sec.group}</div>
           ${sec.items.map(item => {
-            const on = FEATURE_FLAGS[item.key] !== false;
+            const on = item.defOff ? FEATURE_FLAGS[item.key] === true : FEATURE_FLAGS[item.key] !== false;
             return `
               <label class="ttm-ff-row">
                 <div class="ttm-ff-info">
@@ -237,6 +245,20 @@ function renderFeatureTogglesInto(container) {
   const snowVal = snowRow.querySelector('#cf-ny-snow-val');
   snowRange.addEventListener('input', () => { snowVal.textContent = snowRange.value; });
   snowRange.addEventListener('change', () => chrome.storage.local.set({ nySnowCount: callsNySnowCount(snowRange.value) }));
+
+  // Адрес релея CloudPBX (cloudpbx-relay.py) — куда стучится проверка, если свой запрос не вышел
+  const relayRow = document.createElement('label');
+  relayRow.className = 'ttm-ff-row';
+  relayRow.innerHTML = `
+    <div class="ttm-ff-info">
+      <div class="ttm-ff-name">☁️ Адрес релея CloudPBX</div>
+      <div class="ttm-ff-desc">Для проверки во втором браузере: запусти cloudpbx-relay.py и включи там «Исполнитель релея». По умолчанию http://127.0.0.1:8767</div>
+    </div>
+    <span style="display:flex;align-items:center;"><input type="text" id="cf-cloudpbx-relay-url" style="width:170px;font-size:12px;" placeholder="http://127.0.0.1:8767"></span>`;
+  container.querySelector('.ttm-ff-wrap').appendChild(relayRow);
+  const relayInput = relayRow.querySelector('#cf-cloudpbx-relay-url');
+  chrome.storage.local.get({ cloudPbxRelayUrl: 'http://127.0.0.1:8767' }, d => { relayInput.value = d.cloudPbxRelayUrl || ''; });
+  relayInput.addEventListener('change', () => chrome.storage.local.set({ cloudPbxRelayUrl: relayInput.value.trim() || 'http://127.0.0.1:8767' }));
   callsNySyncSettings();
 }
 

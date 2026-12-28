@@ -72,8 +72,25 @@ check('фон: запрос с cookies оператора', bg.includes("fetch(o
 check('фон: разбор формы и выдачи общими хелперами', bg.includes('cloudPbxFindFilterForm(doc)') && bg.includes('cloudPbxReadResults(doc2)'));
 check('фон: запрос сразу на обоих менеджерах параллельно', bg.includes('Promise.all(CLOUDPBX_MANAGERS.map(o => cloudPbxFetchSearch(o, number)))'));
 check('фон: вердикт ВАТС, если домен найден на любом из двух', bg.includes('const foundIdx = results.findIndex(r => r.ok && r.found)'));
-check('фон: при неудаче запроса — вкладки сразу на обоих сайтах', bg.includes('cloudPbxOpenTabs(number, failedOrigins)'));
+check('фон: при неудаче запроса — вкладки сразу на обоих сайтах', bg.includes('cloudPbxOpenTabs(number, failedOrigins, false)'));
 check('фон: ждём ответы всех ожидаемых вкладок (cloudPbxTabState)', bg.includes('st.expected.every(m => st.results[m])'));
+// v2.60.2: скрытые вкладки + автозакрытие + релей второго браузера
+check('вкладки открываются неактивными (фокус не уходит)', /chrome\.tabs\.update\(tabs\[0\]\.id, \{ url: origin \+ '\/admin\/', active: false \}\)/.test(bg) && bg.includes("chrome.tabs.create({ url: origin + '/admin/', active: false })"));
+check('созданные вкладки запоминаются (openedTabs) и закрываются после ответа', bg.includes('st.openedTabs[new URL(origin).hostname] = createdId') && bg.includes('chrome.tabs.remove(tabId)'));
+check('своя открытая вкладка не закрывается (только createdId)', /if \(tabId != null && Object\.values\(st\.openedTabs \|\| \{\}\)\.includes\(tabId\) && !CLOUDPBX_KEEP_TAB\)/.test(bg));
+check('тумблер «оставлять вкладку» отключает автозакрытие', bg.includes('CLOUDPBX_KEEP_TAB = ff.cloudPbxKeepTab === true'));
+check('релей: проверка отдаётся второму браузеру (POST /check)', bg.includes("cloudPbxRelayPost('/check', { number })"));
+check('релей: ожидание результата до 20 с (GET /result)', bg.includes("cloudPbxRelayGet('/result?number=' + encodeURIComponent(number))") && bg.includes('Date.now() + 20000'));
+check('релей: нет результата — запасные скрытые вкладки', bg.includes('релей не вернул результат за 20 с'));
+check('релей: исполнитель забирает проверки (GET /pending каждые 5 с)', bg.includes("cloudPbxRelayGet('/pending')") && bg.includes('setInterval(cloudPbxWorkerTick, 5000)'));
+check('релей: исполнитель шлёт результат обратно (POST /result)', bg.includes("if (relay) cloudPbxRelayPost('/result'"));
+check('релей: вкладки исполнителя помечены relay и результат уходит в релей', bg.includes('cloudPbxOpenTabs(number, failedOrigins, true)') && bg.includes("source: 'tab' }, st.relay)"));
+check('настройки: группа CloudPBX, исполнитель по умолчанию ВЫКЛ', content.includes("key: 'cloudPbxRelayWorker', defOff: true") && content.includes("key: 'cloudPbxKeepTab', defOff: true"));
+check('настройки: поле адреса релея', content.includes('id="cf-cloudpbx-relay-url"') && content.includes('cloudPbxRelayUrl'));
+const relay = fs.readFileSync(path.join(__dirname, '..', 'cloudpbx-relay.py'), 'utf8');
+check('релей-скрипт: эндпоинты /check /pending /result', relay.includes("u.path == '/check'") && relay.includes("u.path == '/pending'") && relay.includes("u.path == '/result'"));
+check('релей-скрипт: CORS для расширения', relay.includes('Access-Control-Allow-Origin'));
+check('релей-скрипт: только localhost', relay.includes("('127.0.0.1', PORT)"));
 check('фон: кэш 7 дней и вердикт в cloudPbxLast', bg.includes('cloudPbxCacheFresh(hit, Date.now())') && bg.includes('cloudPbxLast'));
 check('shared: точное поле боевого менеджера domain_extnum', shared.includes("getElementById('domain_extnum')") && shared.includes('input[name="domain_extnum"]'));
 
@@ -98,5 +115,38 @@ check('стенд: таблица с колонкой «Домен»', stand.inc
 check('стенд: демо-номер ВАТС', stand.includes('4935143366') && stand.includes('vats.demo.rt.ru'));
 check('стенд: кнопки кладут pending картой по origin', stand.includes('pendingCloudPbxSearch') && stand.includes('[location.origin]: { number'));
 
-console.log(`\n${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+// Функциональный прогон релея: поднимаем скрипт на свободном порту и гоняем полный цикл
+(async () => {
+  const { spawn } = require('child_process');
+  const port = 8799;
+  const base = 'http://127.0.0.1:' + port;
+  const proc = spawn('python3', [path.join(__dirname, '..', 'cloudpbx-relay.py'), String(port)], { stdio: 'ignore' });
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  try {
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) { await sleep(150); try { const r = await fetch(base + '/pending'); up = r.ok; } catch (e) {} }
+    check('релей поднимается и отвечает', up);
+    if (up) {
+      const post = (p, b) => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+      const c = await post('/check', { number: '4935143366' });
+      check('релей: POST /check принимает номер', c.ok === true);
+      const p = await fetch(base + '/pending').then(r => r.json());
+      check('релей: GET /pending отдаёт проверку исполнителю', Array.isArray(p.checks) && p.checks.some(x => x.number === '4935143366'));
+      const r1 = await fetch(base + '/result?number=4935143366').then(r => r.json());
+      check('релей: до ответа статус pending', r1.status === 'pending');
+      await post('/result', { number: '4935143366', found: true, domain: 'vats.demo.rt.ru', manager: 'managerp1.cloudpbx.rt.ru' });
+      const r2 = await fetch(base + '/result?number=4935143366').then(r => r.json());
+      check('релей: результат возвращается основному браузеру', r2.status === 'done' && r2.result && r2.result.found === true && r2.result.domain === 'vats.demo.rt.ru');
+      const p2 = await fetch(base + '/pending').then(r => r.json());
+      check('релей: выполненная проверка больше не в pending', !p2.checks.some(x => x.number === '4935143366'));
+      const cors = await fetch(base + '/pending', { method: 'OPTIONS' });
+      check('релей: CORS-заголовки для расширения', cors.headers.get('access-control-allow-origin') === '*');
+    }
+  } catch (e) {
+    check('релей: функциональный прогон без ошибок (' + e.message + ')', false);
+  } finally {
+    proc.kill();
+  }
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})();

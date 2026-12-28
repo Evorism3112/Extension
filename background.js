@@ -36,6 +36,9 @@ let BATCH_INTERVAL_MINUTES = 10;         // раз в сколько минут 
 let BROWSER_NOTIFICATIONS_ENABLED = true; // системные всплывающие уведомления браузера
 let SOUND_ALERTS_ENABLED = true;          // звуковые сигналы оповещений
 
+// Релей CloudPBX между браузерами (cloudpbx-relay.py); объявлен до loadSettings — он его читает
+const CLOUDPBX_RELAY_DEFAULT = 'http://127.0.0.1:8767';
+
 const API_BASE = "https://www.ttm.rt.ru/nttm-web-gateway/api/task/page";
 const USER_SEARCH_BASE = "https://www.ttm.rt.ru/nttm-web-gateway/api/user/page";
 const API_CHECK_ALARM = "ttm-api-check";
@@ -103,6 +106,7 @@ function loadSettings(callback) {
     quietHoursEnabled: false,
     quietHoursStart: 22,
     quietHoursEnd: 8,
+    cloudPbxRelayUrl: CLOUDPBX_RELAY_DEFAULT,
     featureFlags: null
   }, (data) => {
     cachedAuthToken = data.ttmAuthToken;
@@ -139,6 +143,9 @@ function loadSettings(callback) {
     const ff = data.featureFlags && typeof data.featureFlags === 'object' ? data.featureFlags : {};
     BROWSER_NOTIFICATIONS_ENABLED = ff.browserNotifications !== false;
     SOUND_ALERTS_ENABLED = ff.soundAlerts !== false;
+    CLOUDPBX_RELAY_URL = data.cloudPbxRelayUrl || CLOUDPBX_RELAY_DEFAULT;
+    CLOUDPBX_RELAY_WORKER = ff.cloudPbxRelayWorker === true;
+    CLOUDPBX_KEEP_TAB = ff.cloudPbxKeepTab === true;
 
     if (callback) callback();
   });
@@ -240,7 +247,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     const ff = changes.featureFlags.newValue && typeof changes.featureFlags.newValue === 'object' ? changes.featureFlags.newValue : {};
     BROWSER_NOTIFICATIONS_ENABLED = ff.browserNotifications !== false;
     SOUND_ALERTS_ENABLED = ff.soundAlerts !== false;
+    CLOUDPBX_RELAY_WORKER = ff.cloudPbxRelayWorker === true;
+    CLOUDPBX_KEEP_TAB = ff.cloudPbxKeepTab === true;
   }
+
+  if (changes.cloudPbxRelayUrl) CLOUDPBX_RELAY_URL = changes.cloudPbxRelayUrl.newValue || CLOUDPBX_RELAY_DEFAULT;
 
   if (changes.batchNotificationsEnabled) {
     BATCH_NOTIFICATIONS_ENABLED = !!changes.batchNotificationsEnabled.newValue;
@@ -485,16 +496,34 @@ function openOrFocusTicketTab(targetUrl, preferPattern) {
 }
 
 // ============ CloudPBX: «ВАТС или нет» по проблемному номеру ============
-// Сначала фоновый запрос фильтра менеджера (p1 → p2, под cookies оператора). Не вышло
-// (логин/форма/выдача не распознаны) — вкладка менеджера с автопоиском: cloudpbx.js вписывает
-// номер и жмёт «Найти», результат присылает сюда. Вердикт — в cloudPbxLast, кэш на 7 дней.
+// Поиск сразу на обоих менеджерах параллельно, фоновым запросом под cookies оператора.
+// Не вышло (логин/форма/выдача не распознаны) — релей: второй браузер (расширение в режиме
+// «исполнитель») выполняет проверку под своим логином. Нет релея/исполнителя — скрытые
+// вкладки менеджеров с автопоиском (cloudpbx.js): неактивные, созданные нами закрываются
+// после чтения выдачи. Вердикт — в cloudPbxLast, кэш на 7 дней.
 const CLOUDPBX_PENDING = 'pendingCloudPbxSearch';
+let CLOUDPBX_RELAY_URL = CLOUDPBX_RELAY_DEFAULT;
+let CLOUDPBX_RELAY_WORKER = false; // этот браузер — исполнитель релея (второй браузер)
+let CLOUDPBX_KEEP_TAB = false;     // не закрывать созданные вкладки после чтения
+const cloudPbxWorkerBusy = new Set(); // номера, взятые с релея этим браузером
+const cloudPbxDelegated = new Set();  // номера, отданные этим браузером в релей
 
 function cloudPbxPublish(r) {
   chrome.storage.local.set({ cloudPbxLast: { ...r, at: Date.now() } });
 }
 
-function cloudPbxFinish(number, res) {
+function cloudPbxRelayGet(path) {
+  return fetchPhoneTimeout(CLOUDPBX_RELAY_URL + path, {}, 2500)
+    .then(r => r.ok ? r.json() : null).catch(() => null);
+}
+
+function cloudPbxRelayPost(path, body) {
+  return fetchPhoneTimeout(CLOUDPBX_RELAY_URL + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  }, 2500).then(r => r.ok ? r.json() : null).catch(() => null);
+}
+
+function cloudPbxFinish(number, res, relay) {
   if (res.error) {
     cloudPbxPublish({ number, error: res.error });
   } else {
@@ -509,6 +538,7 @@ function cloudPbxFinish(number, res) {
     });
   }
   chrome.storage.local.remove(CLOUDPBX_PENDING);
+  if (relay) cloudPbxRelayPost('/result', { number, found: !!res.found, domain: res.domain || '', manager: res.manager || '', error: res.error || '' });
 }
 
 async function cloudPbxFetchSearch(origin, number) {
@@ -560,51 +590,111 @@ async function cloudPbxCheck(number) {
   }
   const failedOrigins = CLOUDPBX_MANAGERS.filter((o, i) => !results[i].ok);
   if (!failedOrigins.length) { cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'bg' }); return; }
-  failedOrigins.forEach((o, i) => console.log('[TTM Background] ☁️ фоновый запрос не вышел (' + results[CLOUDPBX_MANAGERS.indexOf(o)].err + ') — открываю вкладку', o));
-  cloudPbxOpenTabs(number, failedOrigins);
+  // релей: отдаём проверку второму браузеру, где оператор залогинен в менеджере
+  const posted = await cloudPbxRelayPost('/check', { number });
+  if (posted && posted.ok) {
+    cloudPbxDelegated.add(number);
+    const deadline = Date.now() + 20000;
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 2000));
+      const st = await cloudPbxRelayGet('/result?number=' + encodeURIComponent(number));
+      if (st && st.status === 'done' && st.result) {
+        cloudPbxDelegated.delete(number);
+        cloudPbxFinish(number, { ...st.result, source: 'relay' });
+        return;
+      }
+    }
+    cloudPbxDelegated.delete(number);
+    console.log('[TTM Background] ☁️ релей не вернул результат за 20 с — открываю скрытые вкладки');
+  }
+  failedOrigins.forEach(o => console.log('[TTM Background] ☁️ фоновый запрос не вышел (' + results[CLOUDPBX_MANAGERS.indexOf(o)].err + ') — открываю вкладку', o));
+  cloudPbxOpenTabs(number, failedOrigins, false);
 }
 
 // Вкладки менеджеров с автопоиском — сразу на всех сайтах, где фоновый запрос не вышел.
+// Открываются НЕактивными (фокус не уходит); созданные нами вкладки закрываются после
+// чтения выдачи, свою открытую вкладку оператора не трогаем.
 // pendingCloudPbxSearch — карта origin → {number, stage, at}: каждая вкладка ведёт свою запись
-function cloudPbxOpenTabs(number, origins) {
+async function cloudPbxOpenTabs(number, origins, relay) {
   const entries = {};
   origins.forEach(o => { entries[o] = { number, stage: 'fill', at: Date.now() }; });
-  chrome.storage.local.set({
+  await chrome.storage.local.set({
     [CLOUDPBX_PENDING]: entries,
-    cloudPbxTabState: { number, expected: origins.map(o => new URL(o).hostname), results: {}, at: Date.now() }
-  }, () => {
-    origins.forEach(origin => {
-      chrome.tabs.query({ url: origin + '/*' }, tabs => {
-        if (tabs && tabs[0]) chrome.tabs.update(tabs[0].id, { url: origin + '/admin/', active: true });
-        else chrome.tabs.create({ url: origin + '/admin/', active: true });
-      });
-    });
+    cloudPbxTabState: { number, expected: origins.map(o => new URL(o).hostname), results: {}, openedTabs: {}, relay: !!relay, at: Date.now() }
   });
+  for (const origin of origins) {
+    const tabs = await chrome.tabs.query({ url: origin + '/*' });
+    let createdId = null;
+    if (tabs && tabs[0]) await chrome.tabs.update(tabs[0].id, { url: origin + '/admin/', active: false });
+    else { const t = await chrome.tabs.create({ url: origin + '/admin/', active: false }); createdId = t && t.id; }
+    if (createdId != null) {
+      const d = await chrome.storage.local.get({ cloudPbxTabState: null });
+      const st = d.cloudPbxTabState;
+      if (st && st.number === number) {
+        st.openedTabs[new URL(origin).hostname] = createdId;
+        await chrome.storage.local.set({ cloudPbxTabState: st });
+      }
+    }
+  }
 }
 
 // Ответ вкладки менеджера. Домен найден на любом — сразу вердикт ВАТС. Пусто/ошибка —
 // копим в cloudPbxTabState; когда ответили все ожидаемые сайты: ошибка где-то — вердикт
-// «не удалось проверить», иначе «не найден». Стенд (localhost) — один сайт, без ожидания p2
-function cloudPbxOnTabResult(req) {
+// «не удалось проверить», иначе «не найден». Стенд (localhost) — один сайт, без ожидания p2.
+// Созданную нами вкладку закрываем сразу после её ответа (выдача прочитана)
+function cloudPbxOnTabResult(req, tabId) {
   const number = cloudPbxNormalizeNumber(req.number);
   if (!number) return;
   const manager = String(req.manager || '');
-  if (req.found) {
-    chrome.storage.local.remove('cloudPbxTabState');
-    cloudPbxFinish(number, { found: true, domain: req.domain, manager, source: 'tab' });
-    return;
-  }
   chrome.storage.local.get({ cloudPbxTabState: null }, d => {
     let st = d.cloudPbxTabState;
-    if (!st || st.number !== number) st = { number, expected: [manager], results: {}, at: Date.now() };
+    if (!st || st.number !== number) st = { number, expected: [manager], results: {}, openedTabs: {}, relay: false, at: Date.now() };
+    if (tabId != null && Object.values(st.openedTabs || {}).includes(tabId) && !CLOUDPBX_KEEP_TAB) {
+      chrome.tabs.remove(tabId).catch(() => {});
+    }
+    if (req.found) {
+      chrome.storage.local.remove('cloudPbxTabState');
+      cloudPbxFinish(number, { found: true, domain: req.domain, manager, source: 'tab' }, st.relay);
+      return;
+    }
     st.results[manager] = { found: false, domain: '', error: req.error || '' };
     if (!st.expected.every(m => st.results[m])) { chrome.storage.local.set({ cloudPbxTabState: st }); return; }
     chrome.storage.local.remove('cloudPbxTabState');
     const errs = st.expected.filter(m => st.results[m].error);
-    if (errs.length) cloudPbxFinish(number, { error: 'не удалось проверить: ' + errs.join(', ') });
-    else cloudPbxFinish(number, { found: false, manager: st.expected.join('+'), source: 'tab' });
+    if (errs.length) cloudPbxFinish(number, { error: 'не удалось проверить: ' + errs.join(', ') }, st.relay);
+    else cloudPbxFinish(number, { found: false, manager: st.expected.join('+'), source: 'tab' }, st.relay);
   });
 }
+
+// Исполнитель релея (второй браузер): забирает проверки из релея и выполняет под своим
+// логином — сначала фоновым запросом, при неудаче скрытыми вкладками; результат — в релей
+async function cloudPbxWorkerTick() {
+  if (!CLOUDPBX_RELAY_WORKER) return;
+  const d = await cloudPbxRelayGet('/pending');
+  if (!d || !Array.isArray(d.checks)) return;
+  for (const c of d.checks) {
+    const number = cloudPbxNormalizeNumber(c.number);
+    if (!number || cloudPbxWorkerBusy.has(number) || cloudPbxDelegated.has(number)) continue;
+    const st = await chrome.storage.local.get({ cloudPbxTabState: null });
+    if (st.cloudPbxTabState && st.cloudPbxTabState.number === number) continue;
+    cloudPbxWorkerBusy.add(number);
+    cloudPbxWorkerRun(number).finally(() => cloudPbxWorkerBusy.delete(number));
+  }
+}
+
+async function cloudPbxWorkerRun(number) {
+  const results = await Promise.all(CLOUDPBX_MANAGERS.map(o => cloudPbxFetchSearch(o, number)));
+  const foundIdx = results.findIndex(r => r.ok && r.found);
+  if (foundIdx >= 0) {
+    cloudPbxFinish(number, { found: true, domain: results[foundIdx].domain, manager: new URL(CLOUDPBX_MANAGERS[foundIdx]).hostname, source: 'relay' }, true);
+    return;
+  }
+  const failedOrigins = CLOUDPBX_MANAGERS.filter((o, i) => !results[i].ok);
+  if (!failedOrigins.length) { cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'relay' }, true); return; }
+  cloudPbxOpenTabs(number, failedOrigins, true);
+}
+
+setInterval(cloudPbxWorkerTick, 5000);
 
 chrome.notifications.onClicked.addListener((notificationId) => {
   if (notificationId === 'ttm-whatsnew') {
@@ -2247,9 +2337,10 @@ function handleRuntimeMessage(request, sender, sendResponse) {
     return true;
   }
 
-  // Результат автопоиска из вкладки менеджера (cloudpbx.js)
+  // Результат автопоиска из вкладки менеджера (cloudpbx.js); sender.tab.id — чтобы
+  // закрыть созданную нами вкладку после чтения выдачи
   if (request.action === 'cloudPbxTabResult') {
-    cloudPbxOnTabResult(request);
+    cloudPbxOnTabResult(request, sender && sender.tab ? sender.tab.id : null);
     sendResponse({ status: 'ok' });
     return true;
   }
