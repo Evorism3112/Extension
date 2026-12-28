@@ -259,6 +259,38 @@ function renderFeatureTogglesInto(container) {
   const relayInput = relayRow.querySelector('#cf-cloudpbx-relay-url');
   chrome.storage.local.get({ cloudPbxRelayUrl: 'http://127.0.0.1:8767' }, d => { relayInput.value = d.cloudPbxRelayUrl || ''; });
   relayInput.addEventListener('change', () => chrome.storage.local.set({ cloudPbxRelayUrl: relayInput.value.trim() || 'http://127.0.0.1:8767' }));
+
+  // Через какой браузер проверять: список исполнителей, подключённых к релею (heartbeat).
+  // «Авто» — любой подключённый; выбранный браузер хранится в cloudPbxBrowserTarget
+  const browserRow = document.createElement('label');
+  browserRow.className = 'ttm-ff-row';
+  browserRow.innerHTML = `
+    <div class="ttm-ff-info">
+      <div class="ttm-ff-name">☁️ Браузер для проверки <span class="ttm-ff-state" id="cf-cloudpbx-workers-state"></span></div>
+      <div class="ttm-ff-desc">Куда отдавать проверку, если в этом браузере нет логина менеджера. «Авто» — любой подключённый. Список обновляется при открытии настроек</div>
+    </div>
+    <span style="display:flex;align-items:center;"><select id="cf-cloudpbx-browser" style="width:170px;font-size:12px;"></select></span>`;
+  container.querySelector('.ttm-ff-wrap').appendChild(browserRow);
+  const browserSel = browserRow.querySelector('#cf-cloudpbx-browser');
+  const workersState = browserRow.querySelector('#cf-cloudpbx-workers-state');
+  const fillBrowsers = () => {
+    chrome.runtime.sendMessage({ action: 'cloudPbxWorkers' }, (resp) => {
+      const ws = (resp && resp.workers) || [];
+      chrome.storage.local.get({ cloudPbxBrowserTarget: '' }, d => {
+        const cur = d.cloudPbxBrowserTarget || '';
+        const opts = ['<option value="">Авто (любой подключённый)</option>'];
+        ws.forEach(w => opts.push(`<option value="${ttmEsc(w.name)}">${ttmEsc(w.name)}${w.online ? '' : ' (offline)'}</option>`));
+        if (cur && !ws.some(w => w.name === cur)) opts.push(`<option value="${ttmEsc(cur)}">${ttmEsc(cur)} (не подключён)</option>`);
+        browserSel.innerHTML = opts.join('');
+        browserSel.value = cur;
+        const online = ws.filter(w => w.online).map(w => w.name);
+        workersState.textContent = online.length ? 'подключены: ' + online.join(', ') : 'нет подключённых';
+        workersState.classList.toggle('is-off', !online.length);
+      });
+    });
+  };
+  browserSel.addEventListener('change', () => chrome.storage.local.set({ cloudPbxBrowserTarget: browserSel.value }));
+  fillBrowsers();
   callsNySyncSettings();
 }
 

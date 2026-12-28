@@ -1029,6 +1029,15 @@ function cloudPbxFindFilterForm(doc) {
   return { form, input, submit };
 }
 
+// Менеджер иногда показывает промежуточную страницу со кнопкой «Вход»
+// (<input type="submit" id="btn" value="Вход">) — без её нажатия фильтр не появится.
+// Возвращает кнопку входа или null
+function cloudPbxEntryButton(doc) {
+  const b = doc.getElementById('btn');
+  if (b && /вход/i.test(b.value || b.textContent || '')) return b;
+  return doc.querySelector('input[type="submit"][value="Вход"]') || null;
+}
+
 // Выдача менеджера: таблица с заголовком «Домен», строки данных — все tr кроме шапки
 function cloudPbxReadResults(doc) {
   for (const t of Array.from(doc.querySelectorAll('table'))) {
@@ -1043,13 +1052,24 @@ function cloudPbxReadResults(doc) {
   return { tableFound: false, found: false, domain: '' };
 }
 
+// Имя браузера для релея: исполнитель представляется им, в настройках — выбор браузера
+function cloudPbxBrowserName() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  if (/YaBrowser\//.test(ua)) return 'Яндекс';
+  if (/Edg\//.test(ua)) return 'Edge';
+  if (/OPR\//.test(ua)) return 'Opera';
+  if (/Chrome\//.test(ua)) return 'Chrome';
+  return 'Браузер';
+}
+
 function cloudPbxVerdictHtml(r) {
   if (!r) return '';
   if (r.pending) return '🔎 CloudPBX: проверяю номер ' + ttmEsc(r.number) + '…';
   if (r.error) return '⚠️ CloudPBX: ' + ttmEsc(r.error);
+  const via = r.source === 'relay' && r.worker ? ' · через ' + ttmEsc(r.worker) : '';
   if (r.found) return '☁️ ВАТС: домен <b>' + ttmEsc(r.domain) + '</b> · ' + ttmEsc(r.manager || '')
-    + (r.source === 'tab' ? ' (вкладка)' : r.source === 'cache' ? ' (кэш)' : '');
-  return '☁️ CloudPBX: номер ' + ttmEsc(r.number) + ' не найден' + (r.manager ? ' · ' + ttmEsc(r.manager) : '');
+    + (r.source === 'tab' ? ' (вкладка)' : r.source === 'cache' ? ' (кэш)' : '') + via;
+  return '☁️ CloudPBX: номер ' + ttmEsc(r.number) + ' не найден' + (r.manager ? ' · ' + ttmEsc(r.manager) : '') + via;
 }
 
 // Кнопка ☁️ на теге проблемного номера: проверка именно этого номера
@@ -1875,6 +1895,12 @@ function callsNyApply(root, header, opts) {
 }
 
 const TTM_CHANGELOG = [
+  { v: '2.61.3', date: '28.12.2026', items: [
+    '☁️ Релей отслеживает подключённые браузеры: каждый исполнитель (Яндекс, Edge, Chrome, Opera — определяется сам) отмечается в релее при опросе. В настройках ⚙ → «Функции и автоматизация» → «☁️ Браузер для проверки» видно, кто подключён, и можно выбрать, через какой браузер делать проверку (или «Авто» — любой). Проверка уходит только выбранному браузеру; в вердикте видно, через какой браузер проверено («через Edge»)'
+  ] },
+  { v: '2.60.3', date: '28.12.2026', items: [
+    '☁️ Проверка ВАТС сама проходит промежуточную страницу менеджера «Вход» (кнопка input#btn): и фоновый запрос, и скрытая вкладка нажимают её автоматически и продолжают поиск — раньше проверка на такой странице останавливалась'
+  ] },
   { v: '2.60.2', date: '28.12.2026', items: [
     '☁️ Проверка ВАТС умеет работать через второй браузер: запусти cloudpbx-relay.py (python3, без зависимостей), поставь расширение во второй браузер (например Яндекс) и включи там ⚙ → «Функции и автоматизация» → «Исполнитель релея». Если в основном браузере нет логина менеджера, проверка сама уходит во второй браузер под его логином, вердикт возвращается в панель. Адрес релея меняется в настройках (по умолчанию http://127.0.0.1:8767)',
     '☁️ Запасные вкладки менеджера больше не перетягивают фокус: открываются скрыто (неактивными), а после чтения выдачи созданная вкладка закрывается сама — таблица загружена, вкладка удалена. Своя открытая вкладка менеджера не трогается; тумблер «Оставлять вкладку менеджера» в настройках отключает автозакрытие'

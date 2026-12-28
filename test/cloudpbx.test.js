@@ -79,10 +79,10 @@ check('вкладки открываются неактивными (фокус 
 check('созданные вкладки запоминаются (openedTabs) и закрываются после ответа', bg.includes('st.openedTabs[new URL(origin).hostname] = createdId') && bg.includes('chrome.tabs.remove(tabId)'));
 check('своя открытая вкладка не закрывается (только createdId)', /if \(tabId != null && Object\.values\(st\.openedTabs \|\| \{\}\)\.includes\(tabId\) && !CLOUDPBX_KEEP_TAB\)/.test(bg));
 check('тумблер «оставлять вкладку» отключает автозакрытие', bg.includes('CLOUDPBX_KEEP_TAB = ff.cloudPbxKeepTab === true'));
-check('релей: проверка отдаётся второму браузеру (POST /check)', bg.includes("cloudPbxRelayPost('/check', { number })"));
+check('релей: проверка отдаётся второму браузеру (POST /check)', bg.includes("cloudPbxRelayPost('/check', { number, target: CLOUDPBX_BROWSER_TARGET })"));
 check('релей: ожидание результата до 20 с (GET /result)', bg.includes("cloudPbxRelayGet('/result?number=' + encodeURIComponent(number))") && bg.includes('Date.now() + 20000'));
 check('релей: нет результата — запасные скрытые вкладки', bg.includes('релей не вернул результат за 20 с'));
-check('релей: исполнитель забирает проверки (GET /pending каждые 5 с)', bg.includes("cloudPbxRelayGet('/pending')") && bg.includes('setInterval(cloudPbxWorkerTick, 5000)'));
+check('релей: исполнитель забирает проверки (GET /pending каждые 5 с)', bg.includes("cloudPbxRelayGet('/pending?worker='") && bg.includes('setInterval(cloudPbxWorkerTick, 5000)'));
 check('релей: исполнитель шлёт результат обратно (POST /result)', bg.includes("if (relay) cloudPbxRelayPost('/result'"));
 check('релей: вкладки исполнителя помечены relay и результат уходит в релей', bg.includes('cloudPbxOpenTabs(number, failedOrigins, true)') && bg.includes("source: 'tab' }, st.relay)"));
 check('настройки: группа CloudPBX, исполнитель по умолчанию ВЫКЛ', content.includes("key: 'cloudPbxRelayWorker', defOff: true") && content.includes("key: 'cloudPbxKeepTab', defOff: true"));
@@ -91,6 +91,15 @@ const relay = fs.readFileSync(path.join(__dirname, '..', 'cloudpbx-relay.py'), '
 check('релей-скрипт: эндпоинты /check /pending /result', relay.includes("u.path == '/check'") && relay.includes("u.path == '/pending'") && relay.includes("u.path == '/result'"));
 check('релей-скрипт: CORS для расширения', relay.includes('Access-Control-Allow-Origin'));
 check('релей-скрипт: только localhost', relay.includes("('127.0.0.1', PORT)"));
+// v2.61.3: отслеживание браузеров-исполнителей и выбор браузера в настройках
+check('shared: имя браузера по userAgent (Яндекс/Edge/Opera/Chrome)', shared.includes('function cloudPbxBrowserName') && shared.includes('YaBrowser') && shared.includes('Edg'));
+check('фон: исполнитель представляется именем (heartbeat)', bg.includes("'/pending?worker=' + encodeURIComponent(cloudPbxBrowserName())"));
+check('фон: проверка уходит выбранному браузеру (target)', bg.includes("cloudPbxRelayPost('/check', { number, target: CLOUDPBX_BROWSER_TARGET })"));
+check('фон: результат релея содержит имя браузера', bg.includes("worker: cloudPbxBrowserName()"));
+check('фон: обработчик списка браузеров для настроек', bg.includes("request.action === 'cloudPbxWorkers'") && bg.includes("cloudPbxRelayGet('/workers')"));
+check('настройки: выбор браузера + статус подключённых', content.includes('id="cf-cloudpbx-browser"') && content.includes('cf-cloudpbx-workers-state') && content.includes('cloudPbxBrowserTarget'));
+check('вердикт показывает, через какой браузер проверено', shared.includes("r.source === 'relay' && r.worker"));
+check('релей-скрипт: /workers и адресная выдача /pending?worker=', relay.includes("u.path == '/workers'") && relay.includes("v['target'] == w"));
 check('фон: кэш 7 дней и вердикт в cloudPbxLast', bg.includes('cloudPbxCacheFresh(hit, Date.now())') && bg.includes('cloudPbxLast'));
 check('shared: точное поле боевого менеджера domain_extnum', shared.includes("getElementById('domain_extnum')") && shared.includes('input[name="domain_extnum"]'));
 
@@ -101,7 +110,12 @@ check('cloudpbx: номер через native setter + input/change', cpbx.inclu
 check('cloudpbx: ответ фону cloudPbxTabResult', cpbx.includes("action: 'cloudPbxTabResult'"));
 check('cloudpbx: своя запись в карте pending по origin', cpbx.includes('(d[PENDING] || {})[location.origin]'));
 check('cloudpbx: обновляет только свою запись карты (параллельные вкладки)', cpbx.includes('[location.origin]: { ...p, stage:'));
-check('cloudpbx: без формы фильтра инертен', /stage === 'fill'\) \{\s*const f = cloudPbxFindFilterForm\(document\);\s*if \(!f\) return;/.test(cpbx));
+check('cloudpbx: без формы фильтра и без «Вход» инертен', /stage === 'fill'\) \{[\s\S]{0,420}return; \/\/ форма ещё не прогрузилась/.test(cpbx));
+// v2.60.3: промежуточная страница «Вход» (input#btn) проходится автоматически
+check('shared: хелпер кнопки «Вход»', shared.includes('function cloudPbxEntryButton'));
+check('фон: страница «Вход» отправляется и читается следующая', bg.includes('const entry = cloudPbxEntryButton(doc)') && bg.includes("if (entry.name) ed.append(entry.name, entry.value || 'Вход')"));
+check('cloudpbx: «Вход» жмётся один раз за загрузку страницы', cpbx.includes('cloudPbxEntryButton(document)') && cpbx.includes('entry.click()') && cpbx.includes('entryClicked'));
+check('стенд: страница «Вход» с input#btn и сценарий через неё', stand.includes('id="btn" value="Вход"') && stand.includes('check-entry'));
 
 // Панель и окно: кнопка ☁️ на теге + вердикт под полем
 check('shared: ☁️-действие в.opts телефонных тегов', /TTM_PHONE_TAG_OPTS = \{[\s\S]{0,320}tagAction: \{ icon: '☁️'/.test(shared));
@@ -141,6 +155,15 @@ check('стенд: кнопки кладут pending картой по origin', 
       check('релей: выполненная проверка больше не в pending', !p2.checks.some(x => x.number === '4935143366'));
       const cors = await fetch(base + '/pending', { method: 'OPTIONS' });
       check('релей: CORS-заголовки для расширения', cors.headers.get('access-control-allow-origin') === '*');
+      // адресность и отслеживание браузеров
+      await post('/check', { number: '4950000001', target: 'Edge' });
+      await post('/check', { number: '4950000002' });
+      const pEdge = await fetch(base + '/pending?worker=Edge').then(r => r.json());
+      const pChrome = await fetch(base + '/pending?worker=Chrome').then(r => r.json());
+      check('релей: адресная проверка видна только своему браузеру', pEdge.checks.some(x => x.number === '4950000001') && !pChrome.checks.some(x => x.number === '4950000001'));
+      check('релей: проверка «авто» доступна любому браузеру', pChrome.checks.some(x => x.number === '4950000002'));
+      const ws = await fetch(base + '/workers').then(r => r.json());
+      check('релей: отслеживает подключённые браузеры (heartbeat)', ws.workers.some(w => w.name === 'Edge' && w.online) && ws.workers.some(w => w.name === 'Chrome' && w.online));
     }
   } catch (e) {
     check('релей: функциональный прогон без ошибок (' + e.message + ')', false);

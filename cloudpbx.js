@@ -6,6 +6,7 @@
 (function () {
   const PENDING = 'pendingCloudPbxSearch';
   let busy = false;
+  let entryClicked = false; // «Вход» жмём один раз за загрузку страницы (postback перезапустит скрипт)
 
   const banner = (html) => {
     let b = document.getElementById('ttm-cloudpbx-banner');
@@ -66,7 +67,16 @@
     if (Date.now() - p.at > 5 * 60 * 1000) { dropPending(); return; }
     if (p.stage === 'fill') {
       const f = cloudPbxFindFilterForm(document);
-      if (!f) return; // форма ещё не прогрузилась — следующий тик
+      if (!f) {
+        // промежуточная страница «Вход» — жмём кнопку, после postback фильтр появится
+        const entry = cloudPbxEntryButton(document);
+        if (entry && !entryClicked) {
+          entryClicked = true;
+          banner('🔎 ТТМ: менеджер просит «Вход» — жму…');
+          entry.click();
+        }
+        return; // форма ещё не прогрузилась — следующий тик
+      }
       busy = true;
       banner('🔎 ТТМ: проверяю номер ' + p.number + ' — вписываю в фильтр…');
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;

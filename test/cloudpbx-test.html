@@ -60,14 +60,26 @@
   <div>Имитация managerp1/p2: «Найти» перезагружает страницу с ?domain_extnum=… (как postback), выдача рисуется по номеру. Демо: <b>4935143366</b> — ВАТС (домен vats.demo.rt.ru), любой другой — пусто.</div>
   <button id="check-vats">🔎 Проверить 4935143366 (ВАТС)</button>
   <button id="check-no">🔎 Проверить 4951234567 (не ВАТС)</button>
+  <button id="check-entry">🔎 Проверить 4935143366 через «Вход»</button>
   <div class="verdict" id="verdict">Вердикт (cloudPbxLast): —</div>
   <div class="log" id="log"></div>
 </div>
 
 <script>
   const DEMO_LINE = '4935143366';
-  const line = new URLSearchParams(location.search).get('domain_extnum') || '';
+  const params = new URLSearchParams(location.search);
+  const line = params.get('domain_extnum') || '';
   const log = (m) => { const l = document.getElementById('log'); l.innerHTML += '<div>' + m + '</div>'; l.scrollTop = l.scrollHeight; };
+
+  // промежуточная страница «Вход» как на боевом менеджере: фильтра нет, только кнопка
+  if (params.get('entry') === '1') {
+    document.querySelector('.filter').style.display = 'none';
+    const e = document.createElement('div');
+    e.className = 'filter';
+    e.innerHTML = '<b>Сессия менеджера</b><form method="get" action="cloudpbx-test.html"><p>Для продолжения нажмите «Вход».</p><input type="submit" id="btn" value="Вход"></form>';
+    document.body.insertBefore(e, document.getElementById('results'));
+    log('страница «Вход»: cloudpbx.js должен нажать кнопку сам');
+  }
 
   // выдача: таблица с колонкой «Домен» как на боевом менеджере
   const res = document.getElementById('results');
@@ -93,6 +105,11 @@
   };
   document.getElementById('check-vats').addEventListener('click', () => startCheck(DEMO_LINE));
   document.getElementById('check-no').addEventListener('click', () => startCheck('4951234567'));
+  document.getElementById('check-entry').addEventListener('click', () => {
+    chrome.storage.local.set({ pendingCloudPbxSearch: { [location.origin]: { number: DEMO_LINE, stage: 'fill', at: Date.now() } } }, () => {
+      location.href = 'cloudpbx-test.html?entry=1';
+    });
+  });
 
   const showVerdict = (r) => {
     const v = document.getElementById('verdict');

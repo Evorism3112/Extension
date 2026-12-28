@@ -107,6 +107,7 @@ function loadSettings(callback) {
     quietHoursStart: 22,
     quietHoursEnd: 8,
     cloudPbxRelayUrl: CLOUDPBX_RELAY_DEFAULT,
+    cloudPbxBrowserTarget: '',
     featureFlags: null
   }, (data) => {
     cachedAuthToken = data.ttmAuthToken;
@@ -146,6 +147,7 @@ function loadSettings(callback) {
     CLOUDPBX_RELAY_URL = data.cloudPbxRelayUrl || CLOUDPBX_RELAY_DEFAULT;
     CLOUDPBX_RELAY_WORKER = ff.cloudPbxRelayWorker === true;
     CLOUDPBX_KEEP_TAB = ff.cloudPbxKeepTab === true;
+    CLOUDPBX_BROWSER_TARGET = data.cloudPbxBrowserTarget || '';
 
     if (callback) callback();
   });
@@ -252,6 +254,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
 
   if (changes.cloudPbxRelayUrl) CLOUDPBX_RELAY_URL = changes.cloudPbxRelayUrl.newValue || CLOUDPBX_RELAY_DEFAULT;
+  if (changes.cloudPbxBrowserTarget) CLOUDPBX_BROWSER_TARGET = changes.cloudPbxBrowserTarget.newValue || '';
 
   if (changes.batchNotificationsEnabled) {
     BATCH_NOTIFICATIONS_ENABLED = !!changes.batchNotificationsEnabled.newValue;
@@ -505,6 +508,7 @@ const CLOUDPBX_PENDING = 'pendingCloudPbxSearch';
 let CLOUDPBX_RELAY_URL = CLOUDPBX_RELAY_DEFAULT;
 let CLOUDPBX_RELAY_WORKER = false; // этот браузер — исполнитель релея (второй браузер)
 let CLOUDPBX_KEEP_TAB = false;     // не закрывать созданные вкладки после чтения
+let CLOUDPBX_BROWSER_TARGET = '';  // через какой браузер проверять ('' = любой подключённый)
 const cloudPbxWorkerBusy = new Set(); // номера, взятые с релея этим браузером
 const cloudPbxDelegated = new Set();  // номера, отданные этим браузером в релей
 
@@ -538,7 +542,7 @@ function cloudPbxFinish(number, res, relay) {
     });
   }
   chrome.storage.local.remove(CLOUDPBX_PENDING);
-  if (relay) cloudPbxRelayPost('/result', { number, found: !!res.found, domain: res.domain || '', manager: res.manager || '', error: res.error || '' });
+  if (relay) cloudPbxRelayPost('/result', { number, found: !!res.found, domain: res.domain || '', manager: res.manager || '', error: res.error || '', worker: cloudPbxBrowserName() });
 }
 
 async function cloudPbxFetchSearch(origin, number) {
@@ -546,15 +550,40 @@ async function cloudPbxFetchSearch(origin, number) {
     const resp = await fetch(origin + '/admin/', { credentials: 'include' });
     if (!resp.ok) return { ok: false, err: 'HTTP ' + resp.status };
     if (new URL(resp.url).origin !== origin) return { ok: false, err: 'редирект на логин' };
-    const doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
-    const f = cloudPbxFindFilterForm(doc);
+    let baseUrl = resp.url;
+    let doc = new DOMParser().parseFromString(await resp.text(), 'text/html');
+    let f = cloudPbxFindFilterForm(doc);
+    if (!f) {
+      // промежуточная страница «Вход»: жмём кнопку (отправляем её форму) и читаем следующую
+      const entry = cloudPbxEntryButton(doc);
+      const entryForm = entry && entry.closest('form');
+      if (entryForm) {
+        const ed = new URLSearchParams();
+        entryForm.querySelectorAll('input[type="hidden"]').forEach(i => { if (i.name) ed.append(i.name, i.value || ''); });
+        if (entry.name) ed.append(entry.name, entry.value || 'Вход');
+        const em = (entryForm.getAttribute('method') || 'get').toLowerCase();
+        const et = new URL(entryForm.getAttribute('action') || baseUrl, baseUrl);
+        let er;
+        if (em === 'post') {
+          er = await fetch(et, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: ed.toString() });
+        } else {
+          et.search = ed.toString();
+          er = await fetch(et, { credentials: 'include' });
+        }
+        if (er.ok && new URL(er.url).origin === origin) {
+          baseUrl = er.url;
+          doc = new DOMParser().parseFromString(await er.text(), 'text/html');
+          f = cloudPbxFindFilterForm(doc);
+        }
+      }
+    }
     if (!f) return { ok: false, err: 'форма фильтра не найдена' };
     const data = new URLSearchParams();
     f.form.querySelectorAll('input[type="hidden"]').forEach(i => { if (i.name) data.append(i.name, i.value || ''); });
     if (f.input.name) data.append(f.input.name, number);
     if (f.submit && f.submit.name) data.append(f.submit.name, f.submit.value || 'Найти');
     const method = (f.form.getAttribute('method') || 'get').toLowerCase();
-    const target = new URL(f.form.getAttribute('action') || resp.url, resp.url);
+    const target = new URL(f.form.getAttribute('action') || baseUrl, baseUrl);
     let r2;
     if (method === 'post') {
       r2 = await fetch(target, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: data.toString() });
@@ -591,7 +620,8 @@ async function cloudPbxCheck(number) {
   const failedOrigins = CLOUDPBX_MANAGERS.filter((o, i) => !results[i].ok);
   if (!failedOrigins.length) { cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'bg' }); return; }
   // релей: отдаём проверку второму браузеру, где оператор залогинен в менеджере
-  const posted = await cloudPbxRelayPost('/check', { number });
+  // (target — выбранный в настройках браузер; пусто — любой подключённый)
+  const posted = await cloudPbxRelayPost('/check', { number, target: CLOUDPBX_BROWSER_TARGET });
   if (posted && posted.ok) {
     cloudPbxDelegated.add(number);
     const deadline = Date.now() + 20000;
@@ -670,7 +700,8 @@ function cloudPbxOnTabResult(req, tabId) {
 // логином — сначала фоновым запросом, при неудаче скрытыми вкладками; результат — в релей
 async function cloudPbxWorkerTick() {
   if (!CLOUDPBX_RELAY_WORKER) return;
-  const d = await cloudPbxRelayGet('/pending');
+  // опрос = heartbeat: релей видит, какие браузеры подключены, и отдаёт только их проверки
+  const d = await cloudPbxRelayGet('/pending?worker=' + encodeURIComponent(cloudPbxBrowserName()));
   if (!d || !Array.isArray(d.checks)) return;
   for (const c of d.checks) {
     const number = cloudPbxNormalizeNumber(c.number);
@@ -2334,6 +2365,12 @@ function handleRuntimeMessage(request, sender, sendResponse) {
   if (request.action === 'cloudPbxCheck') {
     cloudPbxCheck(String(request.number || ''));
     sendResponse({ status: 'ok' });
+    return true;
+  }
+
+  // Список браузеров-исполнителей, подключённых к релею (для выбора в настройках)
+  if (request.action === 'cloudPbxWorkers') {
+    cloudPbxRelayGet('/workers').then(d => sendResponse({ workers: (d && d.workers) || [] }));
     return true;
   }
 
