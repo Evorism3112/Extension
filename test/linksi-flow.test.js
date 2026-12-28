@@ -76,6 +76,7 @@ check('ser: комментарий пишется ПОСЛЕ отметки CLI 
 check('ser: после заполнения убирает pendingSerComment', serSrc.includes("chrome.storage.local.remove('pendingSerComment')"));
 check('ser: поле ТТ не путается с textarea комментария', serSrc.includes("if (el.tagName === 'TEXTAREA') continue;"));
 check('ТТМ: тост для отложенного заполнения (на карточке аварии)', src.includes('res.ok && res.pending') && src.includes('встанет на карточке аварии'));
+check('галочка не встала автоматически — ждём ручного «Сохранить», не отменяем', src.includes('отметь её вручную, заполни «Настройку постобработки» и нажми «Сохранить», продолжу сам') && !src.includes('отметь вручную и повтори'));
 
 // Стенд
 check('стенд: карточка с результатом и полем «Зависим от СИ» (как в боевом)', stand.includes('result-group-0-rule-id-select-search') && stand.includes('-linked-tt-number-input') && stand.includes('-linked-tt-number-search-btn'));

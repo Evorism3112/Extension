@@ -8192,11 +8192,14 @@ async function ttmMacroLinkSiViaDialog(cardQa) {
         if (await ttmMacroWaitFor(isChecked, 1200)) break;
       }
       if (!(await ttmMacroWaitFor(isChecked, 1500))) {
-        ttmMacroToast('⚠️ Не удалось отметить ГП/ПР ' + best.num + ' — отметь вручную и повтори', true, 9000);
-        return { status: 'cancelled', acc: '' };
+        // авто-галочка не встала — не сдаёмся: оператор отметит сам, заполнит постобработку
+        // и нажмёт «Сохранить», а макрос продолжит (ждёт номер в «Зависим от СИ» ниже)
+        ttmMacroToast('⚠️ Галочка ГП/ПР ' + best.num + ' не встала автоматически — отметь её вручную, заполни «Настройку постобработки» и нажми «Сохранить», продолжу сам', true, 12000);
       }
     }
-    ttmMacroToast('✅ ГП/ПР ' + best.num + ' отмечен' + (best.endTxt ? ' (окончание ' + best.endTxt + ')' : '') + '. Заполни «Настройку постобработки» и нажми «Сохранить» — продолжу сам', false, 12000);
+    if (isChecked()) {
+      ttmMacroToast('✅ ГП/ПР ' + best.num + ' отмечен' + (best.endTxt ? ' (окончание ' + best.endTxt + ')' : '') + '. Заполни «Настройку постобработки» и нажми «Сохранить» — продолжу сам', false, 12000);
+    }
   }
 
   const linkedInput = () => document.querySelector(`[data-qa-id^="${cardQa}-"][data-qa-id$="-linked-tt-number-input"]`)
