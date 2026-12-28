@@ -26,6 +26,7 @@ vm.runInThisContext([
   extract(shared, 'cloudPbxCacheFresh'),
   extract(shared, 'cloudPbxPickDomain'),
   extract(shared, 'cloudPbxVerdictHtml'),
+  extract(shared, 'cloudPbxRelayStateOp'),
   'const CLOUDPBX_CACHE_TTL = 7 * 24 * 3600 * 1000;'
 ].join('\n\n'));
 
@@ -79,11 +80,11 @@ check('вкладки открываются неактивными (фокус 
 check('созданные вкладки запоминаются (openedTabs) и закрываются после ответа', bg.includes('st.openedTabs[new URL(origin).hostname] = createdId') && bg.includes('chrome.tabs.remove(tabId)'));
 check('своя открытая вкладка не закрывается (только createdId)', /if \(tabId != null && Object\.values\(st\.openedTabs \|\| \{\}\)\.includes\(tabId\) && !CLOUDPBX_KEEP_TAB\)/.test(bg));
 check('тумблер «оставлять вкладку» отключает автозакрытие', bg.includes('CLOUDPBX_KEEP_TAB = ff.cloudPbxKeepTab === true'));
-check('релей: проверка отдаётся второму браузеру (POST /check)', bg.includes("cloudPbxRelayPost('/check', { number, target: CLOUDPBX_BROWSER_TARGET })"));
-check('релей: ожидание результата до 20 с (GET /result)', bg.includes("cloudPbxRelayGet('/result?number=' + encodeURIComponent(number))") && bg.includes('Date.now() + 20000'));
+check('релей: проверка отдаётся второму браузеру (POST /check)', bg.includes("cpxRelayOp('check', { number, target: CLOUDPBX_BROWSER_TARGET })"));
+check('релей: ожидание результата до 20 с (GET /result)', bg.includes("cpxRelayOp('result-get', { number })") && bg.includes('Date.now() + 20000'));
 check('релей: нет результата — запасные скрытые вкладки', bg.includes('релей не вернул результат за 20 с'));
 check('релей: исполнитель забирает проверки (GET /pending каждые 5 с)', bg.includes("cloudPbxRelayGet('/pending?worker='") && bg.includes('setInterval(cloudPbxWorkerTick, 5000)'));
-check('релей: исполнитель шлёт результат обратно (POST /result)', bg.includes("if (relay) cloudPbxRelayPost('/result'"));
+check('релей: исполнитель шлёт результат обратно (POST /result)', bg.includes("if (relay) cpxRelayOp('result-post'"));
 check('релей: вкладки исполнителя помечены relay и результат уходит в релей', bg.includes('cloudPbxOpenTabs(number, failedOrigins, true)') && bg.includes("source: 'tab' }, st.relay)"));
 check('настройки: группа CloudPBX, исполнитель по умолчанию ВЫКЛ', content.includes("key: 'cloudPbxRelayWorker', defOff: true") && content.includes("key: 'cloudPbxKeepTab', defOff: true"));
 check('настройки: поле адреса релея', content.includes('id="cf-cloudpbx-relay-url"') && content.includes('cloudPbxRelayUrl'));
@@ -91,15 +92,43 @@ const relay = fs.readFileSync(path.join(__dirname, '..', 'cloudpbx-relay.py'), '
 check('релей-скрипт: эндпоинты /check /pending /result', relay.includes("u.path == '/check'") && relay.includes("u.path == '/pending'") && relay.includes("u.path == '/result'"));
 check('релей-скрипт: CORS для расширения', relay.includes('Access-Control-Allow-Origin'));
 check('релей-скрипт: только localhost', relay.includes("('127.0.0.1', PORT)"));
-// v2.61.3: отслеживание браузеров-исполнителей и выбор браузера в настройках
+// v2.60.4: отслеживание браузеров-исполнителей, выбор браузера и релей-файл без скрипта
 check('shared: имя браузера по userAgent (Яндекс/Edge/Opera/Chrome)', shared.includes('function cloudPbxBrowserName') && shared.includes('YaBrowser') && shared.includes('Edg'));
-check('фон: исполнитель представляется именем (heartbeat)', bg.includes("'/pending?worker=' + encodeURIComponent(cloudPbxBrowserName())"));
-check('фон: проверка уходит выбранному браузеру (target)', bg.includes("cloudPbxRelayPost('/check', { number, target: CLOUDPBX_BROWSER_TARGET })"));
+check('фон: исполнитель представляется именем (heartbeat)', bg.includes("cpxRelayOp('pending', { worker: cloudPbxBrowserName() })"));
+check('фон: проверка уходит выбранному браузеру (target)', bg.includes("cpxRelayOp('check', { number, target: CLOUDPBX_BROWSER_TARGET })"));
 check('фон: результат релея содержит имя браузера', bg.includes("worker: cloudPbxBrowserName()"));
 check('фон: обработчик списка браузеров для настроек', bg.includes("request.action === 'cloudPbxWorkers'") && bg.includes("cloudPbxRelayGet('/workers')"));
 check('настройки: выбор браузера + статус подключённых', content.includes('id="cf-cloudpbx-browser"') && content.includes('cf-cloudpbx-workers-state') && content.includes('cloudPbxBrowserTarget'));
 check('вердикт показывает, через какой браузер проверено', shared.includes("r.source === 'relay' && r.worker"));
 check('релей-скрипт: /workers и адресная выдача /pending?worker=', relay.includes("u.path == '/workers'") && relay.includes("v['target'] == w"));
+// v2.60.4: релей без скрипта — общий файл (File System Access), логика состояния чистая
+check('shared: чистая логика состояния релея (файл)', shared.includes('function cloudPbxRelayStateOp'));
+check('фон: файловый бэкенд (IndexedDB handle + чтение/запись)', bg.includes('function cpxGetHandle') && bg.includes('function cpxFileWrite') && bg.includes('createWritable'));
+check('фон: единый API релея файл-или-скрипт', bg.includes('async function cpxRelayOp') && bg.includes("cpxRelayOp('check'") && bg.includes("cpxRelayOp('pending'") && bg.includes("cpxRelayOp('result-post'"));
+check('фон: обработчики выбора/статуса/сброса файла', bg.includes("request.action === 'cloudPbxSetRelayFile'") && bg.includes("request.action === 'cloudPbxRelayFileStatus'") && bg.includes("request.action === 'cloudPbxClearRelayFile'"));
+check('настройки: кнопка выбора файла релея + разрешение', content.includes('cf-cloudpbx-file-pick') && content.includes('showSaveFilePicker') && content.includes('cf-cloudpbx-file-perm'));
+{
+  const now = 1000000;
+  let s = { checks: {}, workers: {} };
+  let r = cloudPbxRelayStateOp(s, 'check', { number: '4950000001', target: 'Edge' }, now);
+  check('файл-релей: check создаёт.pending и требует записи', r.out.ok === true && r.dirty === true && s.checks['4950000001'].status === 'pending');
+  r = cloudPbxRelayStateOp(s, 'pending', { worker: 'Edge' }, now);
+  check('файл-релей: адресная проверка видна Edge', r.out.checks.some(c => c.number === '4950000001'));
+  r = cloudPbxRelayStateOp(s, 'pending', { worker: 'Chrome' }, now);
+  check('файл-релей: Chrome адресную проверку не видит', !r.out.checks.some(c => c.number === '4950000001'));
+  check('файл-релей: heartbeat исполнителя пишется', s.workers['Edge'] && s.workers['Chrome']);
+  r = cloudPbxRelayStateOp(s, 'workers', {}, now);
+  check('файл-релей: workers онлайн', r.out.workers.some(w => w.name === 'Edge' && w.online));
+  r = cloudPbxRelayStateOp(s, 'result-post', { number: '4950000001', found: true, domain: 'vats.demo.rt.ru', manager: 'm1', worker: 'Edge' }, now);
+  check('файл-релей: result-post закрывает проверку', r.dirty === true && s.checks['4950000001'].status === 'done');
+  r = cloudPbxRelayStateOp(s, 'result-get', { number: '4950000001' }, now);
+  check('файл-релей: result-get отдаёт вердикт', r.out.status === 'done' && r.out.result.found === true && r.out.result.worker === 'Edge');
+  r = cloudPbxRelayStateOp(s, 'pending', { worker: 'Edge' }, now);
+  check('файл-релей: выполненная проверка не в pending', !r.out.checks.some(c => c.number === '4950000001'));
+  s.checks['old'] = { number: 'old', at: now - 700000, status: 'pending' };
+  cloudPbxRelayStateOp(s, 'workers', {}, now);
+  check('файл-релей: TTL чистит старые проверки', !s.checks['old']);
+}
 check('фон: кэш 7 дней и вердикт в cloudPbxLast', bg.includes('cloudPbxCacheFresh(hit, Date.now())') && bg.includes('cloudPbxLast'));
 check('shared: точное поле боевого менеджера domain_extnum', shared.includes("getElementById('domain_extnum')") && shared.includes('input[name="domain_extnum"]'));
 

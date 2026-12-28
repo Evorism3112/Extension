@@ -1052,6 +1052,35 @@ function cloudPbxReadResults(doc) {
   return { tableFound: false, found: false, domain: '' };
 }
 
+// Состояние релея в общем файле (режим «без скрипта"): {checks: {number: …}, workers: {name: …}}.
+// Чистая функция: возвращает {out, dirty} — ответ операции и нужно ли записать файл.
+// Та же семантика, что у cloudpbx-relay.py: heartbeat исполнителя, адресные проверки, TTL
+function cloudPbxRelayStateOp(s, op, arg, now) {
+  s.checks = s.checks || {};
+  s.workers = s.workers || {};
+  for (const k of Object.keys(s.checks)) if (now - (s.checks[k].at || 0) > 600000) delete s.checks[k];
+  for (const k of Object.keys(s.workers)) if (now - (s.workers[k].at || 0) > 120000) delete s.workers[k];
+  let out = null, dirty = false;
+  if (op === 'pending') {
+    s.workers[arg.worker] = { name: arg.worker, at: now }; dirty = true;
+    out = { checks: Object.values(s.checks).filter(c => c.status === 'pending' && (!c.target || c.target === arg.worker)) };
+  } else if (op === 'check') {
+    s.checks[arg.number] = { number: arg.number, at: now, status: 'pending', result: null, target: arg.target || '' };
+    dirty = true; out = { ok: true };
+  } else if (op === 'result-get') {
+    const c = s.checks[arg.number];
+    out = { status: c ? c.status : 'unknown', result: c ? c.result : null };
+  } else if (op === 'result-post') {
+    const c = s.checks[arg.number] || (s.checks[arg.number] = { number: arg.number, at: now, status: 'pending', result: null });
+    c.status = 'done'; c.at = now;
+    c.result = { found: arg.found, domain: arg.domain, manager: arg.manager, error: arg.error, worker: arg.worker };
+    dirty = true; out = { ok: true };
+  } else if (op === 'workers') {
+    out = { workers: Object.values(s.workers).map(w => ({ name: w.name, ago: Math.round((now - w.at) / 1000), online: now - w.at <= 30000 })) };
+  }
+  return { out, dirty };
+}
+
 // Имя браузера для релея: исполнитель представляется им, в настройках — выбор браузера
 function cloudPbxBrowserName() {
   const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
@@ -1895,8 +1924,9 @@ function callsNyApply(root, header, opts) {
 }
 
 const TTM_CHANGELOG = [
-  { v: '2.61.3', date: '28.12.2026', items: [
-    '☁️ Релей отслеживает подключённые браузеры: каждый исполнитель (Яндекс, Edge, Chrome, Opera — определяется сам) отмечается в релее при опросе. В настройках ⚙ → «Функции и автоматизация» → «☁️ Браузер для проверки» видно, кто подключён, и можно выбрать, через какой браузер делать проверку (или «Авто» — любой). Проверка уходит только выбранному браузеру; в вердикте видно, через какой браузер проверено («через Edge»)'
+  { v: '2.60.4', date: '28.12.2026', items: [
+    '☁️ Релей отслеживает подключённые браузеры: каждый исполнитель (Яндекс, Edge, Chrome, Opera — определяется сам) отмечается в релее при опросе. В настройках ⚙ → «Функции и автоматизация» → «☁️ Браузер для проверки» видно, кто подключён, и можно выбрать, через какой браузер делать проверку (или «Авто» — любой). Проверка уходит только выбранному браузеру; в вердикте видно, через какой браузер проверено («через Edge»)',
+    '☁️ Релей без скрипта: если не можешь запустить cloudpbx-relay.py — в настройках «📁 Релей без скрипта (общий файл)» выбери один и тот же файл в обоих браузерах (например на рабочем столе). Проверки и результаты ходят через файл, Python не нужен. После перезапуска браузера может понадобиться кнопка «Разрешить» доступ к файлу; ✕ возвращает режим скрипта'
   ] },
   { v: '2.60.3', date: '28.12.2026', items: [
     '☁️ Проверка ВАТС сама проходит промежуточную страницу менеджера «Вход» (кнопка input#btn): и фоновый запрос, и скрытая вкладка нажимают её автоматически и продолжают поиск — раньше проверка на такой странице останавливалась'

@@ -527,6 +527,76 @@ function cloudPbxRelayPost(path, body) {
   }, 2500).then(r => r.ok ? r.json() : null).catch(() => null);
 }
 
+// ---- Релей без скрипта: общий файл на диске (File System Access API) ----
+// Оба браузера выбирают один и тот же файл в настройках — проверки и результаты ходят
+// через него, Python не нужен. Handle хранится в IndexedDB фона; разрешение на запись
+// спрашивается в настройках (нужен жест пользователя). Нет файла — релей-скрипт по HTTP.
+function cpxOpenDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('ttm-cloudpbx-relay', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+
+async function cpxGetHandle() {
+  try {
+    const db = await cpxOpenDb();
+    return await new Promise((res, rej) => {
+      const t = db.transaction('kv').objectStore('kv').get('relayFile');
+      t.onsuccess = () => res(t.result || null);
+      t.onerror = () => rej(t.error);
+    });
+  } catch (e) { return null; }
+}
+
+async function cpxSetHandle(h) {
+  const db = await cpxOpenDb();
+  return new Promise((res, rej) => {
+    const t = db.transaction('kv', 'readwrite').objectStore('kv').put(h, 'relayFile');
+    t.onsuccess = () => res(true);
+    t.onerror = () => rej(t.error);
+  });
+}
+
+async function cpxFileRead() {
+  const h = await cpxGetHandle();
+  if (!h) return null;
+  const perm = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
+  if (perm !== 'granted') return { noperm: true };
+  try {
+    const j = JSON.parse(await (await h.getFile()).text());
+    return j && typeof j === 'object' ? j : { checks: {}, workers: {} };
+  } catch (e) { return { checks: {}, workers: {} }; }
+}
+
+async function cpxFileWrite(s) {
+  const h = await cpxGetHandle();
+  if (!h) return false;
+  try { const w = await h.createWritable(); await w.write(JSON.stringify(s)); await w.close(); return true; }
+  catch (e) { return false; }
+}
+
+// Единый API релея: файловый режим (если выбран файл) или HTTP-скрипт
+async function cpxRelayOp(op, arg) {
+  const h = await cpxGetHandle();
+  if (h) {
+    const s = await cpxFileRead();
+    if (s && s.noperm) return { noperm: true };
+    const state = s || { checks: {}, workers: {} };
+    const { out, dirty } = cloudPbxRelayStateOp(state, op, arg || {}, Date.now());
+    if (dirty) await cpxFileWrite(state);
+    return out;
+  }
+  if (op === 'pending') return cloudPbxRelayGet('/pending?worker=' + encodeURIComponent(arg.worker));
+  if (op === 'check') return cloudPbxRelayPost('/check', arg);
+  if (op === 'result-get') return cloudPbxRelayGet('/result?number=' + encodeURIComponent(arg.number));
+  if (op === 'result-post') return cloudPbxRelayPost('/result', arg);
+  if (op === 'workers') return cloudPbxRelayGet('/workers');
+  return null;
+}
+
 function cloudPbxFinish(number, res, relay) {
   if (res.error) {
     cloudPbxPublish({ number, error: res.error });
@@ -542,7 +612,7 @@ function cloudPbxFinish(number, res, relay) {
     });
   }
   chrome.storage.local.remove(CLOUDPBX_PENDING);
-  if (relay) cloudPbxRelayPost('/result', { number, found: !!res.found, domain: res.domain || '', manager: res.manager || '', error: res.error || '', worker: cloudPbxBrowserName() });
+  if (relay) cpxRelayOp('result-post', { number, found: !!res.found, domain: res.domain || '', manager: res.manager || '', error: res.error || '', worker: cloudPbxBrowserName() });
 }
 
 async function cloudPbxFetchSearch(origin, number) {
@@ -621,13 +691,13 @@ async function cloudPbxCheck(number) {
   if (!failedOrigins.length) { cloudPbxFinish(number, { found: false, manager: 'p1+p2', source: 'bg' }); return; }
   // релей: отдаём проверку второму браузеру, где оператор залогинен в менеджере
   // (target — выбранный в настройках браузер; пусто — любой подключённый)
-  const posted = await cloudPbxRelayPost('/check', { number, target: CLOUDPBX_BROWSER_TARGET });
+  const posted = await cpxRelayOp('check', { number, target: CLOUDPBX_BROWSER_TARGET });
   if (posted && posted.ok) {
     cloudPbxDelegated.add(number);
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 2000));
-      const st = await cloudPbxRelayGet('/result?number=' + encodeURIComponent(number));
+      const st = await cpxRelayOp('result-get', { number });
       if (st && st.status === 'done' && st.result) {
         cloudPbxDelegated.delete(number);
         cloudPbxFinish(number, { ...st.result, source: 'relay' });
@@ -701,7 +771,7 @@ function cloudPbxOnTabResult(req, tabId) {
 async function cloudPbxWorkerTick() {
   if (!CLOUDPBX_RELAY_WORKER) return;
   // опрос = heartbeat: релей видит, какие браузеры подключены, и отдаёт только их проверки
-  const d = await cloudPbxRelayGet('/pending?worker=' + encodeURIComponent(cloudPbxBrowserName()));
+  const d = await cpxRelayOp('pending', { worker: cloudPbxBrowserName() });
   if (!d || !Array.isArray(d.checks)) return;
   for (const c of d.checks) {
     const number = cloudPbxNormalizeNumber(c.number);
@@ -2370,7 +2440,36 @@ function handleRuntimeMessage(request, sender, sendResponse) {
 
   // Список браузеров-исполнителей, подключённых к релею (для выбора в настройках)
   if (request.action === 'cloudPbxWorkers') {
-    cloudPbxRelayGet('/workers').then(d => sendResponse({ workers: (d && d.workers) || [] }));
+    cpxRelayOp('workers').then(d => sendResponse({ workers: (d && d.workers) || [], noperm: !!(d && d.noperm) }));
+    return true;
+  }
+
+  // Релей-файл: выбор/статус/разрешение/сброс (handle приходит из настроек — там жест пользователя)
+  if (request.action === 'cloudPbxSetRelayFile') {
+    cpxSetHandle(request.handle).then(ok => sendResponse({ ok })).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  if (request.action === 'cloudPbxGetRelayFile') {
+    cpxGetHandle().then(h => sendResponse({ handle: h || null }));
+    return true;
+  }
+  if (request.action === 'cloudPbxRelayFileStatus') {
+    cpxGetHandle().then(async h => {
+      if (!h) return sendResponse({ hasFile: false });
+      const perm = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
+      sendResponse({ hasFile: true, name: h.name, perm });
+    });
+    return true;
+  }
+  if (request.action === 'cloudPbxClearRelayFile') {
+    (async () => {
+      const db = await cpxOpenDb();
+      await new Promise((res, rej) => {
+        const t = db.transaction('kv', 'readwrite').objectStore('kv').delete('relayFile');
+        t.onsuccess = res; t.onerror = rej;
+      });
+      sendResponse({ ok: true });
+    })().catch(() => sendResponse({ ok: false }));
     return true;
   }
 

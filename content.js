@@ -291,6 +291,71 @@ function renderFeatureTogglesInto(container) {
   };
   browserSel.addEventListener('change', () => chrome.storage.local.set({ cloudPbxBrowserTarget: browserSel.value }));
   fillBrowsers();
+
+  // Релей без скрипта: общий файл на диске, выбранный в ОБОИХ браузерах (File System Access).
+  // Проверки и результаты ходят через файл — cloudpbx-relay.py не нужен
+  const fileRow = document.createElement('label');
+  fileRow.className = 'ttm-ff-row';
+  fileRow.innerHTML = `
+    <div class="ttm-ff-info">
+      <div class="ttm-ff-name">📁 Релей без скрипта (общий файл) <span class="ttm-ff-state" id="cf-cloudpbx-file-state"></span></div>
+      <div class="ttm-ff-desc">Вместо cloudpbx-relay.py: выбери один и тот же файл в обоих браузерах — проверки ходят через него, Python не нужен. ✕ — вернуться к скрипту</div>
+    </div>
+    <span style="display:flex;align-items:center;gap:6px;">
+      <button type="button" class="ttm-calls-btn" id="cf-cloudpbx-file-pick">📁 Выбрать файл</button>
+      <button type="button" class="ttm-calls-btn" id="cf-cloudpbx-file-perm" style="display:none;">Разрешить</button>
+      <button type="button" class="ttm-calls-btn" id="cf-cloudpbx-file-clear" style="display:none;" title="Вернуться к релею-скрипту">✕</button>
+    </span>`;
+  container.querySelector('.ttm-ff-wrap').appendChild(fileRow);
+  const fileState = fileRow.querySelector('#cf-cloudpbx-file-state');
+  const permBtn = fileRow.querySelector('#cf-cloudpbx-file-perm');
+  const clearBtn = fileRow.querySelector('#cf-cloudpbx-file-clear');
+  const refreshFileState = () => {
+    chrome.runtime.sendMessage({ action: 'cloudPbxRelayFileStatus' }, (s) => {
+      if (!s || !s.hasFile) {
+        fileState.textContent = 'режим: скрипт';
+        fileState.classList.remove('is-off');
+        permBtn.style.display = 'none'; clearBtn.style.display = 'none';
+        return;
+      }
+      clearBtn.style.display = '';
+      if (s.perm === 'granted') {
+        fileState.textContent = s.name + ' · доступ есть';
+        fileState.classList.remove('is-off');
+        permBtn.style.display = 'none';
+      } else {
+        fileState.textContent = s.name + ' · нужно разрешение';
+        fileState.classList.add('is-off');
+        permBtn.style.display = '';
+      }
+    });
+  };
+  fileRow.querySelector('#cf-cloudpbx-file-pick').addEventListener('click', async () => {
+    if (!window.showSaveFilePicker) {
+      callsShowStatus('⚠️ Браузер не поддерживает выбор файла — используй cloudpbx-relay.py', 'err');
+      return;
+    }
+    try {
+      const h = await window.showSaveFilePicker({
+        suggestedName: 'cloudpbx-relay.json',
+        types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }]
+      });
+      const w = await h.createWritable();
+      await w.write(JSON.stringify({ checks: {}, workers: {} }));
+      await w.close();
+      chrome.runtime.sendMessage({ action: 'cloudPbxSetRelayFile', handle: h }, () => refreshFileState());
+    } catch (e) { /* отмена выбора файла — ничего не делаем */ }
+  });
+  permBtn.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ action: 'cloudPbxGetRelayFile' }, async (r) => {
+      if (r && r.handle && r.handle.requestPermission) {
+        await r.handle.requestPermission({ mode: 'readwrite' });
+        refreshFileState();
+      }
+    });
+  });
+  clearBtn.addEventListener('click', () => chrome.runtime.sendMessage({ action: 'cloudPbxClearRelayFile' }, () => refreshFileState()));
+  refreshFileState();
   callsNySyncSettings();
 }
 
