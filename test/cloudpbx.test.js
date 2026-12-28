@@ -83,7 +83,7 @@ check('тумблер «оставлять вкладку» отключает �
 check('релей: проверка отдаётся второму браузеру (POST /check)', bg.includes("cpxRelayOp('check', { number, target: CLOUDPBX_BROWSER_TARGET })"));
 check('релей: ожидание результата до 20 с (GET /result)', bg.includes("cpxRelayOp('result-get', { number })") && bg.includes('Date.now() + 20000'));
 check('релей: нет результата — запасные скрытые вкладки', bg.includes('релей не вернул результат за 20 с'));
-check('релей: исполнитель забирает проверки каждые 5 с (контент)', content.includes('}, 5000);') && bg.includes("cloudPbxRelayGet('/pending?worker='"));
+check('релей: исполнитель забирает проверки каждые 5 с (shared)', shared.includes('}, 5000);') && bg.includes("cloudPbxRelayGet('/pending?worker='"));
 check('релей: исполнитель шлёт результат обратно (POST /result)', bg.includes("if (relay) cpxRelayOp('result-post'"));
 check('релей: вкладки исполнителя помечены relay и результат уходит в релей', bg.includes('cloudPbxOpenTabs(number, failedOrigins, true)') && bg.includes("source: 'tab' }, st.relay)"));
 check('настройки: группа CloudPBX, исполнитель по умолчанию ВЫКЛ', content.includes("key: 'cloudPbxRelayWorker', defOff: true") && content.includes("key: 'cloudPbxKeepTab', defOff: true"));
@@ -94,7 +94,7 @@ check('релей-скрипт: CORS для расширения', relay.include
 check('релей-скрипт: только localhost', relay.includes("('127.0.0.1', PORT)"));
 // v2.60.4: отслеживание браузеров-исполнителей, выбор браузера и релей-файл без скрипта
 check('shared: имя браузера по userAgent (Яндекс/Edge/Opera/Chrome)', shared.includes('function cloudPbxBrowserName') && shared.includes('YaBrowser') && shared.includes('Edg'));
-check('исполнитель представляется именем (heartbeat в контенте)', content.includes("cpxOp('pending', { worker: cloudPbxBrowserName() })"));
+check('исполнитель представляется именем (heartbeat в shared)', shared.includes("cpxOp('pending', { worker: cloudPbxBrowserName() })"));
 check('фон: проверка уходит выбранному браузеру (target)', bg.includes("cpxRelayOp('check', { number, target: CLOUDPBX_BROWSER_TARGET })"));
 check('фон: результат релея содержит имя браузера', bg.includes("worker: cloudPbxBrowserName()"));
 check('фон: обработчик списка браузеров для настроек', bg.includes("request.action === 'cloudPbxWorkers'") && bg.includes("cloudPbxRelayGet('/workers')"));
@@ -103,18 +103,22 @@ check('вердикт показывает, через какой браузер
 check('релей-скрипт: /workers и адресная выдача /pending?worker=', relay.includes("u.path == '/workers'") && relay.includes("v['target'] == w"));
 // v2.60.4: релей без скрипта — общий файл (File System Access), логика состояния чистая
 check('shared: чистая логика состояния релея (файл)', shared.includes('function cloudPbxRelayStateOp'));
-// v2.60.6: File System Access — оконный API, service worker им не умеет. Файл читает/пишет
-// контент-скрипт (cpxFileOp), фон пересылает операции; цикл исполнителя тоже в контенте
-check('контент: файловый движок (IndexedDB страницы + чтение/запись)', content.includes('function cpxPageDb') && content.includes('async function cpxWrite') && content.includes('createWritable'));
-check('контент: обработчик cpxFileOp для фона', content.includes("msg.action !== 'cpxFileOp'") && content.includes('async function cpxOp'));
-check('контент: цикл исполнителя опрашивает файл и шлёт cloudPbxWorkerRun', content.includes("FEATURE_FLAGS.cloudPbxRelayWorker || !cpxFileHandle") && content.includes("action: 'cloudPbxWorkerRun'"));
-check('фон: пересылает файловые операции в контент-скрипт', bg.includes('async function cpxRelayOp') && bg.includes("action: 'cpxFileOp'") && bg.includes('CPX_FILE_TAB_PATTERNS'));
+// v2.60.6–2.60.7: File System Access — оконный API, service worker им не умеет. Движок файла
+// в shared.js (общий для ТТМ и менеджера): второму браузеру вкладка ТТМ не нужна
+check('shared: файловый движок (IndexedDB страницы + чтение/запись)', shared.includes('function cpxPageDb') && shared.includes('async function cpxWrite') && shared.includes('createWritable'));
+check('shared: обработчик cpxFileOp для фона', shared.includes("msg.action !== 'cpxFileOp'") && shared.includes('async function cpxOp'));
+check('shared: цикл исполнителя опрашивает файл и шлёт cloudPbxWorkerRun', shared.includes('d.featureFlags.cloudPbxRelayWorker') && shared.includes("action: 'cloudPbxWorkerRun'"));
+check('shared: движок только в окне (не в service worker)', shared.includes("typeof window !== 'undefined' && typeof document !== 'undefined'"));
+check('фон: пересылает файловые операции в ТТМ и менеджер', bg.includes('async function cpxRelayOp') && bg.includes("action: 'cpxFileOp'") && bg.includes('managerp1.cloudpbx.rt.ru/*'));
 check('фон: обработчик cloudPbxWorkerRun (проверка от исполнителя)', bg.includes("request.action === 'cloudPbxWorkerRun'"));
-check('настройки: создать/открыть существующий + разрешение', content.includes('cf-cloudpbx-file-new') && content.includes('cf-cloudpbx-file-open') && content.includes('showOpenFilePicker') && content.includes('cf-cloudpbx-file-perm'));
-check('открытие существующего файла не просит перезаписать (showOpenFilePicker)', content.includes('showOpenFilePicker'));
+check('настройки ТТМ: создать/открыть существующий + разрешение', content.includes('cf-cloudpbx-file-new') && content.includes('cf-cloudpbx-file-open') && content.includes('showOpenFilePicker') && content.includes('cf-cloudpbx-file-perm'));
 check('создание файла не затирает данные (нет начальной записи)', content.includes('пустой новый файл заполнится сам при первой операции'));
-check('контент: пустой файл создаётся, битый JSON не затирается', content.includes('новый пустой файл — создаём структуру сами') && content.includes('файл в момент чужой записи — пропускаем такт'));
-check('контент: перед записью перечитывается свежее состояние файла', content.includes('const fresh = await cpxRead();') && content.includes('cloudPbxRelayStateOp(fresh, op'));
+check('shared: пустой файл создаётся, битый JSON не затирается', shared.includes('новый пустой файл — создаём структуру сами') && shared.includes('файл в момент чужой записи — пропускаем такт'));
+// v2.60.7: панель релея на странице менеджера + защита «Вход» от моргания
+check('менеджер: панель настройки релея (файл + исполнитель) без ТТМ', cpbx.includes('ttm-cpx-relay-panel') && cpbx.includes('ttm-cpx-worker') && cpbx.includes('showOpenFilePicker'));
+check('менеджер: «Вход» не чаще раза в 5 с (защита от моргания)', cpbx.includes("sessionStorage.getItem('ttmCpxEntryAt')") && cpbx.includes('Date.now() - last > 5000'));
+check('менеджер: «Вход» через requestSubmit без двойной отправки', cpbx.includes('form.requestSubmit(entry)') && !/entry\.click\(\);\s*const form = entry\.closest/.test(cpbx));
+check('shared: перед записью перечитывается свежее состояние файла', shared.includes('const fresh = await cpxRead();') && shared.includes('cloudPbxRelayStateOp(fresh, op'));
 {
   const now = 1000000;
   let s = { checks: {}, workers: {} };
@@ -147,7 +151,7 @@ check('cloudpbx: номер через native setter + input/change', cpbx.inclu
 check('cloudpbx: ответ фону cloudPbxTabResult', cpbx.includes("action: 'cloudPbxTabResult'"));
 check('cloudpbx: своя запись в карте pending по origin', cpbx.includes('(d[PENDING] || {})[location.origin]'));
 check('cloudpbx: обновляет только свою запись карты (параллельные вкладки)', cpbx.includes('[location.origin]: { ...p, stage:'));
-check('cloudpbx: без формы фильтра и без «Вход» инертен', /stage === 'fill'\) \{[\s\S]{0,420}return; \/\/ форма ещё не прогрузилась/.test(cpbx));
+check('cloudpbx: без формы фильтра и без «Вход» инертен', /stage === 'fill'\) \{[\s\S]{0,900}return; \/\/ форма ещё не прогрузилась/.test(cpbx));
 // v2.60.3: промежуточная страница «Вход» (input#btn) проходится автоматически
 check('shared: хелпер кнопки «Вход»', shared.includes('function cloudPbxEntryButton'));
 check('фон: страница «Вход» отправляется и читается следующая', bg.includes('const entry = cloudPbxEntryButton(doc)') && bg.includes("if (entry.name) ed.append(entry.name, entry.value || 'Вход')"));

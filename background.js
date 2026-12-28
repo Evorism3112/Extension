@@ -531,7 +531,9 @@ function cloudPbxRelayPost(path, body) {
 // File System Access — оконный API, service worker им не умеет. Поэтому чтение/запись
 // файла делает контент-скрипт (там же выбирается файл и даётся разрешение), а фон только
 // пересылает ему операции. Нет файла/вкладки — релей-скрипт по HTTP.
-const CPX_FILE_TAB_PATTERNS = ['https://rt.ru/*', 'https://www.ttm.rt.ru/*', 'https://rt.company.ru/*', 'http://localhost/*', 'http://127.0.0.1/*'];
+// файловый движок (shared.js) живёт и в ТТМ, и на странице менеджера — второму браузеру
+// вкладка ТТМ не нужна, достаточно открытого менеджера
+const CPX_FILE_TAB_PATTERNS = ['https://rt.ru/*', 'https://www.ttm.rt.ru/*', 'https://rt.company.ru/*', 'https://managerp1.cloudpbx.rt.ru/*', 'https://managerp2.cloudpbx.rt.ru/*', 'http://localhost/*', 'http://127.0.0.1/*'];
 
 async function cpxRelayOp(op, arg) {
   const tabs = await chrome.tabs.query({ url: CPX_FILE_TAB_PATTERNS });

@@ -68,12 +68,19 @@
     if (p.stage === 'fill') {
       const f = cloudPbxFindFilterForm(document);
       if (!f) {
-        // промежуточная страница «Вход» — жмём кнопку, после postback фильтр появится
+        // промежуточная страница «Вход» — жмём кнопку, после postback фильтр появится.
+        // Защита от моргания: не чаще раза в 5 с на вкладку (postback перезагружает страницу)
         const entry = cloudPbxEntryButton(document);
-        if (entry && !entryClicked) {
-          entryClicked = true;
-          banner('🔎 ТТМ: менеджер просит «Вход» — жму…');
-          entry.click();
+        if (entry) {
+          const last = Number(sessionStorage.getItem('ttmCpxEntryAt') || 0);
+          if (Date.now() - last > 5000) {
+            sessionStorage.setItem('ttmCpxEntryAt', String(Date.now()));
+            entryClicked = true;
+            banner('🔎 ТТМ: менеджер просит «Вход» — жму…');
+            const form = entry.closest('form');
+            if (form && form.requestSubmit) { try { form.requestSubmit(entry); } catch (e) { entry.click(); } }
+            else entry.click();
+          }
         }
         return; // форма ещё не прогрузилась — следующий тик
       }
@@ -102,6 +109,60 @@
       busy = false;
     }
   }
+
+  // Панель настройки релея прямо на странице менеджера: второму браузеру не нужна вкладка
+  // ТТМ — файл выбирается и тумблер исполнителя включается здесь (движок файла — в shared.js)
+  function relayPanel() {
+    if (document.getElementById('ttm-cpx-relay-panel')) return;
+    const box = document.createElement('div');
+    box.id = 'ttm-cpx-relay-panel';
+    box.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:99998;background:#1f2733;color:#e8eef5;padding:10px 12px;border-radius:10px;font:12px/1.5 sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.4);width:290px;';
+    box.innerHTML = `
+      <div style="font-weight:bold;margin-bottom:6px;">☁️ Релей ТТМ — проверка ВАТС</div>
+      <label style="display:flex;gap:6px;align-items:center;margin-bottom:6px;cursor:pointer;">
+        <input type="checkbox" id="ttm-cpx-worker"> Исполнитель релея (этот браузер)
+      </label>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+        <button type="button" id="ttm-cpx-open">📂 Открыть файл</button>
+        <button type="button" id="ttm-cpx-new">🆕 Создать</button>
+        <button type="button" id="ttm-cpx-perm" style="display:none;">Разрешить</button>
+        <button type="button" id="ttm-cpx-clear" style="display:none;" title="Вернуться к скрипту">✕</button>
+      </div>
+      <div id="ttm-cpx-state" style="opacity:.85;">файл: не выбран</div>`;
+    document.body.appendChild(box);
+    const bs = 'background:#2a3542;color:#e8eef5;border:none;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px;';
+    box.querySelectorAll('button').forEach(b => { b.style.cssText = bs; });
+    const workerCb = box.querySelector('#ttm-cpx-worker');
+    const stateEl = box.querySelector('#ttm-cpx-state');
+    const permBtn = box.querySelector('#ttm-cpx-perm');
+    const clearBtn = box.querySelector('#ttm-cpx-clear');
+    chrome.storage.local.get({ featureFlags: {} }, d => { workerCb.checked = !!(d.featureFlags && d.featureFlags.cloudPbxRelayWorker); });
+    workerCb.addEventListener('change', () => {
+      chrome.storage.local.get({ featureFlags: {} }, d => {
+        chrome.storage.local.set({ featureFlags: { ...(d.featureFlags || {}), cloudPbxRelayWorker: workerCb.checked } });
+      });
+    });
+    const refresh = async () => {
+      if (!cpxFileHandle) await cpxLoadHandle();
+      if (!cpxFileHandle) { stateEl.textContent = 'файл: не выбран (режим скрипта)'; permBtn.style.display = 'none'; clearBtn.style.display = 'none'; return; }
+      clearBtn.style.display = '';
+      const perm = cpxFileHandle.queryPermission ? await cpxFileHandle.queryPermission({ mode: 'readwrite' }) : 'granted';
+      if (perm === 'granted') { stateEl.textContent = 'файл: ' + cpxFileHandle.name + ' · доступ есть'; permBtn.style.display = 'none'; }
+      else { stateEl.textContent = 'файл: ' + cpxFileHandle.name + ' · нужно разрешение'; permBtn.style.display = ''; }
+    };
+    box.querySelector('#ttm-cpx-open').addEventListener('click', async () => {
+      if (!window.showOpenFilePicker) { stateEl.textContent = 'браузер не поддерживает выбор файла'; return; }
+      try { const hs = await window.showOpenFilePicker({ multiple: false, types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] }); if (hs && hs[0]) { await cpxStoreHandle(hs[0]); refresh(); } } catch (e) {}
+    });
+    box.querySelector('#ttm-cpx-new').addEventListener('click', async () => {
+      if (!window.showSaveFilePicker) { stateEl.textContent = 'браузер не поддерживает выбор файла'; return; }
+      try { const h = await window.showSaveFilePicker({ suggestedName: 'cloudpbx-relay.json', types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] }); await cpxStoreHandle(h); refresh(); } catch (e) {}
+    });
+    permBtn.addEventListener('click', async () => { if (cpxFileHandle && cpxFileHandle.requestPermission) { await cpxFileHandle.requestPermission({ mode: 'readwrite' }); refresh(); } });
+    clearBtn.addEventListener('click', async () => { await cpxClearHandle(); refresh(); });
+    refresh();
+  }
+  relayPanel();
 
   setInterval(tick, 2000);
   tick();

@@ -1091,6 +1091,102 @@ function cloudPbxBrowserName() {
   return 'Браузер';
 }
 
+// ============ Релей-файл: оконный File System Access (общий для ТТМ и менеджера) ============
+// Service worker не умеет File System Access — файл читает/пишет окно страницы. Движок живёт
+// в shared.js, поэтому работает и в панели ТТМ (content.js), и на странице менеджера
+// (cloudpbx.js): второму браузеру вкладка ТТМ не нужна, достаточно страницы менеджера.
+// Handle хранится в IndexedDB страницы; фон пересылает операции сообщением cpxFileOp.
+let cpxFileHandle = null;
+function cpxPageDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('ttm-cloudpbx-relay-page', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+async function cpxLoadHandle() {
+  try {
+    const db = await cpxPageDb();
+    cpxFileHandle = await new Promise((res, rej) => {
+      const t = db.transaction('kv').objectStore('kv').get('relayFile');
+      t.onsuccess = () => res(t.result || null);
+      t.onerror = () => rej(t.error);
+    });
+  } catch (e) { cpxFileHandle = null; }
+  return cpxFileHandle;
+}
+async function cpxStoreHandle(h) {
+  cpxFileHandle = h;
+  const db = await cpxPageDb();
+  return new Promise((res, rej) => {
+    const t = db.transaction('kv', 'readwrite').objectStore('kv').put(h, 'relayFile');
+    t.onsuccess = () => res(true);
+    t.onerror = () => rej(t.error);
+  });
+}
+async function cpxClearHandle() {
+  cpxFileHandle = null;
+  const db = await cpxPageDb();
+  return new Promise((res, rej) => {
+    const t = db.transaction('kv', 'readwrite').objectStore('kv').delete('relayFile');
+    t.onsuccess = () => res(true);
+    t.onerror = () => rej(t.error);
+  });
+}
+async function cpxRead() {
+  const h = cpxFileHandle;
+  if (!h) return null;
+  const perm = h.queryPermission ? await h.queryPermission({ mode: 'readwrite' }) : 'granted';
+  if (perm !== 'granted') return { noperm: true };
+  let text;
+  try { text = await (await h.getFile()).text(); } catch (e) { return null; }
+  if (!text.trim()) return { checks: {}, workers: {} }; // новый пустой файл — создаём структуру сами
+  try { const j = JSON.parse(text); return j && typeof j === 'object' ? j : null; } catch (e) { return null; }
+}
+async function cpxWrite(s) {
+  const h = cpxFileHandle;
+  if (!h) return false;
+  try { const w = await h.createWritable(); await w.write(JSON.stringify(s)); await w.close(); return true; } catch (e) { return false; }
+}
+async function cpxOp(op, arg) {
+  if (!cpxFileHandle) return { nofile: true };
+  const s = await cpxRead();
+  if (s === null) return null; // файл в момент чужой записи — пропускаем такт
+  if (s.noperm) return { noperm: true };
+  let r = cloudPbxRelayStateOp(s, op, arg || {}, Date.now());
+  if (r.dirty) {
+    const fresh = await cpxRead(); // оба браузера пишут файл — применяем к свежему состоянию
+    if (fresh && !fresh.noperm) { r = cloudPbxRelayStateOp(fresh, op, arg || {}, Date.now()); await cpxWrite(fresh); }
+    else await cpxWrite(s);
+  }
+  return r.out;
+}
+function cpxFileEngineStart() {
+  if (window.__cpxFileEngine) return;
+  window.__cpxFileEngine = true;
+  chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+    if (!msg || msg.action !== 'cpxFileOp') return;
+    cpxOp(msg.op, msg.arg).then(out => sendResponse(out || { nofile: true }));
+    return true;
+  });
+  // цикл исполнителя: опрашиваем файл (heartbeat), найденные проверки отдаём фону выполнять
+  setInterval(async () => {
+    if (!cpxFileHandle) return;
+    const d = await chrome.storage.local.get({ featureFlags: {} });
+    if (!(d.featureFlags && d.featureFlags.cloudPbxRelayWorker)) return;
+    const r = await cpxOp('pending', { worker: cloudPbxBrowserName() });
+    if (!r || !Array.isArray(r.checks)) return;
+    for (const c of r.checks) {
+      const number = cloudPbxNormalizeNumber(c.number);
+      if (number) chrome.runtime.sendMessage({ action: 'cloudPbxWorkerRun', number }).catch(() => {});
+    }
+  }, 5000);
+  cpxLoadHandle();
+}
+// только в окне страницы (в service worker через importScripts window нет — движок не нужен)
+if (typeof window !== 'undefined' && typeof document !== 'undefined') cpxFileEngineStart();
+
 function cloudPbxVerdictHtml(r) {
   if (!r) return '';
   if (r.pending) return '🔎 CloudPBX: проверяю номер ' + ttmEsc(r.number) + '…';
@@ -1924,6 +2020,10 @@ function callsNyApply(root, header, opts) {
 }
 
 const TTM_CHANGELOG = [
+  { v: '2.60.7', date: '28.12.2026', items: [
+    'Второму браузеру больше не нужна вкладка ТТМ (ТТМ не работает в двух вкладках): файловый релей и панель настройки живут прямо на странице менеджера CloudPBX. Открой менеджер во втором браузере — внизу справа панель «☁️ Релей ТТМ»: там «📂 Открыть файл», тумблер «Исполнитель релея» и статус. Достаточно только ссылок менеджера',
+    'Страница «Вход» больше не моргает: кнопка нажимается не чаще раза в 5 секунд и через отправку формы (requestSubmit), без двойной отправки'
+  ] },
   { v: '2.60.6', date: '28.12.2026', items: [
     'Починка файлового релея: файл теперь читает и пишет сам браузер в окне страницы (service worker не умеет File System Access — из-за этого файл оставался пустым). Второй браузер открывает существующий файл кнопкой «📂 Открыть» — без запроса на перезапись; первый создаёт «🆕 Создать». Важно: во втором браузере должна быть открыта вкладка ТТМ (или стенд) — там работает обмен с файлом'
   ] },
