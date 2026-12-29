@@ -45,6 +45,12 @@ function ttmMsgTrimReply(text) {
   return head || t.trim();
 }
 
+// FILETIME .msg (100-нс интервалы от 1601-01-01) → миллисекунды epoch; мусор → null
+function ttmMsgFiletimeToMs(ft) {
+  const ms = Number((ft - 116444736000000000n) / 10000n);
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
 // .msg — составной файл OLE2 (CFBF): заголовок, FAT, каталог, потоки свойств.
 // Тело письма: PR_BODY (1000) текст или PR_BODY_HTML (1013); маленькие потоки (<4096)
 // лежат в mini-стриме корневого элемента и адресуются через mini FAT
@@ -157,6 +163,14 @@ function ttmMsgParseBuffer(buf) {
     return '';
   };
 
+  // время отправки/доставки: PR_CLIENT_SUBMIT_TIME (0039) / PR_MESSAGE_DELIVERY_TIME (0E06), FILETIME
+  const propDate = (tag) => {
+    const e = prop(tag, '0040');
+    if (!e || e.size < 8) return null;
+    const b = readStream(e);
+    if (b.length < 8) return null;
+    return ttmMsgFiletimeToMs(new DataView(b.buffer, b.byteOffset, b.byteLength).getBigUint64(0, true));
+  };
   let body = propText('1000'); // PR_BODY — простой текст
   if (!body.trim()) {
     let html = propText('1013'); // PR_BODY_HTML
@@ -170,6 +184,7 @@ function ttmMsgParseBuffer(buf) {
   return {
     subject: propText('0037'),
     from: propText('0042') || propText('0C1A'),
+    date: propDate('0039') || propDate('0E06'),
     body: body.replace(/\0+$/, '')
   };
 }
@@ -207,6 +222,9 @@ function ttmMsgParseEml(raw) {
   const [headers, bodyRaw] = splitHeaders(norm);
   const subject = ((headers.match(/^Subject:\s*([^\n]+)/im) || [])[1] || '').trim();
   const from = ((headers.match(/^From:\s*([^\n]+)/im) || [])[1] || '').trim();
+  const dateHdr = ((headers.match(/^Date:\s*([^\n]+)/im) || [])[1] || '').trim();
+  const dateMs = dateHdr ? Date.parse(dateHdr) : NaN;
+  const date = Number.isFinite(dateMs) ? dateMs : null;
   const ct = (headers.match(/^Content-Type:\s*([^\n;]+)/im) || [])[1] || '';
   let body = '';
   if (/multipart\//i.test(ct)) {
@@ -225,7 +243,7 @@ function ttmMsgParseEml(raw) {
     body = decodePart(headers, bodyRaw);
   }
   if (!body.trim()) return null;
-  return { subject, from, body };
+  return { subject, from, date, body };
 }
 
 // Компактный текст для комментария: в письмах Outlook много пустых и пробельных строк
@@ -255,7 +273,7 @@ async function ttmMsgParseFile(file) {
       parsed = ttmMsgParseEml(new TextDecoder('utf-8').decode(buf));
     }
     if (!parsed || !parsed.body || !parsed.body.trim()) return null;
-    return { subject: parsed.subject || '', from: parsed.from || '', body: ttmMsgTidyText(ttmMsgTrimReply(parsed.body)) };
+    return { subject: parsed.subject || '', from: parsed.from || '', date: parsed.date || null, body: ttmMsgTidyText(ttmMsgTrimReply(parsed.body)) };
   } catch (e) {
     console.warn('[TTM] разбор письма:', e);
     return null;

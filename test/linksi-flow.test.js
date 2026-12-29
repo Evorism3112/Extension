@@ -42,6 +42,8 @@ check('запас: диалог открывает кнопка поиска у 
 check('аварию НЕ выбираем автоматически (нет авто-галочки/клике по строке)', !hBody.includes('mat-checkbox-checked') && !hBody.includes('b.end > a.end'));
 check('просим проставить аварию вручную и «Сохранить» — продолжаем', hBody.includes('Проставь аварию сам'));
 check('номер берётся из «Зависим от СИ» после «Сохранить»', hBody.includes('-linked-tt-number-input'));
+// v2.60.15: номер уже в «Зависим от СИ» на момент запуска — лупу/диалог не открываем, сразу ok
+check('номер уже есть — лупу не открываем, сразу поиск в СЕР/CEP', hBody.includes('alreadyVal') && hBody.indexOf('alreadyVal') < hBody.indexOf('ttmMacroWaitFor(findDlg') && hBody.includes("return { status: 'ok', acc: alreadyVal }"));
 check('закрытие без сохранения / таймаут прерывают привязку', hBody.includes('закрыт без сохранения') && hBody.includes("'cancelled'"));
 check('макрос ждёт хелпер и прерывается при отмене', body.includes('await ttmMacroLinkSiViaDialog(cardQa)') && body.includes("link.status === 'cancelled'"));
 

@@ -32,13 +32,26 @@
     return null;
   };
 
-  const waitResults = (ms) => new Promise(resolve => {
+  // gate — доказательство, что выдача отфильтрована, а не полная таблица до «Найти»
+  const waitResults = (ms, gate) => new Promise(resolve => {
     const started = Date.now();
     const t = setInterval(() => {
       const res = readNow();
-      if (res || Date.now() - started > ms) { clearInterval(t); resolve(res); }
+      if (res && (!gate || gate())) { clearInterval(t); resolve(res); }
+      else if (Date.now() - started > ms) { clearInterval(t); resolve(null); }
     }, 300);
   });
+
+  // Фильтр применился: выдача изменилась относительно снимка до «Найти», либо страница
+  // перезагрузилась postback'ом и несёт следы фильтра (номер в URL или эхо в поле фильтра)
+  const filteredGate = (p, baseline) => () => {
+    if (cloudPbxResultsSignature(document) !== baseline) return true;
+    const fresh = performance.timeOrigin !== (p.nav || 0);
+    if (!fresh) return false;
+    if ((location.search || '').includes(p.number)) return true;
+    const f = cloudPbxFindFilterForm(document);
+    return !!f && (f.input.value || '').trim() === p.number;
+  };
 
   // pending — карта origin → запись: на обоих менеджерах поиск идёт параллельно,
   // каждая вкладка читает и обновляет только свою запись
@@ -92,21 +105,24 @@
       }
       busy = true;
       banner('🔎 ТТМ: проверяю номер ' + p.number + ' — вписываю в фильтр…');
+      // снимок выдачи ДО «Найти»: на странице менеджера уже висит полная таблица
+      // доменов — её нельзя принимать за результат поиска (любой номер стал бы «ВАТС»)
+      const baseline = cloudPbxResultsSignature(document);
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
       setter.call(f.input, p.number);
       f.input.dispatchEvent(new Event('input', { bubbles: true }));
       f.input.dispatchEvent(new Event('change', { bubbles: true }));
-      await chrome.storage.local.set({ [PENDING]: { ...(d[PENDING] || {}), [location.origin]: { ...p, stage: 'read', at: Date.now() } } });
+      await chrome.storage.local.set({ [PENDING]: { ...(d[PENDING] || {}), [location.origin]: { ...p, stage: 'read', at: Date.now(), baseline, nav: performance.timeOrigin } } });
       if (f.submit) f.submit.click();
-      // AJAX-вариант (страница не перезагрузилась) — ждём выдачу сами; при полном postback
-      // страница умрёт и новый запуск подхватит стадию read
-      const res = await waitResults(15000);
+      // AJAX-вариант (страница не перезагрузилась) — ждём ИЗМЕНЕННУЮ выдачу; при полном
+      // postback страница умрёт и новый запуск подхватит стадию read
+      const res = await waitResults(15000, filteredGate(p, baseline));
       if (res) finish(p, res);
       busy = false;
     } else if (p.stage === 'read') {
       busy = true;
       banner('🔎 ТТМ: читаю выдачу по номеру ' + p.number + '…');
-      const res = await waitResults(15000);
+      const res = await waitResults(15000, filteredGate(p, p.baseline || ''));
       if (res) finish(p, res);
       else {
         report({ number: p.number, manager: location.hostname, error: 'выдача не появилась за 15 с — проверь вручную' });

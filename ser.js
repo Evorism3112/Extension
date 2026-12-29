@@ -304,10 +304,16 @@
   }
 
   async function cepTryQuery(input, query) {
-    // «Ничего не найдено» могло остаться от прошлого варианта — не считаем его отказом,
-    // пока оно не исчезло (новый поиск ещё не отрисовался)
-    let sawEmpty = /Ничего не найдено|Нет результатов/i.test(document.body.innerText || '');
-    setReactValue(input, query);
+    const q = String(query).trim(); // пробелы по сторонам номера не должны попадать в поиск
+    // «Ничего не найдено» / «ТТ с номером … не привязано ни одному инциденту» могло
+    // остаться от прошлого варианта — не считаем его отказом, пока оно не исчезло или
+    // не сменилось надписью с другим номером (новый поиск ещё не отрисовался)
+    const emptyRe = /Ничего не найдено|Нет результатов|не привязано ни одному инциденту/i;
+    const notLinkedRe = /ТТ с номером\s+\S+\s+не привязано ни одному инциденту/i;
+    const startText = document.body.innerText || '';
+    let sawEmpty = emptyRe.test(startText);
+    const prevNotLinked = (startText.match(notLinkedRe) || [''])[0];
+    setReactValue(input, q);
     input.focus();
     cepEnter(input);
     const goBtn = findCepSearchButton();
@@ -316,7 +322,11 @@
     while (Date.now() < deadline) {
       await new Promise(r => setTimeout(r, 300));
       const text = document.body.innerText || '';
-      const empty = /Ничего не найдено|Нет результатов/i.test(text);
+      // CEP написал «ТТ с номером X не привязано ни одному инциденту :(» — задержку
+      // не дожидаем: вариант отказал, сразу следующий
+      const notLinked = (text.match(notLinkedRe) || [''])[0];
+      if (notLinked && notLinked !== prevNotLinked) return false;
+      const empty = emptyRe.test(text);
       if (empty && !sawEmpty) return false;
       if (!empty) sawEmpty = false;
       // успех — только реальные пункты выдачи. «Загружаю информацию по событию» —

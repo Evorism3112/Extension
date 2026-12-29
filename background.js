@@ -557,7 +557,7 @@ function cloudPbxFinish(number, res, relay) {
     cloudPbxPublish(entry);
     chrome.storage.local.get({ cloudPbxCache: {} }, d => {
       const c = d.cloudPbxCache || {};
-      c[number] = { found: entry.found, domain: entry.domain, manager: entry.manager, at: entry.at };
+      c[number] = { found: entry.found, domain: entry.domain, manager: entry.manager, at: entry.at, v: 2 };
       const keys = Object.keys(c);
       if (keys.length > 300) keys.sort((a, b) => c[a].at - c[b].at).slice(0, keys.length - 300).forEach(k => delete c[k]);
       chrome.storage.local.set({ cloudPbxCache: c });
@@ -618,7 +618,16 @@ async function cloudPbxFetchSearch(origin, number) {
     if (new URL(r2.url).origin !== origin) return { ok: false, err: 'редирект на логин' };
     const doc2 = new DOMParser().parseFromString(await r2.text(), 'text/html');
     const res = cloudPbxReadResults(doc2);
-    if (res.tableFound) return { ok: true, found: res.found, domain: res.domain };
+    if (res.tableFound) {
+      // полная таблица доменов, не тронутая фильтром, — не результат поиска:
+      // выдача изменилась относительно страницы до «Найти», или есть следы фильтра
+      const f2 = cloudPbxFindFilterForm(doc2);
+      const filtered = cloudPbxResultsSignature(doc2) !== cloudPbxResultsSignature(doc)
+        || (target.search || '').includes(number)
+        || (!!f2 && (f2.input.value || '').trim() === number);
+      if (filtered) return { ok: true, found: res.found, domain: res.domain };
+      return { ok: false, err: 'фильтр не применился — полная таблица' };
+    }
     if (/не\s+найдено|нет\s+данных|ничего\s+не\s+найдено/i.test((doc2.body && doc2.body.textContent) || '')) return { ok: true, found: false, domain: '' };
     return { ok: false, err: 'выдача не распознана' };
   } catch (e) {

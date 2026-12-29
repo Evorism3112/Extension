@@ -14,6 +14,9 @@
   if (!HOSTS.includes(location.hostname)) return;
 
   let toolbarButtonsEnabled = true;
+  // по умолчанию MRTG/Grafana сами НЕ вызываются: синяя часть — кнопка «нет связи»,
+  // клик подгружает терминацию; тумблер «Автозагрузка MRTG/Grafana» возвращает автозагрузку
+  let mrtgAutoLoad = false;
 
   const InterfaceStore = {
     data: null,
@@ -342,8 +345,9 @@
     chrome.runtime.sendMessage({ action: 'openTicketTab', url }).catch(() => window.open(url, '_blank'));
   }
 
-  // Синяя часть: все роутеры и порты выдачи MRTG. Не зависит от зелёной
-  async function loadBlue(container) {
+  // Синяя часть: все роутеры и порты выдачи MRTG. Не зависит от зелёной.
+  // force — клик по кнопке «нет связи»: грузим даже при выключенной автозагрузке
+  async function loadBlue(container, force) {
     const box = container.querySelector('#plugin-parts-container');
     const url = getMrtgLink();
     container.dataset.mrtgUrl = url || '';
@@ -351,6 +355,15 @@
     let q = '';
     try { q = new URL(url).searchParams.get('q') || ''; } catch (e) { q = ''; }
     container.dataset.q = q;
+
+    if (!mrtgAutoLoad && !force) {
+      // MRTG/Grafana не вызываем сами — кнопка «нет связи», клик подгружает терминацию
+      box.appendChild(createStatusBlock('нет связи', 'МРТГ/Граф — нет связи. Клик — подгрузить терминацию (MRTG/Grafana)', (b) => {
+        b.remove();
+        loadBlue(container, true);
+      }));
+      return;
+    }
 
     const spinner = createLoadingAnimation('#2196F3');
     spinner.dataset.blue = '1';
@@ -370,7 +383,7 @@
     } else if (r.error) {
       box.appendChild(createStatusBlock('нет связи', `MRTG: ${r.error}. Клик — повторить`, (b) => {
         b.remove();
-        loadBlue(container);
+        loadBlue(container, true);
       }));
     } else {
       box.appendChild(createStatusBlock('MRTG: пусто', 'MRTG ответил, но строк с роутерами нет. Клик — открыть MRTG', () => openMrtg(url)));
@@ -523,7 +536,14 @@
   chrome.storage.onChanged.addListener((changes, areaName) => {
     if (areaName !== 'local') return;
     if (changes.featureFlags) {
-      toolbarButtonsEnabled = (changes.featureFlags.newValue || {}).toolbarButtons !== false;
+      const ff = changes.featureFlags.newValue || {};
+      toolbarButtonsEnabled = ff.toolbarButtons !== false;
+      const auto = ff.mrtgAutoLoad === true;
+      if (auto !== mrtgAutoLoad) {
+        mrtgAutoLoad = auto;
+        const ex = document.getElementById('plugin-interface-container');
+        if (ex) ex.remove(); // пересоздать блоки: кнопка «нет связи» ↔ автозагрузка
+      }
       ensure();
     }
     if (changes.termByQuery) {
@@ -539,9 +559,10 @@
   addStyles();
   chrome.storage.local.get({ featureFlags: {} }, (d) => {
     toolbarButtonsEnabled = (d.featureFlags || {}).toolbarButtons !== false;
+    mrtgAutoLoad = (d.featureFlags || {}).mrtgAutoLoad === true;
     ensure();
   });
   window.ensureMrtgHelperBlocks = ensure;
-  // тестовый хук: node test/mrtg-blue-overflow.test.js
-  window.__ttmMrtgHelperTest = { renderBlue, max: BLUE_INLINE_MAX };
+  // тестовые хуки: node test/mrtg-blue-overflow.test.js, test/mrtg-manual-load.test.js
+  window.__ttmMrtgHelperTest = { renderBlue, max: BLUE_INLINE_MAX, loadBlue };
 })();

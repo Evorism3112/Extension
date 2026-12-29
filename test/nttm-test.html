@@ -655,11 +655,12 @@ function renderTicket(id) {
         ${cards}
         <div class="task-card" data-qa-id="ticket-${esc(id)}-tasks-0-0" id="stand-open-task-form">
           <div class="incident-card" data-qa-id="ticket-${esc(id)}-tasks-0-0-card">
-            <div class="task-top"><span class="task__task-number">${esc(id)}-01-01</span><span class="task__type-name">Диагностика (принято)</span></div>
+            <div class="task-top"><span class="task__task-number">${esc(id)}-01-01</span><span class="task__type-name" data-qa-id="ticket-${esc(id)}-tasks-0-0-header-type-name">Диагностика (принято)</span></div>
             <div class="task-meta"><span>В работе</span></div>
             <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px">
               <label style="font-size:12px;color:#6a7280">Результат<span id="stand-result-slot" style="display:block;margin-top:3px"></span></label>
               <div id="stand-acc-slot" style="display:none"><label style="font-size:12px;color:#6a7280">Номер аварии (ГП/СИ)<span id="stand-acc-slot-inner" style="display:block;margin-top:3px"></span></label></div>
+              <div id="stand-wait-slot" style="display:none"><label style="font-size:12px;color:#6a7280">Время приостановки</label><div style="display:flex;gap:8px;align-items:center;margin-top:3px"><label style="font-size:12px;color:#6a7280;display:flex;gap:4px;align-items:center"><span data-qa-id="ticket-${esc(id)}-tasks-0-0-suspend-time-hours-radio-btn"><input type="radio" name="stand-wait-mode" checked> в часах</span></label><input type="text" data-qa-id="ticket-${esc(id)}-tasks-0-0-waiting-time-input" placeholder="01:00" style="width:70px;background:#1b1e23;border:1px solid #3a404b;border-radius:6px;color:#e6e8eb;padding:6px;font-size:13px;"></div></div>
               <textarea id="stand-comment" placeholder="Комментарий" style="min-height:50px;background:#1b1e23;border:1px solid #3a404b;border-radius:6px;color:#e6e8eb;padding:6px;font-size:13px;"></textarea>
               <div style="display:flex;gap:8px">
                 <button type="button" data-qa-id="ticket-${esc(id)}-tasks-0-0-complete-btn">ВЫПОЛНИТЬ</button>
@@ -718,8 +719,14 @@ function renderTicket(id) {
   if (openSlot) {
     const resSel = createMatSelect({
       qa: `ticket-${id}-tasks-0-0-result-group-rule-id-select-search`, placeholder: 'Результат',
-      options: ['Связать с СИ', 'Требуется ожидание', 'Требуется проверка ОП', 'Клиент не отвечает'],
-      onSelect: v => { const s = document.getElementById('stand-acc-slot'); if (s) s.style.display = v === 'Связать с СИ' ? '' : 'none'; }
+      options: ['Связать с СИ', 'Требуется ожидание', 'Требуется проверка ОП', 'Клиент не отвечает',
+        'Ожидание проверки/мониторинг со стороны клиента', 'Ожидание информации/диагностики от клиента',
+        'Административный/коммерческий вопрос. Передача менеджеру КБ'],
+      onSelect: v => {
+        const s = document.getElementById('stand-acc-slot'); if (s) s.style.display = v === 'Связать с СИ' ? '' : 'none';
+        // как в боевом ТТМ: «Время приостановки» появляется после выбора результата ожидания
+        const w = document.getElementById('stand-wait-slot'); if (w) w.style.display = /ожидани|клиент не отвечает|мониторинг со стороны|диагностики от клиента|менеджеру КБ/i.test(v) ? '' : 'none';
+      }
     });
     // как в боевом ТТМ: data-qa-id на обёртке app-rt-mat-select-search, mat-select внутри —
     // иначе селектор макроса «Привязать ГП/СИ» ([data-qa-id...] mat-select) не находит поле

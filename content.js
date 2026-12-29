@@ -39,6 +39,7 @@ const DEFAULT_FEATURE_FLAGS = {
   soundAlerts: true,          // Звуковые сигналы оповещений
   browserNotifications: true, // Системные всплывающие уведомления браузера
   toolbarButtons: true,       // Встроенные кнопки расширения в тулбаре ТТМ
+  mrtgAutoLoad: false,        // Автозагрузка MRTG/Grafana: выкл — кнопка «нет связи», клик подгружает терминацию
   edgeLauncher: true,         // Выезжающий язычок 📞/🔔/⚙ у правого края экрана (не зависит от шапки ТТМ)
   cepAutoSearch: true,        // После привязки аварии открывать CEP и искать аварию по номеру/подписи
   clientRequestAutoResult: true, // При открытии «Запроса клиента» сразу выбирать «Результат» = «Завершить задание» (по клику, без опроса)
@@ -105,6 +106,7 @@ const FEATURE_ITEMS_META = [
       { key: 'browserNotifications', title: 'Всплывающие уведомления', desc: 'Системные пуш-уведомления браузера поверх окон' },
       { key: 'closeOnOutsideClick', title: 'Закрывать панели кликом мимо', desc: 'Сворачивать открытые панели уведомлений и звонков при клике по странице ТТМ' },
       { key: 'toolbarButtons', title: 'Кнопки 🔔/📞/⭐ в тулбаре ТТМ', desc: 'Показывать колокольчик, звонок, звёздочку и mute в шапке ТТМ (кнопка ⚙️ остаётся)' },
+      { key: 'mrtgAutoLoad', defOff: true, title: 'Автозагрузка MRTG/Grafana', desc: 'Выключено: синие блоки терминации не вызывают MRTG/Grafana сами — кнопка «нет связи», клик подгружает терминацию. Включи — терминация грузится сама при открытии карточки (при стене авторизации — фоновые вкладки MRTG/Grafana)' },
       { key: 'edgeLauncher', title: 'Выезжающий язычок у края экрана', desc: '📞/🔔/⚙ у края экрана: наведи — выедет, клик по кнопке — откроется панель (повторный клик — закроет); наведение панели не открывает. Язычок перетаскивается вверх/вниз и к другому краю (двойной клик — сброс). Работает, даже если после обновления сайта кнопок в шапке нет' }
     ]
   },
@@ -7508,7 +7510,8 @@ const TTM_MACRO_GROUPS = [
           resultOption: 'Клиент не отвечает на звонки/электронные письма', resultSearchText: 'Клиент не отвечает',
           waitTime: '01:00', askNoAnswerCount: true
         });
-      } }
+      } },
+      { name: '🤝 Согласовать ожидание (проверка/инфо клиента, КБ)', run: () => ttmMacroAgreeWaiting() }
     ]
   },
   {
@@ -8105,6 +8108,13 @@ function ttmCollectSerCommentData() {
 // status: 'ok' — привязано (acc — номер), 'cancelled' — отмена/не дождались,
 // 'nodialog' — диалог не открылся (другая разметка сайта — запасной поиск в карточке)
 async function ttmMacroLinkSiViaDialog(cardQa) {
+  const linkedInput = () => document.querySelector(`[data-qa-id^="${cardQa}-"][data-qa-id$="-linked-tt-number-input"]`)
+    || document.querySelector('[data-qa-id$="-linked-tt-number-input"]');
+  // номер уже стоит в «Зависим от СИ» (привязали раньше) — лупу/диалог не открываем,
+  // сразу берём номер и идём искать аварию в СЕР/CEP
+  const already = linkedInput();
+  const alreadyVal = already ? (already.value || '').trim() : '';
+  if (alreadyVal && /\d/.test(alreadyVal)) return { status: 'ok', acc: alreadyVal };
   const findDlg = () => {
     // два вида диалога: «Связать с СИ» (строки с чекбоксом) и «Групповые события»
     // (ttm-ticket-global-problem-list — выбор кликом по ссылке-номеру, сверено по снимку)
@@ -8124,8 +8134,6 @@ async function ttmMacroLinkSiViaDialog(cardQa) {
   // сам, дождавшись номер в «Зависим от СИ» (цикл ниже)
   ttmMacroToast('🔗 Проставь аварию сам (галочка/номер), заполни «Настройку постобработки» и нажми «Сохранить» — продолжу сам', false, 12000);
 
-  const linkedInput = () => document.querySelector(`[data-qa-id^="${cardQa}-"][data-qa-id$="-linked-tt-number-input"]`)
-    || document.querySelector('[data-qa-id$="-linked-tt-number-input"]');
   const deadline = Date.now() + 5 * 60 * 1000;
   let goneAt = 0;
   while (Date.now() < deadline) {
@@ -8408,11 +8416,27 @@ async function ttmMacroInsertComment({ title, suffix, taskType, resultOption, re
     await ttmWaitUiSettled(card, { quietMs: 250, timeout: 6000 });
   }
 
-  // Обязательное «Время приостановки» (ЧЧ:ММ) с переключателем «в часах»/«окончание» — без него
-  // форма невалидна и ВЫПОЛНИТЬ молча ничего не делает. Ждём поле (после «Результата» оно может
-  // появиться не сразу), выбираем «в часах», вписываем время и проверяем, что оно встало
+  const timeSet = await ttmMacroSetWaitingTime(card, waitTime, !!resultOption);
+  if (!timeSet) return;
+
+  if (!card) {
+    ttmMacroToast(`✅ Вписано: «${text}» — карточку задания не нашёл, нажми «ВЫПОЛНИТЬ» вручную`, true, 8000);
+    return;
+  }
+  // раньше «ВЫПОЛНИТЬ» жалась сразу после вписывания — форма ещё не успевала проверить поля
+  await ttmMacroSubmitCardSafely(card, {
+    text,
+    successText: `✅ Выполнено: «${text}»${resultOption ? ` (приостановка ${waitTime === '01:00' ? 'на 1 час' : waitTime})` : ''}`
+  });
+}
+
+// Обязательное «Время приостановки» (ЧЧ:ММ) с переключателем «в часах»/«окончание» — без него
+// форма невалидна и ВЫПОЛНИТЬ молча ничего не делает. Ждём поле (после «Результата» оно может
+// появиться не сразу), выбираем «в часах», вписываем время и проверяем, что оно встало.
+// hasResult: «Результат» уже выбран — тогда поле обязательно; без результата поля может не быть
+async function ttmMacroSetWaitingTime(card, waitTime, hasResult) {
   let waitingInput = card && card.querySelector('[data-qa-id$="-waiting-time-input"]');
-  if (card && resultOption && !waitingInput) {
+  if (card && hasResult && !waitingInput) {
     waitingInput = await ttmMacroWaitFor(() => card.querySelector('[data-qa-id$="-waiting-time-input"]'), 5000);
   }
   if (waitingInput) {
@@ -8433,22 +8457,83 @@ async function ttmMacroInsertComment({ title, suffix, taskType, resultOption, re
       return cur.value.replace(/\D/g, '') === digits ? true : null;
     }, 2000);
     if (!timeOk) {
-      ttmMacroToast(`⚠️ Текст${resultOption ? ' и «Результат»' : ''} готовы, но «Время приостановки» ${waitTime} не встало — впиши вручную и нажми «ВЫПОЛНИТЬ»`, true, 10000);
-      return;
+      ttmMacroToast(`⚠️ «Время приостановки» ${waitTime} не встало — впиши вручную и нажми «ВЫПОЛНИТЬ»`, true, 10000);
+      return false;
     }
-  } else if (resultOption) {
-    ttmMacroToast(`⚠️ Текст и «Результат» готовы, но поле «Время приостановки» не появилось — проверь карточку и нажми «ВЫПОЛНИТЬ»`, true, 10000);
-    return;
+    return true;
+  }
+  if (hasResult) {
+    ttmMacroToast('⚠️ «Результат» готов, но поле «Время приостановки» не появилось — проверь карточку и нажми «ВЫПОЛНИТЬ»', true, 10000);
+    return false;
+  }
+  return true;
+}
+
+// F2 → «🤝 Согласовать ожидание»: три результата одним пунктом (проверка/мониторинг со стороны
+// клиента, информация/диагностика от клиента, передача менеджеру КБ). Работает как КНО: на любой
+// принятой открытой задаче (не ожидание/согласование — сначала «Требуется ожидание»), результат,
+// «Время приостановки» (спрашивается каждый раз) и «ВЫПОЛНИТЬ» сам. Комментарий оператор вписывает
+// сам ДО запуска; пустой комментарий — «+», результат и время ставятся, но «ВЫПОЛНИТЬ» не жмётся
+async function ttmMacroAgreeWaiting() {
+  const RESULTS = [
+    { name: 'Ожидание проверки/мониторинг со стороны клиента', search: 'Ожидание проверки' },
+    { name: 'Ожидание информации/диагностики от клиента', search: 'Ожидание информации' },
+    { name: 'Административный/коммерческий вопрос. Передача менеджеру КБ', search: 'менеджеру КБ' }
+  ];
+  const ri = await ttmMacroPickOption('🤝 Согласовать ожидание — результат', RESULTS.map(r => r.name));
+  if (ri === null) return; // отмена — страницу не трогаем
+  const ti = await ttmMacroPickOption('🤝 Согласовать ожидание — время приостановки', ['1 час', '4 часа', '24 часа', 'Своё время…']);
+  if (ti === null) return;
+  let waitTime = ['01:00', '04:00', '24:00'][ti] || '';
+  if (!waitTime) {
+    const typed = await ttmMacroPrompt({ title: '🤝 Время приостановки (ЧЧ:ММ)', hint: 'Например 02:30', value: '01:00', okLabel: 'Дальше', compact: true });
+    if (typed === null) return;
+    waitTime = typed.trim();
+    if (!/^\d{1,2}:\d{2}$/.test(waitTime)) { ttmMacroToast('⚠️ Время в формате ЧЧ:ММ (например 02:30) — повтори', true, 8000); return; }
   }
 
-  if (!card) {
-    ttmMacroToast(`✅ Вписано: «${text}» — карточку задания не нашёл, нажми «ВЫПОЛНИТЬ» вручную`, true, 8000);
+  // Как КНО: последняя принятая открытая задача; не ожидание/согласование — создаём ожидание
+  const acceptedOpen = Array.from(document.querySelectorAll('.task-card'))
+    .filter(c => c.querySelector('.ql-editor, textarea') && !c.querySelector('[data-qa-id$="-pick-up-btn"]'));
+  const cur = acceptedOpen[acceptedOpen.length - 1];
+  const curType = ((cur && cur.querySelector('[data-qa-id$="-header-type-name"]') || {}).textContent || '');
+  if (!cur || !/ожидани|согласован/i.test(curType)) {
+    const ok = await ttmMacroEnsureWaitingTask();
+    if (!ok) return;
+  } else if (!ttmMacroFindCommentEditor('ожидани|согласован')) {
+    const head = cur.querySelector('.task-top') || cur.querySelector('.task__task-number') || cur;
+    head.click();
+    await ttmMacroWaitFor(() => ttmMacroFindCommentEditor('ожидани|согласован'), 4000);
+  }
+  const editor = ttmMacroFindCommentEditor('ожидани|согласован') || ttmMacroFindCommentEditor();
+  if (!editor) { ttmMacroToast('⚠️ Не нашёл открытое поле комментария в задании «Ожидание/Согласование» — прими задачу и повтори', true, 8000); return; }
+  const card = editor.closest('.task-card');
+  const cardQa = card && card.getAttribute('data-qa-id');
+  const commentEmpty = ttmMacroControlIsEmpty(editor);
+  if (commentEmpty) ttmPlusIfEmptyComment(card);
+
+  if (card && cardQa) {
+    await ttmWaitUiSettled(card, { quietMs: 200, timeout: 5000 });
+    const res = await ttmSelectMatOption(
+      `[data-qa-id^="${cardQa}-result-group-"][data-qa-id$="-rule-id-select-search"] mat-select`,
+      { match: [RESULTS[ri].name], search: RESULTS[ri].search, label: '', timeout: 8000 });
+    if (!res.ok) {
+      ttmMacroToast(`⚠️ ${ttmSelectProblemText(res, '«Результат»', RESULTS[ri].name)} — выбери вручную, поставь время и нажми «ВЫПОЛНИТЬ»`, true, 10000);
+      return;
+    }
+    await ttmWaitUiSettled(card, { quietMs: 250, timeout: 6000 });
+  }
+  const timeSet = await ttmMacroSetWaitingTime(card, waitTime, true);
+  if (!timeSet) return;
+
+  if (commentEmpty) {
+    ttmMacroToast('⚠️ Комментарий пуст — поставил «+», результат и время. Впиши комментарий сам и нажми «ВЫПОЛНИТЬ»', true, 10000);
     return;
   }
-  // раньше «ВЫПОЛНИТЬ» жалась сразу после вписывания — форма ещё не успевала проверить поля
+  const text = (editor.textContent || editor.value || '').trim();
   await ttmMacroSubmitCardSafely(card, {
     text,
-    successText: `✅ Выполнено: «${text}»${waitingInput ? ` (приостановка ${waitTime === '01:00' ? 'на 1 час' : waitTime})` : ''}`
+    successText: `✅ Согласовано: «${RESULTS[ri].name}» (приостановка ${waitTime})`
   });
 }
 
@@ -9903,6 +9988,7 @@ async function ttmRegFillLetterText(file) {
       return;
     }
     ttmRegLetterText = parsed.body; // пригодится для «Заполнить почта», даже если поля сейчас нет
+    ttmRegLetterStep2(parsed); // услуга/тип обращения из письма + «просрочено», если письмо старше 40 мин
     const editor = document.querySelector('quill-editor[data-qa-id="petition-reason-close-comment-input"] .ql-editor')
       || document.querySelector('.ql-editor');
     if (!editor) {
@@ -10627,43 +10713,101 @@ async function ttmRegIssueAutofill() {
   const needIssue = issueName && ttmRegIssueDone.issue !== issueName && document.querySelector(TTM_SEL_ISSUE_ISSUE) && ttmMatSelectIsEmpty(TTM_SEL_ISSUE_ISSUE);
   if (!needType && !needSubtype && !needIssue) return;
 
-  ttmRegIssueBusy = true;
+  if (needType) ttmRegIssueDone.type = true;
+  if (needSubtype) ttmRegIssueDone.subtype = true;
+  if (needIssue) ttmRegIssueDone.issue = issueName;
+  const { done, problems } = await ttmRegFillServiceIssue(step, svc, issueName);
+  if (problems.length) ttmMacroToast('⚠️ Причина обращения: ' + problems.join(' · '), true, 8000);
+  else if (done.length) ttmMacroToast('✅ Причина обращения из звонка: ' + done.join(', ') + '. Проверь и жми «Сохранить и продолжить»', false, 6000);
+}
+
+// Общая заполнялка шага 2 (звонок и письмо): Тип услуги → Вид услуги → Тип обращения,
+// только пустые поля; «Вид услуги» становится доступным и наполняется после выбора типа
+async function ttmRegFillServiceIssue(step, svc, issueName) {
   const done = [];
   const problems = [];
+  ttmRegIssueBusy = true;
   try {
-    if (needType) {
-      ttmRegIssueDone.type = true;
+    if (ttmMatSelectIsEmpty(TTM_SEL_ISSUE_TYPE)) {
       const r = await ttmSelectMatOption(TTM_SEL_ISSUE_TYPE, { match: [svc.type], search: svc.type, label: '', timeout: 6000 });
-      if (r.ok) done.push(`тип услуги «${svc.type}»`); else { problems.push(ttmSelectProblemText(r, 'Тип услуги', svc.type)); return; }
+      if (r.ok) done.push(`тип услуги «${svc.type}»`); else { problems.push(ttmSelectProblemText(r, 'Тип услуги', svc.type)); return { done, problems }; }
       await ttmWaitUiSettled(step, { quietMs: 150, timeout: 4000 });
     }
-    if (svc.subtype && !ttmRegIssueDone.subtype && typeOk()) {
-      // «Вид услуги» становится доступным и наполняется после выбора типа
+    const typeOk = () => ttmMatSelectValue(TTM_SEL_ISSUE_TYPE) === ttmNorm(svc.type);
+    if (svc.subtype && typeOk()) {
       await ttmMacroWaitFor(() => document.querySelector(TTM_SEL_ISSUE_SUBTYPE) ? true : null, 3000);
       if (ttmMatSelectIsEmpty(TTM_SEL_ISSUE_SUBTYPE)) {
-        ttmRegIssueDone.subtype = true;
         const r = await ttmSelectMatOption(TTM_SEL_ISSUE_SUBTYPE, { match: [svc.subtype, ...(svc.subtypeAliases || [])], search: svc.subtypeSearch || svc.subtype, label: '', timeout: 6000 });
-        if (r.ok) done.push(`вид «${svc.subtype}»`); else { problems.push(ttmSelectProblemText(r, 'Вид услуги', svc.subtype)); return; }
+        if (r.ok) done.push(`вид «${svc.subtype}»`); else { problems.push(ttmSelectProblemText(r, 'Вид услуги', svc.subtype)); return { done, problems }; }
         await ttmWaitUiSettled(step, { quietMs: 150, timeout: 4000 });
       }
     }
-    if (issueName && ttmRegIssueDone.issue !== issueName && (!svc.subtype || !ttmMatSelectIsEmpty(TTM_SEL_ISSUE_SUBTYPE))) {
+    if (issueName && (!svc.subtype || !ttmMatSelectIsEmpty(TTM_SEL_ISSUE_SUBTYPE))) {
       await ttmMacroWaitFor(() => document.querySelector(TTM_SEL_ISSUE_ISSUE) ? true : null, 3000);
       if (ttmMatSelectIsEmpty(TTM_SEL_ISSUE_ISSUE)) {
-        ttmRegIssueDone.issue = issueName;
         const r = await ttmSelectMatOption(TTM_SEL_ISSUE_ISSUE, { match: [issueName], search: issueName, label: '', timeout: 6000 });
         if (r.ok) done.push(`тип обращения «${r.value || issueName}»`); else problems.push(ttmSelectProblemText(r, 'Тип обращения', issueName));
       }
     }
   } finally {
     ttmRegIssueBusy = false;
-    if (problems.length) ttmMacroToast('⚠️ Причина обращения: ' + problems.join(' · '), true, 8000);
-    else if (done.length) ttmMacroToast('✅ Причина обращения из звонка: ' + done.join(', ') + '. Проверь и жми «Сохранить и продолжить»', false, 6000);
   }
+  return { done, problems };
+}
+
+// Письмо на регистрации → шаг 2 (Интернет/VPN, тип обращения). Время прихода письма:
+// старше 40 минут — тост «письмо просрочено» (ТОЛЬКО в ТТМ, в комментарий не пишем) и
+// пост фактум первым в вопросе. Услуга — из звонка, иначе спросить; тип обращения —
+// спросить; заполняем шаг 2, когда он появится (только пустые поля)
+const TTM_LETTER_STALE_MS = 40 * 60 * 1000;
+let ttmRegLetterPending = null;
+
+async function ttmRegLetterStep2(parsed) {
+  try {
+    const age = parsed.date ? Date.now() - parsed.date : null;
+    const stale = age !== null && age > TTM_LETTER_STALE_MS;
+    const hhmm = parsed.date ? new Date(parsed.date).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+    if (stale) ttmMacroToast(`⚠️ Письмо просрочено: пришло в ${hhmm} (${Math.round(age / 60000)} мин назад — больше 40). Регистрируй как пост фактум`, true, 12000);
+    const v = await ttmRegIssueValues();
+    let svc = ttmRegServiceFor(v.info);
+    if (!svc) {
+      const si = await ttmMacroPickOption('📧 Письмо на регистрации — услуга', ['Интернет', 'IP VPN', 'L2 VPN']);
+      if (si === null) return; // отмена — страницу не трогаем
+      svc = ttmRegServiceFor(['Интернет', 'IP VPN', 'L2 VPN'][si]);
+    }
+    if (!svc) return;
+    let issueName = '';
+    if (!svc.skipIssue) {
+      const known = TTM_REG_ISSUE_TYPES[svc.group] || TTM_REG_ISSUE_TYPES.internet;
+      const ii = await ttmMacroPickOption(`📧 Тип обращения${hhmm ? ` (письмо пришло в ${hhmm})` : ''}${stale ? ' — просрочено, пост фактум?' : ''}`, known);
+      if (ii === null) return;
+      issueName = known[ii];
+    }
+    ttmRegLetterPending = { svc, issueName, ticket: getTicketNumberFromUrl() || '' };
+    await ttmRegLetterApplyPending();
+  } catch (e) {
+    console.warn('[TTM Content] 📧 шаг 2 из письма:', e);
+  }
+}
+
+// Шаг 2 появляется без перезагрузки — применяем отложенный выбор письма, когда он виден
+async function ttmRegLetterApplyPending() {
+  const p = ttmRegLetterPending;
+  if (!p || ttmRegIssueBusy) return;
+  const step = document.querySelector('[data-qa-id="client-registration-step-2"]');
+  if (!step || step.offsetParent === null || !document.querySelector(TTM_SEL_ISSUE_TYPE)) return;
+  if (ttmSelectOpenPanels().length) return; // человек сам что-то выбирает — не мешаем
+  const ticket = getTicketNumberFromUrl() || '';
+  if (p.ticket && ticket && p.ticket !== ticket) { ttmRegLetterPending = null; return; }
+  ttmRegLetterPending = null;
+  const { done, problems } = await ttmRegFillServiceIssue(step, p.svc, p.issueName);
+  if (problems.length) ttmMacroToast('⚠️ Письмо, шаг 2: ' + problems.join(' · '), true, 9000);
+  else if (done.length) ttmMacroToast('✅ Шаг 2 из письма: ' + done.join(', ') + '. Проверь и жми «Сохранить и продолжить»', false, 7000);
 }
 
 // Шаг регистрации появляется без перезагрузки страницы — проверяем раз в секунду, только на «Создании ТТ»
 setInterval(() => {
   if (!/createticket/i.test(location.hash || location.href)) return;
   ttmRegIssueAutofill().catch(e => console.warn('[TTM] причина обращения:', e));
+  ttmRegLetterApplyPending().catch(e => console.warn('[TTM] шаг 2 из письма:', e));
 }, 1000);

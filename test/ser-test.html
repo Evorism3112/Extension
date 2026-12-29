@@ -231,7 +231,9 @@ function renderAlarmSearch(){
     html+='<div class="found"><p style="color:#5a6478;font-size:13.5px">Загружаю информацию по событию '+esc(alarmQuery.split(',')[0].trim())+'...</p></div>';
   }else if(alarmResults!==null){
     html+='<div class="found"><h3>Вот что удалось найти</h3>';
-    if(!alarmResults.length)html+='<div class="empty">Ничего не найдено. Попробуйте другой номер или подпись.</div>';
+    if(!alarmResults.length)html+=alarmTab==='tt'
+      ?'<div class="empty" style="color:#c0392b">ТТ с номером '+esc(alarmQuery.split(',')[0].trim())+' не привязано ни одному инциденту :(</div>'
+      :'<div class="empty">Ничего не найдено. Попробуйте другой номер или подпись.</div>';
     alarmResults.forEach(id=>{const e=EVENTS[id];
       html+='<div class="res" data-open="'+id+'"><span class="flame">'+I.flame+'</span><div class="t"><div class="name">'+esc(e.title)+' · '+esc(ALARM_NUMS[id]||e.tt)+'</div><div class="uuid">'+id+'</div></div><button class="extlink" data-open="'+id+'" title="Открыть событие">'+I.ext+'</button></div>';});
     html+='</div>';

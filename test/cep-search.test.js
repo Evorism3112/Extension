@@ -63,6 +63,11 @@ check('успех — только реальные пункты выдачи', 
 check('«Загружаю информацию по событию» — загрузка, а не успех', !/Загружаю информацию по событию\/i\.test\(text\)\) return true/.test(ser));
 check('выдача ищется под «Вот что удалось найти», не любые MuiList страницы', ser.includes('Вот что удалось найти') && ser.includes('childElementCount === 0'));
 check('отказ: «Ничего не найдено» (старое сообщение не считается)', ser.includes('sawEmpty'));
+// v2.60.15: боевая надпись «ТТ с номером X не привязано ни одному инциденту :(» —
+// отказ без 10-сек задержки; старая надпись с другим номером не считается отказом нового поиска
+check('отказ: «не привязано ни одному инциденту» — сразу следующий вариант', ser.includes('не привязано ни одному инциденту') && ser.includes('notLinked !== prevNotLinked'));
+check('номер аварии при вставке обрезан от пробелов по сторонам', ser.includes('const q = String(query).trim()') && ser.includes('setReactValue(input, q)'));
+check('стенд: вкладка TT — пустая выдача надписью боевого CEP', stand.includes('не привязано ни одному инциденту'));
 check('ручная кнопка «🔎 Найти аварию (ТТМ)» на странице CEP', ser.includes('ttm-cep-fab') && ser.includes('🔎 Найти аварию (ТТМ)'));
 check('ser.js внедряется и на localhost (стенд)', (manifest.content_scripts.find(c => (c.js || []).includes('ser.js')).matches || []).includes('http://localhost/*'));
 

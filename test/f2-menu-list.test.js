@@ -13,10 +13,12 @@ const end = src.indexOf("name: '📝 Заполнить в ТТМ'");
 const group1 = src.slice(start, end);
 
 const names = [...group1.matchAll(/\{ name: '([^']+)'/g)].map(m => m[1]);
-check('три пункта', names.length === 3);
+// v2.60.17: четвёртый пункт — «Согласовать ожидание» (три результата одним пунктом)
+check('четыре пункта', names.length === 4);
 check('1 — Закрытие', /Закрытие/.test(names[0] || ''));
 check('2 — Автоподтверждение', /Автоподтверждение/.test(names[1] || ''));
 check('3 — Клиент не отвечает', /Клиент не отвечает/.test(names[2] || ''));
+check('4 — Согласовать ожидание', /Согласовать ожидание/.test(names[3] || ''));
 check('обращения клиента в группе нет', !group1.includes('Обращение клиента'));
 check('повторного обращения в группе нет', !group1.includes('Повторное обращение'));
 check('макрос автоподтверждения существует', src.includes('async function ttmMacroAutoConfirm'));

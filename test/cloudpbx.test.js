@@ -45,9 +45,12 @@ eq('11 цифр не с 7/8 не режем', cloudPbxNormalizeNumber('995123456
 
 // Кэш
 const now = Date.now();
-check('кэш свежий (1 день)', cloudPbxCacheFresh({ at: now - 24 * 3600 * 1000 }, now));
-check('кэш протух (8 дней)', !cloudPbxCacheFresh({ at: now - 8 * 24 * 3600 * 1000 }, now));
+check('кэш свежий (1 день)', cloudPbxCacheFresh({ v: 2, at: now - 24 * 3600 * 1000 }, now));
+check('кэш протух (8 дней)', !cloudPbxCacheFresh({ v: 2, at: now - 8 * 24 * 3600 * 1000 }, now));
 check('кэш пустой', !cloudPbxCacheFresh(null, now));
+// v2.60.16: вердикты до починки фильтрации (без v: 2) перепроверяются, а не висят 7 дней
+check('старый кэш без версии не считается свежим', !cloudPbxCacheFresh({ at: now - 1000 }, now));
+check('фон: кэш пишется с версией 2', bg.includes('at: entry.at, v: 2'));
 
 // Домен из выдачи
 eq('домен первой строки', cloudPbxPickDomain([['vats.demo.rt.ru', 'Активен', 'Да']]), 'vats.demo.rt.ru');
@@ -151,6 +154,29 @@ check('shared: перед записью перечитывается свеже
 }
 check('фон: кэш 7 дней и вердикт в cloudPbxLast', bg.includes('cloudPbxCacheFresh(hit, Date.now())') && bg.includes('cloudPbxLast'));
 check('shared: точное поле боевого менеджера domain_extnum', shared.includes("getElementById('domain_extnum')") && shared.includes('input[name="domain_extnum"]'));
+// v2.60.16: менеджер показывает полную таблицу доменов ДО фильтра — раньше любая её
+// строка считалась «ВАТС» для любого номера. Снимок выдачи до «Найти» + следы фильтра
+check('shared: снимок выдачи cloudPbxResultsSignature', shared.includes('function cloudPbxResultsSignature'));
+check('cloudpbx: снимок до «Найти» сохраняется в pending (baseline+nav)', cpbx.includes('const baseline = cloudPbxResultsSignature(document)') && cpbx.includes('baseline, nav: performance.timeOrigin'));
+check('cloudpbx: выдача принимается только с доказательством фильтрации', cpbx.includes('filteredGate(p, baseline)') && cpbx.includes('filteredGate(p, p.baseline'));
+check('cloudpbx: эхо фильтра/номер в URL — только на перезагруженной странице', cpbx.includes('performance.timeOrigin !== (p.nav || 0)'));
+check('фон: полная таблица без следов фильтра — не ВАТС', bg.includes('фильтр не применился — полная таблица'));
+{
+  vm.runInThisContext(extract(shared, 'cloudPbxResultsSignature'));
+  const mkDoc = (rows, marker) => ({
+    body: { textContent: marker ? 'Нет данных' : '' },
+    querySelectorAll: (sel) => sel === 'table' ? [{
+      querySelector: () => ({ textContent: 'Домен Адм. статус' }),
+      querySelectorAll: () => rows.map(r => ({ textContent: r }))
+    }] : []
+  });
+  const full = mkDoc(['Домен Статус', 'a.rt.ru Активен', 'b.rt.ru Активен'], false);
+  const filtered = mkDoc(['Домен Статус', 'a.rt.ru Активен'], false);
+  const empty = mkDoc(['Домен Статус'], true);
+  check('снимок: полная и фильтрованная таблица различаются', cloudPbxResultsSignature(full) !== cloudPbxResultsSignature(filtered));
+  check('снимок: пустая выдача с маркером отличается от полной', cloudPbxResultsSignature(empty) !== cloudPbxResultsSignature(full));
+  check('снимок: одинаковая выдача — одинаковый снимок', cloudPbxResultsSignature(full) === cloudPbxResultsSignature(mkDoc(['Домен Статус', 'a.rt.ru Активен', 'b.rt.ru Активен'], false)));
+}
 
 // cloudpbx.js: стадии fill/read, автопоиск, ответ фону
 check('cloudpbx: стадия fill вписывает номер и жмёт «Найти»', cpbx.includes("p.stage === 'fill'") && cpbx.includes('f.submit.click()'));
